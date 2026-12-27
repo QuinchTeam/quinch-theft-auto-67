@@ -1,8 +1,11 @@
 import { fishWalk, places, type Place } from "./places.js"
+import { basins, dyePools, raisedPools } from "./basins.js"
 import { plot, lotDistance, type Rectangle } from "./plots.js"
 import { citySolids, surfaceOf, type Solid } from "./baguio/city.js"
 import { metroSolids } from "./bgc/city.js"
 import { siteSolids } from "./smokey/sites.js"
+import { crossingSolids } from "./metro/crossings.js"
+import { manilaSolids } from "./metro/city.js"
 
 export type Platform = Rectangle & { y: number }
 export type Structure = Platform & { bottom: number; place: Place }
@@ -18,7 +21,7 @@ export const boardwalk = fishWalk.slice(1).map(([x, z], i) => {
 })
 
 export const veranda = {
-  ...plot(435, -909.3, 75.4, 3.4),
+  ...plot(places.veranda.x, -909.3, 75.4, 3.4),
   y: places.veranda.y + 4.32,
 }
 export const stairs: Platform[] = []
@@ -63,6 +66,8 @@ function register(body: Solid) {
 for (const body of citySolids) register(body)
 for (const body of metroSolids) register(body)
 for (const body of siteSolids) register(body)
+for (const body of crossingSolids) register(body)
+for (const body of manilaSolids) register(body)
 
 structure("veranda", 0, -4.3, veranda.width, veranda.depth, 4.32, 4.02)
 structure("veranda", 0, -5.915, veranda.width, 0.14, 5.44, 4.32)
@@ -104,19 +109,46 @@ structure("wreck", 0, -1, 11.6, 11, 7.1)
 structure("wreck", 0, 6.7, 6.2, 5, 7.1)
 structure("wreck", 0, -2.787, 6.52, 4.58, 10.55)
 structure("wreck", -8.7, 11, 4.26, 0.2, 2.44)
-export const dyeFrames = Array.from({ length: 8 }, (_, j) => {
-  const z = (j - 3.5) * 3.3
-  const x = 0.956 - (z * 11) / 35
-  // Keep the first vat west of the fork into Sinulid.
-  const side = j !== 0 && j % 2 === 0 ? 1 : -1
-  const vat = x + side * 3.133
-  structure("dyers", vat, z, 1.63, 1.63, 1.35)
-  return { x, z, side, vat }
-})
+for (const pool of dyePools) {
+  const vat = pool.x - places.dyers.x, z = pool.z - places.dyers.z
+  structure("dyers", vat, z, pool.rx * 2, pool.rz * 2, pool.bed - places.dyers.y)
+  for (const side of [-1, 1]) {
+    structure("dyers", vat + pool.rx * side, z, 0.13, 1.63, 1.35)
+    structure("dyers", vat, z + pool.rz * side, 1.63, 0.13, 1.35)
+  }
+}
 structure("dyers", -6.38, -3.44, 2.61, 1.56, 1.12)
 structure("dyers", 6.837, 5, 2.61, 1.56, 1.12)
 structure("spring", 4, 4, 4.5, 4.4, 12)
-structure("plaza", -14, 11, 5.8, 5.8, 1)
+const plaza = basins.plaza
+const fx = plaza.x - places.plaza.x, fz = plaza.z - places.plaza.z
+structure("plaza", fx, fz, 5.8, 5.8, plaza.bed - places.plaza.y)
+structure("plaza", fx, fz, 1.4, 1.4, 2.36)
+for (let i = 0; i < 16; i++) {
+  const a = ((i + 0.5) * Math.PI) / 8
+  structure("plaza", fx + 2.78 * Math.cos(a), fz + 2.78 * Math.sin(a), 0.36, 1.11, 1, -Infinity, a)
+}
+// Elevated basins support a landing on the submerged floor, while preserving
+// the overhang and its headroom for people below.
+export const bowlLedges: Solid[] = []
+for (const bowl of raisedPools) {
+  const slices = Math.ceil(bowl.rz * 4)
+  const depth = (2 * bowl.rz) / slices
+  for (let i = 0; i < slices; i++) {
+    const dz = (i + 0.5) * depth - bowl.rz
+    const width = 2 * bowl.rx * Math.sqrt(1 - (dz / bowl.rz) ** 2)
+    // Adjacent strips overlap by a millimetre so the centerline never falls
+    // through the seam due to floating-point rounding.
+    const ledge = {
+      ...plot(bowl.x, bowl.z + dz, width, depth + 0.001),
+      bottom: bowl.bed - 0.23,
+      y: bowl.bed,
+      climb: true,
+    }
+    bowlLedges.push(ledge)
+    register(ledge)
+  }
+}
 structure("plaza", 0, 0, 9.7, 9.7, 6.5, 4.39)
 for (let i = 0; i < 8; i++) {
   const a = ((i + 0.5) * Math.PI) / 4

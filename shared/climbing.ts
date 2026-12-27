@@ -1,4 +1,4 @@
-import { nearbyStructures, structures } from "./passages.js"
+import { bowlLedges, nearbyStructures, structures } from "./passages.js"
 import { citySolids, surfaceOf, type Solid } from "./baguio/city.js"
 import { ladderLanding, lookDeck } from "./smokey/sites.js"
 import { backDeck, decks, footing, radius, roofLevel, type Deck } from "./surfaces.js"
@@ -39,7 +39,7 @@ const deckBlock = (d: Deck): Block => ({ rect: d, level: d.y })
 const houses = buildings.map(houseBlock)
 const piers = decks.map(deckBlock)
 const publicWalls = new Map<Solid, Block>(
-  [...(structures as Solid[]), ...citySolids, lookDeck]
+  [...(structures as Solid[]), ...citySolids, ...bowlLedges, lookDeck]
     .filter((s) => s.climb || (s.bottom === -Infinity && Math.min(s.width, s.depth) > 0.5))
     .map((s) => [s, { ...deckBlock(s), solid: s }]),
 )

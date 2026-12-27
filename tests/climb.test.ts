@@ -364,7 +364,7 @@ test("only nearby walls can be climbed and a cancelled climb drops with gravity"
 test("both bridges and the T-shaped pier hold the traveler above water", () => {
   for (const b of crossings) {
     const { player, walk, feet } = play({ x: b.x - b.reach - 2, z: b.z })
-    for (let i = 0; i < 310; i++) {
+    for (let i = 0; i < Math.ceil((2 * b.reach + 10) / 0.25); i++) {
       walk({ x: 1, z: 0 }, 1)
       assert.ok(feet() > 1.6)
       assert.ok(Math.abs(feet() - footing(player.x, player.z)) < 0.01)

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="client/public/quinch-theft-auto-67.webp" alt="Quinch Theft Auto 67" width="260">
+  <img src="client/public/assets/ui/quinch-theft-auto-67.webp" alt="Quinch Theft Auto 67" width="260">
 </p>
 
 <p align="center">An ai-slop open-world game.</p>
@@ -19,9 +19,33 @@ pnpm dev
 
 Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 
+## Playing together
+
+- Press **K** to choose [Shabu, Camie, Quinch or Deniel](docs/characters.md). All four share the same movement controls. Names appear above nearby travelers and their cars.
+- Equip the **1** bow, **2** sword, **3** AK-47 or **4** wand. Backquote selects fists. Aim ranged shots with the center dot. See [weapon controls and shots](docs/weapons.md).
+- You start with **750 HP** and recover **0.5 HP per second**. Hold **V** for three seconds to set a private respawn pin. Press **Tab** for the full [leaderboard and combat rules](docs/battle.md).
+- Press **Enter** to chat with everyone on the island. Press it again to send, or leave the field empty to close. **Esc** cancels a draft. Hold **Alt** to release the pointer and scroll the top-right feed. On touchscreens, tap **Chat**.
+- Messages can contain up to 180 characters. The feed keeps the last 60 messages, kills, joins, departures and kicks combined. It clears when the last player leaves.
+- The server warns after 4½ minutes of inactivity and disconnects after 5 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
+- Open **M** and pin the nearest available car. Press **F** beside it to drive. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. **F** stops the car and lets you out.
+- Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Open **M** and choose **Metro Manila guide** to pin skyways, markets, train stations and sewer stairs.
+- At speed, a crest can launch the car. Steering and braking resume on landing. You can cross rough ground and shallows. Deep water floods the engine. Press **F** to swim out.
+
+## Project layout and asset checks
+
+The [project guide](docs/project-structure.md) maps the game folders and shows [landscape and water examples](docs/project-structure.md#adding-scenery-or-water). The [vegetation guide](docs/vegetation.md) covers city grass and leaf painting.
+Run `pnpm assets` to check asset registration, repeatable geometry, pixel paint and triangle budgets before building.
+Run `pnpm trees` for placement counts, triangle counts and texture sizes. The [tree catalog](client/src/world/vegetation/trees/README.md) shows all 18 designs and their rendering layers.
+
 ## Screenshots
 
 <p align="center">
+  <img src="docs/screenshots/maharlika.webp" alt="Quinch crossing the Maharlika Skybridge from BGC to Metro Manila" width="49%">
+  <img src="docs/screenshots/hagdan-plaza.webp" alt="Commuters and food stalls on the upper deck of Hagdan Plaza" width="49%">
+  <br>
+  <img src="docs/characters/quinch-deniel.webp" alt="Quinch and Deniel in a two-player session with names above both characters" width="49%">
+  <img src="docs/screenshots/hill-jump.webp" alt="A driving replay showing a GT airborne above the river valley at 131 km/h" width="49%">
+  <br>
   <img src="docs/screenshots/bonifacio-global-city.webp" alt="Shabu beside an orange coupe on Fifth Avenue in Bonifacio Global City" width="49%">
   <img src="docs/screenshots/baguio.webp" alt="Shabu sprinting down Session Road in Baguio with his sword drawn" width="49%">
   <br>

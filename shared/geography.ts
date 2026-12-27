@@ -1,5 +1,6 @@
 import { pathDistance, segments, type Segment } from "./paths.js"
 import { haulRoad, summit, summitGate } from "./smokey/route.js"
+import { manilaWaterEdge } from "./metro/estero.js"
 
 // Metres, with mean sea level at zero. Scale radius by sqrt(3) for three times the area.
 // Enlarge the original coastline tenfold on both axes. Keep the swimmer's range in metres.
@@ -14,7 +15,11 @@ export const POND = { x: -333, z: 72, rx: 94, rz: 68 }
 export const MILL = { x: -521, z: -281, radius: 4.8, height: 15 }
 export const BEACON = { x: -1080, z: 160, radius: 5.5, height: 20 }
 export const SUMMIT = summit
-export const ARCH = { x: 546, z: -967, height: 9.8 }
+// Pantalan's west bank stays put. Carry its east-bank survey out by the
+// extra width of the channel, including the cape and the stone arch.
+export const eastBankExtension = 64
+export const mangostanX = 483 + eastBankExtension
+export const ARCH = { x: 546 + eastBankExtension, z: -967, height: 9.8 }
 export const FORDS = [125, -546]
 
 export const archPiers = [-14, 14].map((dx) => ({ x: ARCH.x + dx, z: ARCH.z, radius: 6, top: 24 }))
@@ -25,9 +30,7 @@ export function smooth(low: number, high: number, value: number) {
   return t * t * (3 - 2 * t)
 }
 
-// Signed radial distance to the ocean. Rivers do not move the swimming boundary.
-export function inland(x: number, z: number) {
-  const a = Math.atan2(x, z)
+function islandRadius(a: number) {
   const coast =
     61 +
     6 * Math.sin(a * 3) -
@@ -35,7 +38,7 @@ export function inland(x: number, z: number) {
     2.1 * Math.sin(a * 8) -
     1.5 * Math.cos(a * 11) -
     21 * Math.max(0, Math.cos(a - 0.06)) ** 10
-  // Keep the entire south coast, the river mouths and the western trails in place.
+  // The old coast anchors the lighthouse and the fishing port.
   const old = coast * Math.sqrt(3) * WORLD_SCALE
   const east = a - Math.PI / 2
   const headland = 1830 + 32 * Math.sin(east * 13) - 14 * Math.cos(east * 23)
@@ -49,11 +52,55 @@ export function inland(x: number, z: number) {
     const cape = Math.min(north, shore, 2510 + 11 * Math.sin(37 * a))
     radius += Math.max(0, cape - radius) * smooth(0.015, 0.17, a) * (1 - smooth(1.09, 1.39, a))
   }
-  return radius - Math.hypot(x, z)
+  if (a > -1.45 && a < 0.33) {
+    const north = (1978 + 17 * Math.sin(18 * a) + 9 * Math.cos(45 * a)) / Math.cos(a)
+    const west = (1734 + 19 * Math.sin(19 * a) + 11 * Math.cos(33 * a)) / Math.max(0.01, -Math.sin(a))
+    const cape = Math.min(north, west, 2520 + 11 * Math.sin(36 * a))
+    radius += Math.max(0, cape - radius) * smooth(-1.45, -1.12, a) * (1 - smooth(0.18, 0.33, a))
+  }
+  return radius
+}
+
+// Resample the translated cape on radial rays once. The walkable coast,
+// minimap and beach scatter all ask for the same radius along each ray.
+const southCape = Float64Array.from({ length: 1025 }, (_, i) => {
+  const a = 2 + i / 1024
+  let lo = a, hi = a + 0.1
+  for (let j = 0; j < 18; j++) {
+    const b = (lo + hi) / 2
+    const r = islandRadius(b)
+    if (Math.atan2(r * Math.sin(b) + eastBankExtension, r * Math.cos(b)) < a) lo = b
+    else hi = b
+  }
+  const initial = islandRadius(a)
+  const shifted = (islandRadius(lo) * Math.cos(lo)) / Math.cos(a)
+  return initial + (shifted - initial) * smooth(2, 2.15, a) * (1 - smooth(2.765, 2.82, a))
+})
+
+// Signed radial distance to the ocean. Rivers do not move the swimming boundary.
+export function inland(x: number, z: number) {
+  const a = Math.atan2(x, z)
+  if (a > 2 && a < 3) {
+    const t = (a - 2) * 1024, i = Math.floor(t)
+    return southCape[i] + (southCape[i + 1] - southCape[i]) * (t - i) - Math.hypot(x, z)
+  }
+  return islandRadius(a) - Math.hypot(x, z)
 }
 
 export function riverX(z: number) {
-  return 250 + 71 * Math.sin(0.0051 * z) + 36 * Math.sin(0.0114 * z + 0.8) + 12 * Math.sin(0.024 * z + 2)
+  const original = 250 + 71 * Math.sin(0.0051 * z) + 36 * Math.sin(0.0114 * z + 0.8) + 12 * Math.sin(0.024 * z + 2)
+  // Keep Kennon's approach on dry land and the western market street intact.
+  if (z < -355) return original + eastBankExtension * (0.5 - smooth(-586, -552, z) + 0.5 * smooth(-518, -355, z))
+  const port = 204 + 15 * Math.sin(z * 0.009) + 6 * Math.sin(z * 0.024)
+  return original + (port - original) * smooth(580, 847, z)
+}
+
+export function riverHalfWidth(z: number) {
+  const tide = 3 * Math.sin(z * 0.024) + 2 * Math.cos(z * 0.063)
+  // The surveyed banks in town retain their small bends. The valley is
+  // three times its old width and widens again between the two capitals.
+  const valley = 48 + tide * (1 + 2 * smooth(-510, -340, z))
+  return valley + (157 + 9 * Math.sin(z * 0.013) + tide - valley) * smooth(666, 910, z)
 }
 
 export function pondEdge(x: number, z: number) {
@@ -63,8 +110,8 @@ export function pondEdge(x: number, z: number) {
 }
 
 export function bank(x: number, z: number) {
-  const river = Math.abs(x - riverX(z)) - 16 - 3 * Math.sin(z * 0.024) - 2 * Math.cos(z * 0.063)
-  return Math.min(pondEdge(x, z), river)
+  const river = Math.abs(x - riverX(z)) - riverHalfWidth(z)
+  return Math.min(pondEdge(x, z), river, manilaWaterEdge(x, z))
 }
 
 export function fieldEdge(x: number, z: number) {
@@ -96,7 +143,7 @@ const crossroads: [number, number] = [-112, -96]
 export const villageEntry = { x: 51, z: -596 }
 const farm: [number, number] = [MILL.x, MILL.z + 9]
 const lighthouse: [number, number] = [BEACON.x + 9, BEACON.z]
-const farBank: [number, number] = [riverX(south) + 65, south]
+const farBank: [number, number] = [riverX(south) + 98, south]
 const stoneGate: [number, number] = [ARCH.x, ARCH.z + 44]
 export const trailWidth = 4.4
 export const northTrail = trail(
@@ -104,8 +151,10 @@ export const northTrail = trail(
   [68, 62],
   [122, 54],
   [195, 96],
-  [riverX(north) - 55, north],
-  [riverX(north) + 55, north],
+  [riverX(north) - 93, north],
+  [riverX(north) - 53, north],
+  [riverX(north) + 54, north],
+  [riverX(north) + 84, north],
   [396, 209],
   [485, 277],
   [540, 352],
@@ -121,6 +170,11 @@ export const tipAccess = trail(
   [801, 393],
 )
 export const gateTrail = trail([577, 367], entry(summitGate))
+// The old north trail now reaches the southern end of Pampang Drive.
+export const manilaTrail = trail(
+  [0, 4], [3, 51], [-32, 137], [24, 219], [17, 338], [-55, 429],
+  [-33, 543], [0, 607], [-4, 643], [-52, 679], [-52, 730],
+)
 export const trails = [
   trail([-3, 2], [-29, 30], [-40, 69], [-112, 102], [-118, 155], [-162, 182], [-162, 219]),
   trail([-162, 203], [-221, 204], [-271, 178], [-386, 168], [-454, 100], [-438, 24], westShore),
@@ -139,7 +193,7 @@ export const trails = [
     [-1034, 52],
     lighthouse,
   ),
-  trail([0, 4], [3, 51], [-32, 137], [24, 219], [17, 338], [-55, 429], [-33, 543], [0, 607]),
+  manilaTrail,
   northTrail,
   tipAccess,
   gateTrail,
@@ -148,13 +202,13 @@ export const trails = [
     trail(
       [73, -469],
       [139, -546],
-      [riverX(south) - 48, south],
+      [riverX(south) - 80, south],
       farBank,
-      [433, -610],
-      [404, -739],
-      [451, -751],
-      [484, -779],
-      [540, -844],
+      [433 + eastBankExtension, -610],
+      [404 + eastBankExtension, -739],
+      [451 + eastBankExtension, -751],
+      [484 + eastBankExtension, -779],
+      [540 + eastBankExtension, -844],
       stoneGate,
       [ARCH.x, ARCH.z - 31],
     ).slice(1),
@@ -184,10 +238,10 @@ export const trails = [
     [1505, -443],
     [1276, -532],
     [998, -552],
-    [786, -550],
-    [653, -588],
-    [584, -620],
-    [650, -761],
+    [786 + eastBankExtension, -550],
+    [653 + eastBankExtension, -588],
+    [584 + eastBankExtension, -620],
+    [650 + eastBankExtension, -761],
     stoneGate,
   ),
 ]

@@ -6,6 +6,8 @@ import { speedFactor, type Stance } from "../shared/actions.js"
 import { waterLevel } from "../shared/baguio/water.js"
 import { inBaguio } from "../shared/baguio/grade.js"
 import { downtownEdge } from "../shared/bgc/roads.js"
+import { manilaClearance } from "../shared/metro/roads.js"
+import { crossingAt } from "../shared/metro/crossings.js"
 
 export function readDirection(value: unknown): Point | undefined {
   if (!value || typeof value !== "object" || !("x" in value) || !("z" in value)) return
@@ -39,11 +41,12 @@ export function move(
     feet === undefined
       ? elevation(player.x + direction.x * stride, player.z + direction.z * stride) - height
       : 0
-  const depth = waterLevel(player.x, player.z) - height
+  const depth = waterLevel(player.x, player.z, height) - height
   const step = (stride * (1 - 0.48 * smooth(0, 1.25, depth))) / Math.hypot(1, rise / (stride * length || 1))
   let level = height
   // A first riser can start on bare ground. Swimmers board from the waterline.
-  const city = inBaguio(player.x, player.z) || downtownEdge(player.x, player.z) < 0
+  const city = inBaguio(player.x, player.z) || downtownEdge(player.x, player.z) < 0 ||
+    manilaClearance(player.x, player.z) < 0 || !!crossingAt(player.x, player.z, 2)
   const stepped = feet !== undefined || city
   let grounded = stepped && Math.abs(footing(player.x, player.z, undefined, level) - level) < 0.001
   const free = (x: number, z: number) =>

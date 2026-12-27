@@ -1,5 +1,5 @@
 import { plot } from "../plots.js"
-import { FORDS, riverX } from "../geography.js"
+import { FORDS, riverHalfWidth, riverX } from "../geography.js"
 import {
   avenues,
   avenuesNS,
@@ -223,7 +223,10 @@ export const highwayRails: ReturnType<typeof plot>[] = []
 // Reflectors mark the shallow channel through the two river crossings.
 export const fordMarkers = FORDS.flatMap((z, i) =>
   [-1, 1].flatMap((side) =>
-    [-18, -9, 0, 9, 18].map((offset) => ({ x: riverX(z) + offset, z: z + side * (i === 0 ? 4.6 : 5.3) })),
+    Array.from({ length: 11 }, (_, n) => ({
+      x: riverX(z) + (n - 5) * (riverHalfWidth(z) + 2) / 5,
+      z: z + side * (i === 0 ? 4.6 : 5.3),
+    })),
   ),
 )
 export const motorwaySigns: {

@@ -16,16 +16,22 @@ import { climb, lanes, session, rotunda } from "../shared/baguio/roads.js"
 import { roads } from "../shared/streets.js"
 import { randomSequence } from "../shared/random.js"
 import { projection, segments } from "../shared/paths.js"
-import { routeFor } from "../client/src/route-guide.js"
+import { routeFor } from "../client/src/ui/map/route-guide.js"
 import { summit, summitDistance, summitGate } from "../shared/smokey/route.js"
 
 import { tipAccess } from "../shared/geography.js"
+import { manilaLanes, manilaClearance } from "../shared/metro/roads.js"
+import { streetHeight } from "../shared/metro/estero.js"
+import { central, rizal } from "../shared/metro/skyways.js"
 import { worldPoint, overlaps } from "../shared/plots.js"
-import { canStand } from "../shared/world.js"
+import { canResume, canStand } from "../shared/world.js"
+import { elevation } from "../shared/terrain.js"
+import { FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
 import {
   boardingCar,
   carBody,
   carPaint,
+  chassisY,
   driveStep,
   freeRoll,
   footBrake,
@@ -36,7 +42,7 @@ import {
 } from "../shared/driving.js"
 
 function vehicle(x = 959, z = 915, yaw = 0) {
-  return new Car({ x, z, yaw, speed: 0, steer: 0, braking: false, paint: 0, driver: "", exiting: false })
+  return new Car({ x, y: chassisY(x, z), z, yaw, speed: 0, steer: 0, braking: false, paint: 0, driver: "", exiting: false })
 }
 function setup() {
   const w = new WorldState(),
@@ -74,7 +80,7 @@ function setup() {
 
 test("Every parked GT fits a motor road, outside structures, sidewalks, pedestrian paths and other pickups", () => {
   const streets = [
-    ...[...lanes, ...metroLanes]
+    ...[...lanes, ...metroLanes, ...manilaLanes]
       .filter((l) => l.route.walk > 0 && l.route !== promenade)
       .map((l) => ({ ...l, width: l.route.width })),
     ...roads.filter((r) => !r.pedestrian),
@@ -84,7 +90,8 @@ test("Every parked GT fits a motor road, outside structures, sidewalks, pedestri
     const w = new WorldState()
     populate(w, randomSequence(91 + j))
     const all = [...w.cars.values()]
-    assert.ok(all.length >= 45)
+    assert.ok(all.length >= 69)
+    assert.equal(all.filter((car) => manilaClearance(car.x, car.z) < 0).length, 24)
     assert.ok(all.some((p) => p.z < -575))
     assert.ok(all.some((p) => p.z > 950))
     assert.ok(all.some((p) => Math.abs(p.x - 1220) < 9 && p.z < 250 && p.z > -320))
@@ -93,7 +100,14 @@ test("Every parked GT fits a motor road, outside structures, sidewalks, pedestri
     positions.add(all[0].x)
     for (const [i, c] of all.entries()) {
       assert.ok(roadClear(c, w, c))
-      assert.ok(exitPoint(c, w))
+      const door = exitPoint(c, w)
+      assert.ok(door)
+      if (manilaClearance(c.x, c.z) < 0) {
+        assert.ok(canResume(door))
+        const lift = chassisY(door.x, door.z, c.y) - elevation(door.x, door.z)
+        const rider = { ...door, lift, jump: 0, car: "", climbing: false, ridingLift: false }
+        assert.equal(boardingCar(all, rider), c)
+      }
       assert.ok(carPaint[c.paint] && c.speed === 0 && !c.driver)
       for (let k = 0; k < i; k++) assert.ok(Math.hypot(c.x - all[k].x, c.z - all[k].z) >= 34)
       for (const a of [-1, 1])
@@ -185,6 +199,22 @@ test("BGC connects to the one Smokey Mountain gate via Magsaysay and the western
     }
   }
 })
+test("F picks the car on the player's own road at the three-level Manila interchange", () => {
+  const x = rizal.points[0].x,
+    z = central.points[0].z
+  const levels = [streetHeight, ...[central, rizal].map((road) => Math.max(...road.points.map((q) => q.y)))]
+  const cars = levels.map((y) => Object.assign(vehicle(x, z), { y }))
+  const { p } = setup()
+  p.x = x - 1.98
+  p.z = z
+  for (const car of cars) {
+    p.lift = car.y - elevation(p.x, p.z)
+    const otherDecks = cars.filter((c) => c !== car)
+    assert.equal(boardingCar(otherDecks, p), undefined)
+    assert.equal(boardingCar([...otherDecks, car], p), car)
+  }
+})
+
 test("F claims one nearby car once, respects boarding height and releases a safe seat on disconnect", () => {
   const { w, c, p, player, sim, send, roll } = setup()
   const second = player("visitor", c.x + 2)
@@ -306,4 +336,129 @@ test("Parked vehicles block footsteps and malformed inputs cannot poison steerin
   send("move", { wall: { x: 57, z: 96 } })
   sim.step(50)
   assert.ok(c.speed > 0 && c.speed < 0.5 && c.steer < 0.57)
+})
+
+test("a fast GT carries momentum off a real crest, falls under gravity and lands on the downslope", () => {
+  const { c, p, send, roll } = setup()
+  send("ride")
+  Object.assign(c, { x: 762, z: 489, speed: 32 })
+  roll(4, 1)
+  assert.ok(c.airborne)
+  const { z, y, vy, speed, yaw } = c
+  // Steering, braking and reverse cannot change the airborne trajectory.
+  roll(10, -1, 1, true)
+  assert.ok(c.airborne && c.y - chassisY(c.x, c.z) > 1.5)
+  assert.equal(c.yaw, yaw)
+  assert.equal(c.speed, speed)
+  assert.ok(Math.abs(c.z - (z + speed * 0.5)) < 1e-6)
+  assert.ok(Math.abs(c.y - (y + vy * 0.5 - (9.81 * 0.5 ** 2) / 2)) < 1e-6)
+  assert.ok(Math.abs(c.vy - (vy - 9.81 * 0.5)) < 1e-6)
+  assert.ok(Math.abs(elevation(p.x, p.z) + p.lift - c.y) < 1e-6)
+  roll(17)
+  assert.ok(!c.airborne && c.speed > 20)
+  assert.equal(c.vy, 0)
+  assert.equal(c.y, chassisY(c.x, c.z))
+})
+
+test("a slow car follows the hill and can pull away on steep ground in either gear", () => {
+  for (const gear of [1, -1]) {
+    const { c, send, roll } = setup()
+    send("ride")
+    Object.assign(c, { x: 477, z: 500, yaw: gear === 1 ? 0 : Math.PI })
+    assert.ok(elevation(c.x, c.z + 2) - elevation(c.x, c.z) > 1.27)
+    roll(48, gear)
+    assert.ok(c.z > 502 && c.speed * gear > 1)
+    assert.ok(!c.airborne && !c.submerged)
+    assert.equal(c.y, chassisY(c.x, c.z))
+  }
+})
+
+test("requesting an exit waits for landing, and a disconnect cannot strand a car in midair", () => {
+  for (const disconnect of [true, false]) {
+    const { c, p, sim, send, roll } = setup()
+    send("ride")
+    Object.assign(c, { x: 762, z: 489, speed: 32 })
+    roll(8, 1)
+    assert.ok(c.airborne)
+    if (disconnect) {
+      sim.remove("driver")
+      assert.equal(c.driver, "")
+    } else {
+      send("ride")
+      roll(5)
+      assert.ok(c.airborne && c.exiting && p.car)
+    }
+    roll(120)
+    assert.ok(!c.airborne && !c.driver && !p.car)
+    assert.equal(c.speed, 0)
+    assert.equal(c.y, chassisY(c.x, c.z))
+  }
+})
+
+test("a glancing hit during flight leaves enough room to land and reverse away", () => {
+  // Seeded routes that clip a boulder, low roof, tree or ledge during a jump.
+  for (const [x, z, yaw, speed] of [
+    [468.001, 355.657, 1.66968, 30.08],
+    [1037.123, 319.626, 3.34124, 25.19],
+    [542.11, 213.457, 5.3819, 37.875],
+    [673.143, 723.801, 2.36238, 40.033],
+  ]) {
+    const { w, c, send, roll } = setup()
+    send("ride")
+    Object.assign(c, { x, z, yaw, speed })
+    let jumped = false
+    for (let i = 0; i < 200; i++) {
+      roll(1, i < 45 ? 1 : 0)
+      jumped ||= c.airborne
+      if (!c.airborne && !c.speed) break
+    }
+    assert.ok(jumped && !c.airborne && !c.submerged, "Expected a dry landing from " + x)
+    assert.ok(roadClear(c, w, c), "Landed inside an obstacle from " + x)
+    const start = { x: c.x, z: c.z }
+    roll(12, -1)
+    assert.ok(Math.hypot(c.x - start.x, c.z - start.z) > 0.1, "Could not back away from " + x)
+  }
+})
+
+test("a jump into the wider river stalls only after reaching float depth", () => {
+  const { c, send, roll } = setup()
+  send("ride")
+  Object.assign(c, { x: 542.11, z: 213.457, yaw: 5.4419, speed: 37.875 })
+  let jumped = false
+  for (let i = 0; i < 200 && !c.submerged; i++) {
+    roll(1, i < 45 ? 1 : 0)
+    jumped ||= c.airborne
+    if (!c.submerged) assert.ok(waterLevel(c.x, c.z) - c.y < FLOAT_DEPTH)
+  }
+  assert.ok(jumped && c.submerged && !c.airborne)
+  assert.equal(c.speed, 0)
+})
+
+test("a shallow crossing stays drivable until float depth, then stalls and lets the driver swim out", () => {
+  for (const [x, z] of [
+    [-333, -14],
+    [884, -184],
+  ]) {
+    const { c, p, w, send, roll } = setup()
+    send("ride")
+    Object.assign(c, { x, z, speed: 10 })
+    let shallows = false
+    for (let i = 0; i < 80 && !c.submerged; i++) {
+      roll(1, 1)
+      const depth = waterLevel(c.x, c.z) - c.y
+      if (depth > 0.28 && depth < FLOAT_DEPTH) {
+        assert.ok(!c.submerged && c.speed > 0)
+        shallows = true
+      }
+    }
+    assert.ok(shallows && c.submerged)
+    const stalledAt = c.z
+    roll(20, -1)
+    assert.equal(c.z, stalledAt)
+    assert.equal(c.speed, 0)
+    send("ride")
+    roll(1)
+    assert.ok(!p.car && !c.driver && !insideCar(p, c) && canStand(p))
+    assert.equal(boardingCar(w.cars.values(), p), undefined)
+  }
 })

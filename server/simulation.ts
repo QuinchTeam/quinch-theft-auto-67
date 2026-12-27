@@ -5,16 +5,32 @@ import {
   rushes,
   speedFactor,
   strikeTiming,
+  BULLET_PACE,
+  CHANNEL_MS,
   DRAW_MS,
   GRAVITY,
   HOLD_MS,
+  missiles,
+  ranged,
   type Effect,
+  type Missile,
+  type Position,
   type Stance,
   type Strike,
 } from "../shared/actions.js"
 import { elevation } from "../shared/terrain.js"
 import { ceiling, headroom } from "../shared/passages.js"
-import { advanceStrike, advanceArrow, fireArrow, type Arrow, type Swing } from "./combat.js"
+import {
+  advanceStrike,
+  advanceMissile,
+  fireBeam,
+  fireMissile,
+  type Battlefield,
+  type CombatHooks,
+  type Flight,
+  type Swing,
+} from "./combat.js"
+import { readEye } from "./sight.js"
 import { climbTarget, hangDepth } from "../shared/climbing.js"
 import { climbPose, climbStep, type Climb } from "./climbing.js"
 import { feet, move, push, readDirection, settle } from "./movement.js"
@@ -23,18 +39,23 @@ import { Fleet } from "./driving.js"
 import { SkyLift } from "./elevator.js"
 import { insideCar } from "../shared/driving.js"
 
-function controls() {
+const inputLifetime = 450
+type Press = { trigger?: number; start: number; until: number }
+
+function controls(yaw = 0) {
   return {
     direction: { x: 0, z: 0 },
-    viewYaw: 0,
+    viewYaw: yaw,
+    eye: undefined as Position | undefined,
     stance: "stand" as Stance,
     sprint: false,
     until: 0,
     vy: 0,
     climb: null as Climb | null,
     grabUntil: 0,
-    pressed: -1,
+    press: null as Press | null,
     ready: 0,
+    fireAt: 0,
     repeat: false,
     buffered: null as { kind: Strike; yaw: number; expires: number } | null,
     swing: null as Swing | null,
@@ -51,14 +72,15 @@ type Input = ReturnType<typeof controls>
 function readView(p: Player, c: Input, data: Record<string, unknown>) {
   if (typeof data.yaw === "number" && Number.isFinite(data.yaw)) c.viewYaw = data.yaw % (2 * Math.PI)
   if (typeof data.pitch === "number" && Number.isFinite(data.pitch))
-    p.pitch = Math.max(-1.55, Math.min(1.55, data.pitch))
+    p.pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, data.pitch))
+  if ("eye" in data) c.eye = readEye(data.eye)
 }
 
-// Every stance keeps the last movement heading through stops, knockback
-// and free camera orbits. A wall grab supplies its own facing.
+// Strafing changes the feet, never the aim of a held ranged weapon.
 function faceMovement(p: Player, c: Input) {
   const { x, z } = c.direction
-  if (x || z) p.yaw = Math.atan2(x, z)
+  if (p.aiming) p.yaw = c.viewYaw
+  else if (x || z) p.yaw = Math.atan2(x, z)
 }
 
 function placeClimber(p: Player, climb: Climb) {
@@ -80,7 +102,7 @@ function attach(p: Player, c: Input) {
   c.velocity = { x: 0, z: 0 }
   c.sprintLeap = false
   c.stance = p.stance = "stand"
-  c.pressed = -1
+  c.press = null
   c.buffered = c.swing = null
   c.sprint = p.sprint = p.aiming = false
   placeClimber(p, c.climb)
@@ -99,7 +121,8 @@ export class Simulation {
   private time = 0
   private serial = 0
   private inputs = new Map<string, Input>()
-  private arrows: Arrow[] = []
+  private flights = new Set<Flight>()
+  private field: Battlefield
   private fleet?: Fleet
   private elevator?: SkyLift
   constructor(
@@ -108,7 +131,9 @@ export class Simulation {
     // Read button edges between 50 ms ticks. Tests can drive the same clock with step().
     private buttonTime: () => number = () => this.time,
     private world?: WorldState,
+    hooks?: CombatHooks,
   ) {
+    this.field = { players, emit, displace: this.displace, hooks }
     if (world) {
       this.fleet = new Fleet(world)
       this.elevator = new SkyLift(world)
@@ -120,7 +145,16 @@ export class Simulation {
     if (p?.car) this.fleet?.release(id, p, true)
     this.elevator?.remove(id)
     this.inputs.delete(id)
-    this.arrows = this.arrows.filter((a) => a.owner !== id)
+    for (const flight of this.flights) if (flight.owner === id) this.flights.delete(flight)
+  }
+
+  respawn(id: string) {
+    this.remove(id)
+  }
+
+  traveling(id: string) {
+    const c = this.inputs.get(id)
+    return !!(c && (c.direction.x || c.direction.z || c.rush))
   }
 
   input(id: string, message: unknown) {
@@ -134,7 +168,7 @@ export class Simulation {
     if (p.ridingLift) return
     let c = this.inputs.get(id)
     if (!c) {
-      c = controls()
+      c = controls(p.yaw)
       this.inputs.set(id, c)
     }
     if (c.climb) {
@@ -144,6 +178,10 @@ export class Simulation {
     switch (data.action) {
       case "ride":
       case "use": {
+        // Entering a vehicle or a lift releases the local attack button.
+        // The entrance can move out of reach before this message arrives.
+        p.aiming = false
+        c.press = null
         if (c.rush || c.vy || p.jump || p.climbing) return
         if (data.action === "ride") this.fleet?.enter(id, p)
         else this.elevator?.use(id, p)
@@ -153,11 +191,11 @@ export class Simulation {
       case "climb": {
         // The client releases its attack button on F, even if no wall is in reach.
         p.aiming = false
-        c.pressed = -1
+        c.press = null
         if (c.rush) break
         if (attach(p, c)) {
           c.direction = readDirection(data.wall) ?? c.direction
-          c.until = this.time + 450
+          c.until = this.time + inputLifetime
         } else if (p.jump || c.vy) {
           // Accept an early press during a fast leap, but only grab once in reach.
           c.grabUntil = this.time + 180
@@ -165,10 +203,17 @@ export class Simulation {
         break
       }
       case "equip":
-        if (data.weapon !== 0 && data.weapon !== 1 && data.weapon !== 2) return
+        if (
+          data.weapon !== 0 &&
+          data.weapon !== 1 &&
+          data.weapon !== 2 &&
+          data.weapon !== 3 &&
+          data.weapon !== 4
+        )
+          return
         p.weapon = data.weapon
         p.aiming = false
-        c.pressed = -1
+        c.press = null
         c.buffered = null
         c.swing = null
         c.rush = null
@@ -184,43 +229,43 @@ export class Simulation {
         }
         break
       }
-      case "down":
-        if (data.weapon !== p.weapon || c.pressed >= 0) return
+      case "down": {
+        const trigger = data.trigger
+        if (data.weapon !== p.weapon) return
+        if (trigger !== undefined && (typeof trigger !== "number" || !Number.isSafeInteger(trigger) || trigger <= 0))
+          return
+        if (c.press && (trigger === undefined || c.press.trigger === trigger)) return
         // A turn and a tap can both arrive before the next simulation step.
-        faceMovement(p, c)
-        c.pressed = this.buttonTime()
+        c.press = { trigger, start: this.buttonTime(), until: this.time + inputLifetime }
         c.repeat = false
-        p.aiming = p.weapon === 1
-        c.until = this.time + 450
+        p.aiming = ranged(p.weapon)
+        faceMovement(p, c)
         if (p.weapon === 0) this.queue(c, "punch", p.yaw)
+        if (p.weapon === 3) this.shoot("bullet", id, p, c)
         if (p.weapon === 2 && c.sprintLeap) {
           this.queue(c, "airDash", p.yaw)
           c.repeat = true
         }
         break
+      }
       case "up": {
-        if (c.pressed < 0 || data.weapon !== p.weapon) return
-        faceMovement(p, c)
-        // Measure at release. The next simulation tick must not turn a tap into a charge.
-        const held = this.buttonTime() - c.pressed
-        if (p.weapon === 1 && this.time <= c.until) {
-          const shot = fireArrow(String(++this.serial), id, p, c.stance, held >= DRAW_MS)
-          this.arrows.push({ ...shot, age: 0, struck: new Set() })
-          this.emit(shot)
-          if (shot.charged) {
-            c.rush = { kind: "recoil", yaw: p.yaw, elapsed: 0 }
-            c.velocity = { x: 0, z: 0 }
-          }
+        const press = c.press
+        if (!press || data.trigger !== press.trigger || data.weapon !== p.weapon) return
+        if (this.time <= press.until) {
+          faceMovement(p, c)
+          // Measure at release. The next simulation tick must not turn a tap into a charge.
+          const held = this.buttonTime() - press.start
+          if (p.weapon === 1) this.shoot("arrow", id, p, c, held >= DRAW_MS)
+          if (p.weapon === 4 && !c.repeat) this.shoot(held >= CHANNEL_MS ? "beam" : "orb", id, p, c)
+          if (p.weapon === 2 && !c.repeat) this.queue(c, held < HOLD_MS ? "cut" : this.heavy(p, c), p.yaw)
         }
-        if (p.weapon === 2 && !c.repeat && this.time <= c.until)
-          this.queue(c, held < HOLD_MS ? "cut" : this.heavy(p, c), p.yaw)
         p.aiming = false
-        c.pressed = -1
+        c.press = null
         break
       }
       case "stop":
         c.grabUntil = 0
-        c.pressed = -1
+        c.press = null
         c.buffered = null
         c.direction = { x: 0, z: 0 }
         c.velocity = { x: 0, z: 0 }
@@ -233,10 +278,31 @@ export class Simulation {
         const direction = readDirection(c.climb ? (data.wall ?? message) : message)
         if (!direction) return
         c.direction = direction
-        c.until = this.time + 450
+        c.until = this.time + inputLifetime
         if (c.climb) break
         c.stance = data.stance === "crouch" || data.stance === "crawl" ? data.stance : "stand"
         c.sprint = data.sprint === true
+        // Movement and firing expire independently. A slow frame can renew
+        // the same press, never manufacture a new one from a movement packet.
+        const press = c.press
+        if (!press) break
+        if (data.trigger === 0) {
+          c.press = null
+          p.aiming = false
+          break
+        }
+        if (data.trigger !== press.trigger || (press.trigger !== undefined && data.weapon !== p.weapon)) break
+        const resumed = this.time > press.until
+        press.until = c.until
+        if (resumed && !c.repeat) {
+          p.aiming = ranged(p.weapon)
+          faceMovement(p, c)
+          if (p.weapon === 3) {
+            // Restart the cadence here, even if we missed a round by just one tick.
+            c.fireAt = Math.max(c.fireAt, this.buttonTime())
+            this.shoot("bullet", id, p, c)
+          }
+        }
         break
       }
     }
@@ -245,6 +311,26 @@ export class Simulation {
   private queue(c: Input, kind: Strike, yaw: number) {
     // Buffer a single quick follow-up through the last part of a swing.
     c.buffered = { kind, yaw, expires: this.time + 270 }
+  }
+
+  private shoot(kind: Missile["kind"] | "beam", id: string, p: Player, c: Input, charged = false) {
+    const now = this.buttonTime()
+    if (now + 1e-6 < c.fireAt) return
+    const serial = String(++this.serial)
+    if (kind === "beam") {
+      c.repeat = true
+      p.aiming = false
+      c.fireAt = now + 550
+      fireBeam(serial, id, p, c.stance, this.field, c.eye)
+      return
+    }
+    const shot = fireMissile(kind, serial, id, p, c.stance, charged, c.eye, this.field)
+    this.flights.add({ ...shot, age: 0, struck: new Set() })
+    this.emit(shot)
+    // A late tick should not stretch every following shot. Keep the rhythm
+    // while held, without banking a burst after a stall or a new button press.
+    const repeating = kind === "bullet" && c.fireAt > (c.press?.start ?? now) && now - c.fireAt <= 50
+    c.fireAt = (repeating ? c.fireAt : now) + missiles[kind].interval
   }
 
   private heavy(p: Player, c: Input) {
@@ -260,13 +346,18 @@ export class Simulation {
   }
 
   private combat(id: string, p: Player, c: Input) {
+    const press = c.press && this.time <= c.press.until ? c.press : null
+    if (press && !c.repeat) {
+      if (p.weapon === 3) this.shoot("bullet", id, p, c)
+      if (p.weapon === 4 && this.buttonTime() - press.start >= CHANNEL_MS) this.shoot("beam", id, p, c)
+    }
     if (c.swing && !c.rush) {
-      const active = advanceStrike(c.swing, this.time, p, this.players, this.emit, this.displace)
+      const active = advanceStrike(c.swing, this.time, p, this.field)
       if (!active) c.swing = null
     }
     if (this.time < c.ready || c.rush) return
     if (c.buffered && this.time > c.buffered.expires) c.buffered = null
-    if (!c.buffered && c.pressed >= 0 && this.buttonTime() - c.pressed >= HOLD_MS) {
+    if (!c.buffered && press && this.buttonTime() - press.start >= HOLD_MS) {
       if (p.weapon === 2) this.queue(c, this.heavy(p, c), p.yaw)
       else if (p.weapon === 0) this.queue(c, "punch", p.yaw)
     }
@@ -288,8 +379,7 @@ export class Simulation {
     const { windup, duration, distance } = rushes[rush.kind]
     const progress = (seconds: number) => {
       const t = Math.min(1, Math.max(0, (seconds - windup) / duration))
-      // Recoil kicks immediately, while a sword lunge accelerates out of the crouch.
-      return rush.kind === "recoil" ? t * (2 - t) : t * t * (3 - 2 * t)
+      return t * t * (3 - 2 * t)
     }
     const from = progress(rush.elapsed)
     rush.elapsed += dt
@@ -302,7 +392,7 @@ export class Simulation {
     // Sweep the reach of the blade before advancing past a nearby target.
     for (let i = 0; i <= steps; i++) {
       if (i) push(p, dx, dz)
-      if (c.swing) advanceStrike(c.swing, this.time, p, this.players, this.emit, this.displace)
+      if (c.swing) advanceStrike(c.swing, this.time, p, this.field)
     }
     if (to === 1) {
       c.rush = null
@@ -316,6 +406,7 @@ export class Simulation {
     // Walk into a jog, accelerate into a sprint and keep momentum through takeoff.
     const pace =
       speedFactor(c.stance, c.sprint) *
+      (p.weapon === 3 && p.aiming ? BULLET_PACE : 1) *
       (c.stance === "stand" && !c.sprint
         ? 0.6 + 0.4 * Math.min(1, Math.max(0, c.movingTime - 0.34) / 0.64)
         : 1)
@@ -343,9 +434,12 @@ export class Simulation {
         c.direction = { x: 0, z: 0 }
         if (!p.jump) c.velocity = { x: 0, z: 0 }
         c.movingTime = 0
-        c.sprint = p.aiming = false
-        c.buffered = null
-        c.pressed = -1
+        c.sprint = false
+      }
+      if (c.press && this.time > c.press.until) {
+        p.aiming = false
+        // An unnumbered press has no identity to match after a timeout.
+        if (c.press.trigger === undefined) c.press = null
       }
       if (c.climb) {
         if (!c.direction.x && !c.direction.z) continue
@@ -377,9 +471,13 @@ export class Simulation {
         if (!airborne && support !== undefined) y = support
       }
       settle(p, y, airborne, startY)
-      if (this.world && p.lift + p.jump < 1.48) {
+      if (this.world) {
+        const floor = feet(p)
         for (const car of this.world.cars.values()) {
           if (Math.abs(car.x - p.x) > 4 || Math.abs(car.z - p.z) > 4) continue
+          // A pedestrian can share a map position with traffic on another
+          // deck. Compare absolute heights for parked and flying cars alike.
+          if (floor >= car.y + 1.48 || floor + headroom <= car.y) continue
           if (insideCar(p, car) && !insideCar({ x: startX, z: startZ }, car)) {
             p.x = startX
             p.z = startZ
@@ -394,6 +492,7 @@ export class Simulation {
       else if (c.grabUntil && !c.rush) attach(p, c)
     }
 
-    this.arrows = this.arrows.filter((a) => advanceArrow(a, dt, this.players, this.emit, this.displace))
+    for (const flight of this.flights)
+      if (!advanceMissile(flight, dt, this.field)) this.flights.delete(flight)
   }
 }

@@ -1,48 +1,57 @@
 import { Engine } from "@babylonjs/core/Engines/engine.js"
 import { Scene } from "@babylonjs/core/scene.js"
 import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera.js"
-import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
+import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector.js"
 import { Color4 } from "@babylonjs/core/Maths/math.color.js"
 import { CAMP_HEIGHT, elevation, smooth } from "../../shared/terrain.js"
-import { PLAYER_LIMIT, SPAWN } from "../../shared/world.js"
-import type { WorldConnection } from "./App.js"
-import { bowAngle, followOrbit, INITIAL_ALPHA, INITIAL_BETA, walkDirection } from "./controls.js"
-import { SHOT_HEIGHT, type Effect, type Stance } from "../../shared/actions.js"
-import { createBowSight } from "./island/bow-sight.js"
-import { createEffects } from "./island/effects.js"
-import { landmarks } from "./island/landmarks.js"
-import { createCamp } from "./island/camp.js"
-import { canopyShade, createHorizon, createLand } from "./island/land.js"
-import { painted } from "./island/material.js"
-import { createOcean } from "./island/ocean.js"
-import { createTraveler } from "./island/traveler.js"
-import { treeMaterial } from "./island/tree-material.js"
-import { treeBlocksCamera } from "./island/trees.js"
-import { growTrees } from "./island/forest.js"
-import { createTerrainGrid } from "./island/terrain-grid.js"
-import { createMeadow } from "./island/vegetation.js"
-import { architecture } from "./island/architecture.js"
-import { createDestinations } from "./island/destinations.js"
-import { cameraReach, climbViewYaw } from "./island/camera.js"
-import { createVillage } from "./island/village.js"
-import { createBaguio } from "./island/baguio/district.js"
-import { createSmokey } from "./island/smokey/district.js"
-import { createBGC } from "./island/bgc/district.js"
-import { catBillboard } from "./island/bgc/cat.js"
-import { createCars } from "./island/cars.js"
-import { createLift } from "./island/bgc/elevator.js"
-import { createPortal } from "./island/bgc/portal.js"
-import { createExhibits } from "./island/bgc/exhibits.js"
-import { cityShows } from "./island/bgc/plazas.js"
-import { skyParade } from "./island/bgc/parade.js"
-import { crowdMaterial, footTraffic } from "./island/bgc/people.js"
+import { SPAWN } from "../../shared/world.js"
+import { bodyLength, bodyWidth } from "../../shared/driving.js"
+import type { WorldConnection } from "./network/room.js"
+import { playerNames } from "./ui/player-names.js"
+import { beacons } from "./world/props/beacons.js"
+import type { BeaconView } from "../../shared/battle.js"
+import { orbitFrame, INITIAL_ALPHA, INITIAL_BETA, viewAngles, walkDirection } from "./camera/orbit.js"
+import { ranged, type Effect } from "../../shared/actions.js"
+import { createEffects } from "./effects/combat.js"
+import { landmarks } from "./world/landmarks.js"
+import { createCamp } from "./world/props/camp.js"
+import { canopyShade } from "./world/terrain/masks.js"
+import { createHorizon } from "./world/atmosphere/horizon.js"
+import { createLand } from "./world/terrain/ground.js"
+import { painted } from "./rendering/materials/painted.js"
+import { softwareRenderer } from "./rendering/lod.js"
+import { createOcean } from "./world/water/ocean.js"
+import { createTraveler } from "./characters/traveler.js"
+import { treeMaterial } from "./world/vegetation/trees/material.js"
+import { treeBlocksCamera } from "./world/vegetation/trees/species.js"
+import { growTrees } from "./world/vegetation/trees/forest.js"
+import { createTerrainGrid, terrainResolution } from "./world/terrain/grid.js"
+import { createMeadow } from "./world/vegetation/grass/meadow.js"
+import { architecture } from "./rendering/materials/architecture.js"
+import { storefronts, signColumns, signRows } from "./world/props/signs/atlas.js"
+import { citySigns } from "./world/props/signs/bgc.js"
+import { createDestinations } from "./world/buildings/landmarks/destinations.js"
+import { climbViewYaw } from "./camera/collision.js"
+import { createVillage } from "./world/districts/pantalan/district.js"
+import { createBaguio } from "./world/districts/baguio/district.js"
+import { createSmokey } from "./world/districts/smokey-mountain/district.js"
+import { createBGC } from "./world/districts/bgc/district.js"
+import { createManila } from "./world/districts/metro/district.js"
+import { catBillboard } from "./world/districts/bgc/cat.js"
+import { createCars } from "./vehicles/cars.js"
+import { createLift } from "./world/buildings/bgc/elevator.js"
+import { createPortal } from "./world/districts/bgc/portal.js"
+import { createExhibits } from "./world/buildings/bgc/exhibits.js"
+import { cityShows } from "./world/districts/bgc/plazas.js"
+import { skyParade } from "./world/districts/bgc/parade.js"
+import { crowdMaterial, footTraffic } from "./world/districts/people.js"
+import { promenaders } from "./world/districts/bgc/people.js"
+import { commuters } from "./world/districts/metro/people.js"
 import { lift as skyLift, skyStage, telescope } from "../../shared/bgc/blocks.js"
 import { summitScope } from "../../shared/smokey/route.js"
-import { createHarbor } from "./island/harbor.js"
-import { surfaceHeight } from "./island/waves.js"
-import { afloat, waterLevel } from "../../shared/baguio/water.js"
-
-const softwareRenderer = /swiftshader|llvmpipe|softpipe|microsoft basic render/i
+import { createHarbor } from "./world/infrastructure/harbor.js"
+import { surfaceHeight } from "./world/water/waves.js"
+import { afloat } from "../../shared/baguio/water.js"
 
 // WebGL fixes multisampling at context creation. Check a tiny disposable
 // canvas first so CPU renderers only shade each overlapping leaf once.
@@ -61,7 +70,8 @@ export function mountScene(
   canvas: HTMLCanvasElement,
   room: WorldConnection,
   drawMap: (heading: number, time: number) => void,
-  getSight?: () => HTMLDivElement | null,
+  labels: HTMLDivElement,
+  sightings?: { current: BeaconView[] },
 ) {
   const engine = new Engine(canvas, useAntialiasing())
   const scene = new Scene(engine)
@@ -92,19 +102,24 @@ export function mountScene(
   // Keep the same physical island when the browser has to run WebGL on the CPU.
   const software = softwareRenderer.test(engine.getGlInfo().renderer)
   const land = createLand(scene)
-  const ocean = createOcean(scene)
-  const terrain = createTerrainGrid(land, ocean, software ? 28 : 48)
-  const meadow = createMeadow(scene, software ? 19 : 38)
+  const waters = createOcean(scene, software)
+  const ocean = waters.material
+  const terrain = createTerrainGrid(land, ocean, terrainResolution(software))
+  const meadow = createMeadow(scene, software)
   const stone = painted(scene, "stone")
-  const leaves = painted(scene, "leaves")
   const character = painted(scene, "character")
+  const localCharacter = painted(scene, "character", true)
+  const sight = new Vector3()
   const timber = treeMaterial(scene)
   const grove = growTrees(timber, software)
-  const housing = architecture(scene)
+  const housing = architecture(scene, signColumns, signRows)
+  housing.setTexture("signMap", storefronts(scene))
+  housing.setTexture("metroSigns", citySigns(scene))
   const showVillage = createVillage(housing, software)
   const showBaguio = createBaguio(housing, software)
   const showSmokey = createSmokey(housing, software)
   const showBGC = createBGC(housing, software)
+  const manila = createManila(scene, software)
   const tabby = catBillboard(housing)
   const parade = skyParade(housing)
   const showCars = createCars(housing)
@@ -113,42 +128,46 @@ export function mountScene(
   const exhibits = createExhibits(housing)
   const cityArt = cityShows(housing)
   const crowd = crowdMaterial(scene)
-  const promenade = footTraffic(crowd, housing, software)
+  const promenade = footTraffic(crowd, housing, software, [...promenaders(), ...commuters()])
   const tide = createHarbor(housing)
   const turnSails = createDestinations(housing, stone)
-  landmarks(stone, leaves)
-  const effects = createEffects(character)
+  const scenery = landmarks(stone, housing, software)
+  const effects = createEffects(character, waters.contacts.impact)
   const { fire, glow } = createCamp(scene, stone)
   // Render the sky after opaque terrain so hidden clouds skip fragment shading.
   const sky = createHorizon(scene)
   const shade = canopyShade(scene)
-  for (const material of [land, meadow.material, stone, timber, housing, crowd])
+  for (const material of [land, ocean, meadow.material, scenery.material, stone, timber, housing, manila.material, crowd])
     material.setTexture("shadeMap", shade)
   const materials = [
     sky,
     ocean,
     land,
     meadow.material,
+    scenery.material,
     stone,
     timber,
     housing,
-    leaves,
+    manila.material,
     character,
+    localCharacter,
     glow,
     crowd,
   ]
   const avatars = new Map<string, ReturnType<typeof createTraveler>>()
-  let followShotUntil = 0
+  const lives = new Map<string, number>()
+  const showBeacons = beacons(housing)
+  const carFootprint = new Vector4()
+  const receivers = [land, meadow.material, scenery.material, housing, manila.material]
+  const drawNames = playerNames(labels, room, camera)
   let localDraw: number | null | undefined
+  let backdrop = false
+  let nextBackdrop = 0
   const removeEffect = room.onMessage("effect", (event: Effect) => {
-    const actor = avatars.get(event.kind === "arrow" ? event.owner : event.id)
-    if (event.kind === "arrow" && event.owner === room.sessionId) followShotUntil = performance.now() + 570
+    const actor = avatars.get("owner" in event ? event.owner : event.id)
     effects.play(event, actor)
   })
-  const wakes = new Array<number>(PLAYER_LIMIT * 4).fill(0)
-  let shoulder = 0,
-    stanceDrop = 0
-  const updateSight = createBowSight(scene, room)
+  let stanceDrop = 0
   let reach = 1
   let lastLook = 0,
     scope = false,
@@ -195,7 +214,9 @@ export function mountScene(
     }
     showVillage(player.x, player.z, player.y)
     showBaguio(player.x, player.z, player.y)
+    const activeTrees = grove(player.x, player.z, player.y)
     if (mode === "cab" || mode === "scope") {
+      for (const site of activeTrees) site.tree.isVisible = true
       // Pin the eye inside the glass car or just over the eyepiece. The
       // arc camera's orbit still controls the sightline and optical zoom.
       const cab = mode === "cab"
@@ -239,44 +260,16 @@ export function mountScene(
       wallYaw = undefined
       wallTurn = 0
     }
-    const bow = me?.weapon === 1 && !me.climbing && !driving
-    const orbit = followOrbit(camera.radius, camera.beta)
     const drop = me?.stance === "crawl" ? 0.83 : me?.stance === "crouch" ? 0.38 : 0
     stanceDrop += (drop - stanceDrop) * (1 - Math.exp(-engine.getDeltaTime() / 120))
-    const floor = Math.max(
-      waterLevel(player.x, player.z) - 0.6,
-      player.y - Math.min(stanceDrop, Math.max(0, orbit.eyeY - 0.6)),
-    )
-    const drawing =
-      (localDraw === undefined ? me?.aiming : localDraw !== null) ||
-      (bow && performance.now() < followShotUntil)
-    shoulder += (Number(!!drawing) - shoulder) * (1 - Math.exp(-engine.getDeltaTime() / 85))
-    camera.fov = driving ? 0.89 + Math.abs(driving.speed) * 0.0018 : 0.8 - shoulder * 0.16
-    const side = bow ? 0.53 + shoulder * 0.19 : shoulder * 0.72
-    const anchor = bow ? SHOT_HEIGHT[me.stance as Stance] + stanceDrop : orbit.height
-    const height = Math.max(anchor, 0.6 - camera.radius * Math.cos(camera.beta))
-    const dy = height + camera.radius * Math.cos(camera.beta) - 1.45
-    const x = Math.cos(camera.alpha)
-    const z = Math.sin(camera.alpha)
-    const dx = x * orbit.distance + z * side
-    const dz = z * orbit.distance - x * side
-    // Retract immediately at a wall, then ease back out to the user's zoom.
-    const limit = cameraReach(player.x, floor + 1.45, player.z, dx, dy, dz)
-    reach = Math.min(limit, 1 - (1 - reach) * Math.exp(-engine.getDeltaTime() / 115))
-    const boomX = dx * reach,
-      boomZ = dz * reach
-    // Look over the character's head if the alley is too narrow for a full view.
-    const lift = 1.08 * (1 - smooth(0.65, 3.35, reach * Math.hypot(dx, dy, dz)))
-    const boomY = dy * reach + lift
-    const behind = orbit.back - orbit.distance
-    camera.target.set(
-      player.x + x * behind + boomX,
-      floor + height - dy + boomY,
-      player.z + z * behind + boomZ,
-    )
+    camera.fov = driving ? 0.89 + Math.abs(driving.speed) * 0.0018 : 0.8
+    const frame = orbitFrame(player, camera, stanceDrop, reach, engine.getDeltaTime())
+    reach = frame.reach
+    const { target, boom, pivotY } = frame
+    camera.target.set(target.x, target.y, target.z)
     // Hide only trees that cross the sightline between the player and the camera.
-    for (const site of grove(player.x, player.z)) {
-      site.tree.isVisible = !treeBlocksCamera(site, player.x, floor + 1.45, player.z, boomX, boomY, boomZ)
+    for (const site of activeTrees) {
+      site.tree.isVisible = !treeBlocksCamera(site, player.x, pivotY, player.z, boom.x, boom.y, boom.z)
     }
   })
 
@@ -300,12 +293,20 @@ export function mountScene(
     const blend = 1 - Math.exp(-engine.getDeltaTime() / 65)
     liftRise += (state.liftHeight - liftRise) * blend
     fire.isVisible = state.fireLit
-    wakes.fill(0)
-    let wake = 0
+    waters.contacts.begin(now)
     for (const [session, player] of state.players) {
       let avatar = avatars.get(session)
-      if (!avatar) {
-        avatar = createTraveler(character, session === room.sessionId, player.character)
+      // Respawn without sweeping the camera or a running pose across the map.
+      if (!avatar || lives.get(session) !== player.deaths) {
+        avatar?.root.dispose()
+        lives.set(session, player.deaths)
+        if (session === room.sessionId) {
+          reach = 1
+          stanceDrop = 0
+          wallYaw = undefined
+        }
+        const local = session === room.sessionId
+        avatar = createTraveler(local ? localCharacter : character, local, player.character)
         avatar.root.position.set(
           player.x,
           afloat(player.x, player.z, elevation(player.x, player.z) + player.lift + player.jump),
@@ -321,7 +322,7 @@ export function mountScene(
       const dz = player.z - root.position.z
       root.position.x += blend * dx
       root.position.z += blend * dz
-      const moving = Math.hypot(dx, dz) > 0.02
+      const speed = Math.hypot(dx, dz) * blend / Math.max(0.001, dt)
       const { x, z } = root.position
       if (player.car || player.ridingLift) {
         root.position.y = player.car ? elevation(x, z) + player.lift : skyLift.base + liftRise
@@ -340,31 +341,44 @@ export function mountScene(
         player,
         session === room.sessionId ? localDraw : undefined,
       )
-      if (step) effects.dust(avatar, step)
-      if (ground < water + 0.1 && !player.jump && !player.climbing) {
-        wakes[wake++] = x
-        wakes[wake++] = z
-        wakes[wake++] = moving ? 1 : 0.32
-        wakes[wake++] = root.rotation.y
-      }
+      if (avatar.focus > 0) effects.charge(avatar)
+      const wet = ground < water && !player.climbing && (root.position.y <= water || !!step)
+      if (step && !wet) effects.dust(avatar, step)
+      waters.contacts.touch(session, x, z, water, wet, root.rotation.y, speed, !!step)
     }
     for (const [session, { root }] of avatars) {
       if (!state.players.has(session)) {
         root.dispose()
         avatars.delete(session)
+        lives.delete(session)
       }
     }
     const traveler = avatars.get(room.sessionId)
     if (!traveler) return
     const hero = traveler.root.position
     const me = state.players.get(room.sessionId)
+    const clear = me && ranged(me.weapon) && !me.climbing && !me.car && !me.ridingLift && !scope
+    const radius = clear ? engine.getRenderHeight() * 0.25 * (1 - smooth(4.2, 6.18, camera.radius)) : 0
+    sight.set(engine.getRenderWidth() / 2, engine.getRenderHeight() / 2, radius)
+    localCharacter.setVector3("sight", sight)
+    localCharacter.alpha = radius > 0 ? 0.99 : 1
+    localCharacter.needDepthPrePass = radius > 0
     const cars = showCars(hero.x, hero.z, state.cars, now, blend)
-    if (me?.car) {
-      const driver = cars.get(me.car)
-      if (driver) hero.copyFrom(driver.root.position)
+    for (const [id, car] of cars) {
+      const stateCar = state.cars.get(id)
+      if (stateCar) waters.contacts.vehicle(id, car, stateCar)
     }
+    const driver = me?.car ? cars.get(me.car) : undefined
+    if (driver) {
+      hero.copyFrom(driver.root.position)
+      const yaw = driver.root.rotation.y
+      carFootprint.set(Math.sin(yaw), Math.cos(yaw), bodyWidth / 2, bodyLength / 2)
+    } else carFootprint.set(0, 0, 0, 0)
+    for (const material of receivers) material.setVector4("carFootprint", carFootprint)
+    if (sightings) showBeacons(sightings.current, hero, now)
     showSmokey(hero.x, hero.z, now, hero.y)
     showBGC(hero.x, hero.z, hero.y)
+    manila.update(hero.x, hero.z, hero.y, now)
     cabin(hero.x, hero.z, hero.y, liftRise, state.liftDoors)
     portal(hero.x, hero.y, hero.z, feed)
     exhibits(hero.x, hero.y, hero.z, now, state.installations)
@@ -374,6 +388,7 @@ export function mountScene(
     tabby(hero.x, hero.z, now, state.installations.get("cat") ?? 0)
     terrain(hero.x, hero.z)
     meadow.update(hero.x, hero.z)
+    scenery.update(hero.x, hero.z)
     turnSails(now)
     tide(now)
     effects.update(now)
@@ -383,14 +398,21 @@ export function mountScene(
       material.setFloat("fireLit", Number(state.fireLit))
       material.setVector3("hero", hero)
     }
-    ocean.setArray4("wakes", wakes)
+    waters.update(hero.x, hero.y, hero.z, now, state.installations.get("fountain") ?? 0)
+    scenery.material.setArray4("wakes", waters.contacts.wakes)
+    // Leave the map and simulation live while software rendering shares the
+    // CPU with a menu or the four animated character portraits.
+    if (backdrop && now < nextBackdrop) return
     scene.render()
-    const sight = getSight?.()
-    if (sight && me?.weapon === 1 && !me.climbing && !me.car && !me.ridingLift && !scope)
-      updateSight(sight, me, view(), now)
+    drawNames(avatars, cars, now)
+    if (backdrop) nextBackdrop = performance.now() / 1000 + 0.35
   })
-  function view() {
-    return { yaw: INITIAL_ALPHA - camera.alpha, pitch: camera.beta - Math.PI / 2 }
+  function view(sighting = false) {
+    const angles = viewAngles(camera.alpha, camera.beta)
+    const player = sighting && avatars.get(room.sessionId)?.root.position
+    if (!player) return angles
+    const { eye } = orbitFrame(player, camera, stanceDrop, reach, 0)
+    return { ...angles, eye }
   }
 
   return {
@@ -402,16 +424,14 @@ export function mountScene(
       watching = value && parade
     },
     scoped: () => scope,
-    readyBow() {
-      camera.beta = bowAngle(camera.beta)
-    },
     draw(active: boolean) {
       // Start the local pose with the HUD. The server still times and validates the shot.
       localDraw = active ? performance.now() / 1000 : null
     },
     view,
-    pause(open: boolean) {
-      if (open) camera.detachControl()
+    pause(mode: "chat" | "overlay" | null) {
+      backdrop = software && mode === "overlay"
+      if (mode) camera.detachControl()
       else camera.attachControl(false)
     },
     direction: (right: number, forward: number) => walkDirection(right, forward, camera.alpha),
@@ -432,6 +452,7 @@ export function mountScene(
     },
     dispose() {
       removeEffect()
+      labels.replaceChildren()
       window.removeEventListener("resize", resize)
       camera.detachControl()
       engine.dispose()

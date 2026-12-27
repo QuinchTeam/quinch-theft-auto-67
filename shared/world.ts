@@ -30,7 +30,7 @@ export function nearFire({ x, z }: Point) {
   return Math.hypot(x, z) <= FIRE_RADIUS
 }
 
-function insideWorld(x: number, z: number) {
+export function insideWorld(x: number, z: number) {
   const radius = Math.hypot(x, z)
   return radius <= WORLD_SIZE && radius >= 1.25 && inland(x, z) >= -SWIM_LIMIT
 }
@@ -58,19 +58,17 @@ export function canResume(p: Point) {
   return canStand(p) || (insideWorld(p.x, p.z) && Number.isFinite(roofLevel(p.x, p.z)))
 }
 
-export function blocked(x: number, z: number, height = 0) {
+export function blocked(x: number, z: number, height = 0, ground?: number) {
   if (blockedByTerrain(x, z, height)) return true
   if (height === 0 && waterLevel(x, z) > 0) {
-    const feet = afloat(x, z, elevation(x, z))
+    const feet = afloat(x, z, ground ?? elevation(x, z))
     if (intersectsStructure(x, z, feet + 0.39, feet + headroom, 0.24)) return true
   }
-  if (height > 0) {
-    const y = elevation(x, z) + height
-    if (intersectsStructure(x, z, y, y, 0)) return true
-  }
+  const y = height > 0 ? (ground ?? elevation(x, z)) + height : -Infinity
+  if (height > 0 && intersectsStructure(x, z, y, y, 0)) return true
   const roof = roofLevel(x, z)
-  if (Number.isFinite(roof) && (height <= 0 || elevation(x, z) + height <= roof)) return true
-  if (height > 0 && deckHeight(x, z) > -Infinity && elevation(x, z) + height <= deckHeight(x, z)) return true
+  if (Number.isFinite(roof) && y <= roof) return true
+  if (height > 0 && y <= deckHeight(x, z)) return true
   for (const lot of nearbyLots(x, z)) if (wallHeight(lot, x, z) > height) return true
   return false
 }

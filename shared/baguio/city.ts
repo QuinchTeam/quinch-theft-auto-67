@@ -12,16 +12,18 @@ import {
 } from "./grade.js"
 import type { Pair } from "./roads.js"
 import { lake } from "./water.js"
+import { basins, upperBowls } from "../basins.js"
 import { furnished } from "./shops.js"
 import { furniture } from "./furniture.js"
 import { edges, arrows, directionsSites, roadLights, circle } from "./roadside.js"
 
 export type Property = (typeof properties)[number]
-export type Solid = Rectangle & { y: number; bottom: number; ridge?: number; climb?: boolean }
+export type Solid = Rectangle & { y: number; bottom: number; ridge?: number; slope?: number; climb?: boolean }
 type Origin = Rectangle & { y: number }
 export const citySolids: Solid[] = []
 
 export function surfaceOf(s: Solid, x: number, z: number) {
+  if (s.slope) return s.y + s.slope * localPoint(s, x, z).x
   if (!s.ridge) return s.y
   return s.y + s.ridge * Math.max(0, 1 - (Math.abs(localPoint(s, x, z).z) * 2) / s.depth)
 }
@@ -234,8 +236,15 @@ function basin(site: Origin, r: number, top: number) {
     part(site, 0, i * scale, 2 * Math.sqrt(r * r - (i * scale) ** 2), scale, top)
   }
 }
-basin(roses, 10, 0.86)
-part(roses, 0, 0, 3.8, 3.8, 5.1)
+// A raised rim surrounds the shallow floor. The basin itself is walkable.
+basin(roses, 10, basins.roses.bed - roses.y)
+for (let i = 0; i < 40; i++) {
+  const a = ((i + 0.5) * Math.PI) / 20
+  part(roses, 9.71 * Math.cos(a), 9.71 * Math.sin(a), 0.71, 1.55, 0.86, -Infinity, a)
+}
+const [middle, topBowl] = upperBowls.roses
+part(roses, 0, 0, 3.8, 3.8, middle.bed - roses.y)
+part(roses, 0, 0, 1.36, 1.36, topBowl.bed - roses.y, middle.bed - roses.y)
 for (const s of [-1, 1])
   for (const t of [-1, 1]) {
     part(roses, s * 8, t * 28, 4.67, 0.88, 1.2)
@@ -262,7 +271,11 @@ for (const [x, z, a] of trellises) {
   for (const s of [-1, 1]) part(roses, x + s * 4.1 * Math.cos(a), z + s * 4.1 * Math.sin(a), 0.6, 0.6, 5)
   part(roses, x, z, 9, 1.6, 6.5, 4.4, a)
 }
-part(wright, 0, 0, 77, 11, 0.71)
+part(wright, 0, 0, 77, 11, basins.wright.bed - wright.y)
+for (const s of [-1, 1]) {
+  part(wright, 0, 5.21 * s, 77, 0.62, 0.806)
+  part(wright, 38.19 * s, 0, 0.63, 11, 0.81)
+}
 for (const side of [-1, 1]) {
   for (let i = -3; i <= 3; i++) part(wright, i * 10.69, side * 8.96, 4.4, 0.88, 1.2)
   part(botanical, side * 7, 2, 3, 0.88, 1.2)

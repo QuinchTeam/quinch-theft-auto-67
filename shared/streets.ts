@@ -1,4 +1,4 @@
-import { inland, riverX, villageEntry } from "./geography.js"
+import { eastBankExtension, inland, riverX, villageEntry } from "./geography.js"
 import { segments, type Segment } from "./paths.js"
 
 export type Site = { x: number; z: number }
@@ -33,13 +33,13 @@ export type Road = Segment & {
 }
 
 export const northWest = { x: -461, z: -558 }
-export const southEast = { x: 775, z: -1154 }
+export const southEast = { x: 775 + eastBankExtension, z: -1154 }
 export const harbor = { x: 28, z: -1133 }
 export const crossings = [-790, -992].map((z, i) => ({
   x: riverX(z),
   z,
   width: i ? 4.4 : 8.4,
-  reach: 33,
+  reach: 33 + eastBankExtension / 2,
 }))
 
 export function shoreAt(x: number) {
@@ -64,7 +64,14 @@ function street(
   sides: 0 | 1 | 2 | 3 | "foot" | "bridge",
   ...corners: Corner[]
 ) {
-  const line = corners.map(([x, south]) => ({ x, z: -south }))
+  // Keep the original curb surveys together on each bank. Bridgeheads
+  // are already measured from the centre of the widened channel.
+  const eastBank = area === "cloth" || area === "cinema" || area === "tree" ||
+    area === "kites" || area === "terrace" || name === "Salambaw" || name === "Silangan"
+  const line = corners.map((corner) => ({
+    x: corner[0] + (eastBank && corner !== east && corner !== strand ? eastBankExtension : 0),
+    z: -corner[1],
+  }))
   const type = sides === "bridge" ? "bridge" : width >= 6 ? "avenue" : width >= 3.3 ? "lane" : "alley"
   for (const s of segments([line])) {
     roads.push({

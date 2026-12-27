@@ -1,0 +1,68 @@
+# Project layout and asset checks
+
+Most models in this game are TypeScript builders. [The scene](../client/src/scene.ts) connects them to the camera, lighting and game state. A model lives with its feature. A district places models and controls which ones are visible.
+
+## Where things live
+
+| Work | Location |
+| --- | --- |
+| Terrain mesh, ground shading, road masks and paving | [world/terrain](../client/src/world/terrain/) |
+| Trees, grass and flowers | [world/vegetation](../client/src/world/vegetation/) |
+| Rocks, beach debris, ocean and distant scenery | [rocks](../client/src/world/rocks/), [shoreline](../client/src/world/shoreline/), [water](../client/src/world/water/), [atmosphere](../client/src/world/atmosphere/) |
+| Building shells, interiors and landmark models | [world/buildings](../client/src/world/buildings/) |
+| Streets, paths, barriers and the harbor | [world/infrastructure](../client/src/world/infrastructure/) |
+| Furniture, signs and small objects | [world/props](../client/src/world/props/) |
+| Site layouts, district landmarks and streaming | [world/districts](../client/src/world/districts/) |
+| Animated pedestrians, walking paths and shop staff | [city residents](../client/src/world/districts/people.ts), [Metro Manila](../client/src/world/districts/metro/people.ts), [BGC](../client/src/world/districts/bgc/people.ts) |
+| Metro Manila roads, buildings, sewers, bridges and guide | [shared/metro](../shared/metro/), [district meshes](../client/src/world/districts/metro/), [river bridges](../client/src/world/infrastructure/river-bridges.ts), [guide](../client/src/ui/map/manila-map.ts) |
+| Geometry, lighting, materials, pixel scale and level of detail (LOD) | [rendering](../client/src/rendering/) |
+| People, vehicles, movement and effects | [characters](../client/src/characters/), [vehicles](../client/src/vehicles/), [animation](../client/src/animation/), [effects](../client/src/effects/) |
+| Camera, controls and local settings | [camera](../client/src/camera/), [input](../client/src/input/), [preferences](../client/src/preferences/) |
+| Menus, HUD and maps | [ui](../client/src/ui/), [ui/map](../client/src/ui/map/) |
+| Static menu art served at `/assets/ui/` | [client/public/assets/ui](../client/public/assets/ui/) |
+| Account and room connections | [network](../client/src/network/) |
+| Ranged attacks, melee, cover and damage | [actions](../shared/actions.ts), [combat](../server/combat.ts), [sight lines](../server/sight.ts), [weapon controls](weapons.md) |
+| Health, respawns and rankings | [battle rules](battle.md), [server](../server/battle.ts), [shared values](../shared/battle.ts), [HUD](../client/src/ui/BattleHud.tsx) |
+| World data, collision shapes and rules used by both sides | [shared](../shared/) |
+| Authoritative simulation, saves and hosting | [server](../server/), [cloudflare](../cloudflare/) |
+
+## Adding a model
+
+1. Start with the closest feature. Build shrubs, vines and planters with [foliage.ts](../client/src/world/vegetation/foliage.ts) as shown in the [vegetation guide](vegetation.md). Keep a house builder in `world/buildings/<district>/` and its placement in the district. Keep collision data in `shared/` when gameplay depends on it.
+2. Connect the builder to the existing catalog or site list. For trees, use the [tree catalog](../client/src/world/vegetation/trees/README.md). For buildings, follow the [site contracts](../client/src/world/sites.ts) and the district's renderer. A shared builder must work without importing district assembly.
+3. Use the renderer's [LOD profile](../client/src/rendering/lod.ts). These profiles set near and middle distances for GPU and software rendering. Extra retention distance prevents flicker at a boundary. District detail levels are 2 for near, 1 for middle and 0 for far. Set `minDetail` on a feature that intentionally disappears at a lower level. Dense BGC batches always disappear at the far level.
+4. Use [pixelGrain](../client/src/rendering/pixels.ts) for trees, vegetation, rocks, beach debris, ground and water. Each scene shares one seeded 128 × 128 RGBA tile. A four-metre repeat gives 32 texels per metre. Nearest sampling preserves the pixels and mipmaps reduce shimmer at distance. Use resting coordinates for moving meshes so the paint follows the model.
+5. Register a new renderer or public file in [sources.ts](../scripts/assets/sources.ts). Runtime imports connect helpers to their renderer. Register modules that call `Geometry.mesh()` or import the shader factory or Babylon material, texture or mesh creation APIs. Add a matching geometry audit for a new LOD system. Keep feature-specific shaders with their features and general rendering code independent of world models.
+
+## Adding scenery or water
+
+<p align="center">
+  <img src="screenshots/meadow.webp" alt="Close view of the shared paint on wildflowers, grass, soil and bark" width="49%">
+  <img src="screenshots/shoreline.webp" alt="Foam along wet sand with sea stars, driftwood, shells and outcrops" width="49%">
+  <br>
+  <img src="screenshots/water-lilies.webp" alt="A floating lily, reeds and pixel reflections on Burnham Lake" width="49%">
+  <img src="screenshots/fountain.webp" alt="Footstep ripples, jets and edge foam at the Rose Garden fountain" width="49%">
+</p>
+
+For a rock, beach find or water lily, add its kind to [Scenery](../client/src/world/terrain/scenery.ts). Register its seeded placements and builder in [landmarks.ts](../client/src/world/landmarks.ts). Use the tree detail levels and declare a triangle budget for each in [landscape.ts](../scripts/assets/landscape.ts). A zero budget means the object must disappear at that distance. Meadow patches have separate distance limits. Terrain uses five sizes of quadtree tiles.
+
+For a pool, define its footprint, surface height and bed in [basins.ts](../shared/basins.ts). Use the same dimensions for movement, water contact and rendering. Register the pool's district profile, any upper bowls and jet paths in the [water catalog](../client/src/world/water/catalog.ts). Each stream ends on the waterline of its receiving pool. Set per-tier limits for the surface and jets in [the water audit](../scripts/assets/water.ts). The coast, pond and river use the [terrain grid](../client/src/world/terrain/grid.ts). They share the same water material and impact effects as local pools.
+
+Use [waterLevel(x, z, height)](../shared/baguio/water.ts) when a player or projectile can reach a raised bowl. Omitting the height selects the ground-level surface. This lets a traveler walk under a spillway and climb into the water above it.
+
+## What the build checks
+
+Run `pnpm assets` from the project root. The client build runs the same checks automatically.
+
+- **Source coverage** scans client TypeScript for new renderers. It follows runtime imports under `world`, `characters`, `vehicles`, `effects` and `rendering`. It rejects missing or unregistered modules, reverse imports into district assembly and unlisted files in `client/public`.
+- **[Trees](../scripts/assets/trees.ts)** checks every generated form twice for repeatable geometry, valid vertex data and per-tier triangle limits. It also checks the shared texture, mipmaps, switching distances and distant atlas capacity. Run `pnpm trees` for the counts by design.
+- **[Landscape](../scripts/assets/landscape.ts)** checks every rock, shoreline and lily placement, plus representative grass, flower bed and terrain meshes. It checks both graphics profiles, compares boulders with collision data and verifies when small details disappear.
+- **[Water](../scripts/assets/water.ts)** checks registered pools and streams, shoreline tiles, open sea and splash geometry. The Manila samples cover the river crossing, open estero, covered sewer and flood bypass. The audit verifies waterlines, jet landings, switching distances and triangle budgets.
+- **[Districts](../scripts/assets/districts.ts)** measures Baguio features, BGC blocks and street batches, Smokey Mountain patches and Pantalan houses. Each visible tier must draw valid geometry within its budget. Triangle counts may stay level or fall with distance. Limits round up from measured counts per site or tree mesh.
+- **[Metro Manila](../scripts/assets/manila.ts)** checks the city's tile catalog, representative meshes, sign atlas and train geometry. The [guide tests](../tests/manila-guide.test.ts) trace car routes, map selections and pedestrian paths at their actual heights.
+
+The shared [mesh checks](../scripts/assets/mesh.ts) build each audited form twice and compare positions, normals, colors, indices and any texture coordinates. The paint check verifies that the running materials bind the shared texture with the expected dimensions, wrapping, sampling and mipmaps.
+
+Source coverage follows imports. It cannot measure a new function inside an existing module. Independent renderers such as characters and standalone props receive source checks only. Atlas views, masks and menu artwork have their own dimensions.
+
+Run `pnpm test` for the regression suite and `pnpm build` for type checks, asset checks and the production bundles.

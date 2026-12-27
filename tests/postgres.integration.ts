@@ -113,6 +113,21 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
       await store.savePositions([{ userId: first, x: 99999, z: 0, floorY: 0 }])
       assert.equal(await store.loadPosition(first), undefined)
       await t.test("Cloudflare admits both accounts to the same world and restores a save", () => checkWorker(url))
+      await t.test("an account removed during disconnect cannot block other players' respawn saves", async () => {
+        // Reproduce Supabase's foreign key in this disposable database.
+        await db.$executeRaw`CREATE SCHEMA auth`
+        await db.$executeRaw`CREATE TABLE auth.users (id uuid PRIMARY KEY)`
+        await db.$executeRaw`INSERT INTO auth.users SELECT user_id FROM public.travelers`
+        await db.$executeRaw`ALTER TABLE public.travelers ADD CONSTRAINT travelers_user_id_fkey
+          FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`
+        await db.$executeRaw`DELETE FROM auth.users WHERE id = ${first}::uuid`
+        const point = { x: -804.5, z: 1381, floorY: 26.4 }
+        await store.savePositions([{ userId: first, ...next }, { userId: second, ...point }])
+        const saved = await store.loadPosition(second)
+        assert.ok(saved && Math.abs(saved.floorY! - point.floorY) < 0.001)
+        assert.equal(saved.x, point.x)
+        assert.equal(await db.traveler.findUnique({ where: { userId: first } }), null)
+      })
     } finally {
       await db.$disconnect()
     }

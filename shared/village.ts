@@ -12,7 +12,7 @@ import {
   type Site,
 } from "./streets.js"
 
-import { court, publicGround } from "./places.js"
+import { court, places, publicGround } from "./places.js"
 import { localPoint, lotDistance, overlaps, worldPoint, type Rectangle } from "./plots.js"
 import { families, frontage, type Household, type Kind, type Form } from "./households.js"
 import { addresses } from "./addresses.js"
@@ -227,7 +227,7 @@ landmark("Pantalan", 5, -1, 18, "inn")
 const arcade: Household[] = ["choir", "tailor", "retiree", "cafe", "captain", "glaze", "portrait", "class"]
 for (const [i, family] of arcade.entries()) {
   const s = byStreet.get("Azotea")![i < 4 ? 2 : 3]
-  const x = (i < 4 ? 401.6 : 442.6) + (i % 4) * 8.6
+  const x = places.veranda.x + (i < 4 ? -33.4 : 7.6) + (i % 4) * 8.6
   build(s, -1, x - s.x, family, { width: 8.6, depth: 10, yard: 7.7 }, true, true)
 }
 

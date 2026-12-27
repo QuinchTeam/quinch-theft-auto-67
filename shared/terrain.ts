@@ -9,6 +9,7 @@ import {
   bank,
   fieldEdge,
   inland,
+  mangostanX,
   smooth,
   trailDistance,
 } from "./geography.js"
@@ -24,8 +25,12 @@ import {
 } from "./village.js"
 import { randomSequence } from "./random.js"
 import { gradeBaguio, urbanEdge } from "./baguio/grade.js"
+import { cut } from "./baguio/roads.js"
+import { basins, springBed } from "./basins.js"
 import { plantings } from "./baguio/pines.js"
 import { metroClearance, metroGrade } from "./bgc/roads.js"
+import { manilaClearance, manilaGrade } from "./metro/roads.js"
+import { crossingAt, sideWidth } from "./metro/crossings.js"
 import { approachGrade, ashGrade } from "./smokey/grade.js"
 import { fenceRadius, summitDistance, summitGate } from "./smokey/route.js"
 export { randomSequence }
@@ -103,7 +108,7 @@ function relief(x: number, z: number) {
       x - southEast.x + 12 * Math.sin(z * 0.025),
     )
     // Follow the spur of Mangostan before climbing into the foothills.
-    const north = Math.max(0, z + 585 + 9 * Math.sin(x * 0.018) - 36 * hill(x - 486, 0, 34, 1))
+    const north = Math.max(0, z + 585 + 9 * Math.sin(x * 0.018) - 36 * hill(x - mangostanX - 3, 0, 34, 1))
     y = terrace(y, Math.hypot(flank / 161, north / 75), grade, 0, 1)
     for (const site of grades) {
       const blend =
@@ -145,9 +150,20 @@ function landHeight(x: number, z: number, shore = inland(x, z)) {
     const blend = smooth(18, 75, shore) * smooth(11, 41, edge)
     base = blend === 1 ? city : base + (city - base) * blend
   }
+  // The market spur climbs into Kennon across both district boundaries.
+  const spur = Math.abs(x - mangostanX - 1)
+  if (z >= -576 && z < -530 && spur < 17) {
+    const rise = Math.min(1, (z + 573) / 42)
+    const approach = 10.88 + (cut(x, -531).level - 10.88) * rise
+    base += (approach - base) * (1 - smooth(4, 17, spur)) * smooth(-576, -573, z)
+  }
   const planned = metroGrade(x, z, base)
   const grade = ashGrade(x, z, base + (planned - base) * smooth(16, 54, shore) * smooth(0, 22, edge))
-  return approachGrade(x, z, grade)
+  const district = manilaGrade(x, z, approachGrade(x, z, grade))
+  const link = crossingAt(x, z, 18)
+  if (!link) return district
+  const across = Math.abs(z - link.z) - sideWidth(link)
+  return district + (8 - district) * smooth(0, 34, edge) * (1 - smooth(0, 18, across))
 }
 
 export const buildings = lots.map((lot) => ({ ...lot, y: landHeight(lot.door.x, lot.door.z) }))
@@ -156,6 +172,8 @@ export type Building = (typeof buildings)[number]
 export function elevation(x: number, z: number, shore = inland(x, z)) {
   const ground = landHeight(x, z, shore)
   if (z > northWest.z || z < southEast.z || x < northWest.x || x > southEast.x) return ground
+  const pool = basins.spring
+  if (Math.abs(x - pool.x) < pool.rx && Math.abs(z - pool.z) < pool.rz) return springBed(x, z)
   // Grade inside each surveyed lot. Keep the street grade at the gate and leave
   // the river free to flow between the piles beneath the stilt houses.
   for (const b of nearbyLots(x, z)) {
@@ -205,6 +223,8 @@ export function siteClearance(x: number, z: number) {
     fieldEdge(x, z),
     urbanEdge(x, z),
     metroClearance(x, z),
+    manilaClearance(x, z),
+    crossingAt(x, z, 7) ? -1 : Infinity,
   )
 }
 
@@ -259,6 +279,19 @@ function plantTrees() {
       z = 476 + random() * 1436
     if (z > 529) plant(x, z)
   }
+  // Fill only the new coastline west of the BGC survey. A separate stream
+  // keeps the old species and clearings stable. Leave the surveyed Baguio
+  // plantings last, where the renderer looks up their species and heights.
+  const coast = randomSequence(62413)
+  const spacing = 15
+  for (let u = -2048; u < 270; u += spacing)
+    for (let v = 0; v < 2048; v += spacing) {
+      const x = u + spacing * coast(),
+        z = v + spacing * coast(),
+        chance = coast()
+      if (Math.max(-x, z) < ORIGINAL_RADIUS + 5 || manilaClearance(x, z) < 9 || crossingAt(x, z, 12)) continue
+      if (chance < 0.51 + 0.39 * noise(x, z, 112) + 0.2 * noise(x, z, 38)) plant(x, z)
+    }
   for (const { x, z } of plantings) {
     const p: Trunk = [x, z]
     index(x, z, (c) => c.trees.push(p))

@@ -1,0 +1,536 @@
+import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
+import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
+import type { Material } from "@babylonjs/core/Materials/material.js"
+import { Geometry, TAU } from "../rendering/geometry.js"
+import { smooth } from "../../../shared/terrain.js"
+import {
+  arrowPosition,
+  BLAST_RADIUS,
+  GRAVITY,
+  missiles,
+  type Effect,
+  type Missile,
+} from "../../../shared/actions.js"
+import { crystalTip, muzzle } from "../characters/ranged.js"
+import { arrow } from "../characters/weapons.js"
+import type { createTraveler } from "../characters/traveler.js"
+
+type Actor = ReturnType<typeof createTraveler>
+type Beam = Extract<Effect, { kind: "beam" }>
+type Impact = Extract<Effect, { kind: "impact" }>
+type Flight = {
+  shot: Missile
+  mesh: Mesh
+  trail: Mesh
+  start: number
+  contacts: Impact[]
+  impact?: Impact
+  seen?: boolean
+  actor?: Actor
+  socket?: Vector3
+}
+
+const white = 0xfffce0,
+  amber = 0xffac22,
+  vermilion = 0xff3915,
+  red = 0xea0f20,
+  ice = 0xd7ffff,
+  blue = 0x21eaff,
+  iris = 0xa95bff,
+  violet = 0x5943eb
+const muzzlePoint = new Vector3(...muzzle)
+const ejectPort = new Vector3(0.064, 0.151, 0.142)
+const crystal = new Vector3(0, 0, crystalTip)
+const socket = new Vector3()
+
+// Fade geometry in the shared light shader. The birth time and opacity live
+// on its vertices, so simultaneous shots can use a single material.
+export function timed(g: Geometry, start: number, life: number, fadeAt = 0.28) {
+  for (let i = 0; i < g.colors.length / 4; i++) {
+    g.normals[i * 3] = -g.colors[i * 4 + 3] || 1
+    g.normals[i * 3 + 1] = life
+    g.normals[i * 3 + 2] = fadeAt
+    g.colors[i * 4 + 3] = -2 - start
+  }
+  return g
+}
+
+function spokes(g: Geometry, count: number, radius: number, tint: number, length = 0.05) {
+  for (let i = 0; i < count; i++) {
+    const angle = (TAU * i) / count
+    const r = radius * (i % 2 ? 0.55 : 1)
+    const p = (a: number, span: number, z: number, c: number, alpha: number) =>
+      g.point(span * Math.cos(a), span * Math.sin(a), z, c, 0, 1, 0, -alpha)
+    const k = p(angle, 0.006, 0, white, 1)
+    p(angle - 0.23, 0.31 * r, -length * 0.45, tint, 0.86)
+    p(angle, r, -length, tint, 0.012)
+    p(angle + 0.23, 0.31 * r, -length * 0.45, white, 0.9)
+    g.quad(k, k + 1, k + 2, k + 3)
+  }
+}
+
+function arc(
+  g: Geometry,
+  start: number,
+  end: number,
+  r: number,
+  width: number,
+  color: number,
+  z = 0,
+  slope = 0.3,
+) {
+  const n = Math.ceil((end - start) * 5)
+  for (let j = 0; j <= n; j++) {
+    const a = start + ((end - start) * j) / n
+    const x = Math.sin(a),
+      y = Math.cos(a)
+    const w = width * Math.sin((Math.PI * j) / n)
+    const k = g.point(r * x, r * y, z, ice, 0, 1, 0, -0.95)
+    g.point((r + w) * x, (r + w) * y, z + w * slope, color, 0, 1, 0, -0.53)
+    if (j) g.quad(k - 2, k - 1, k + 1, k)
+  }
+}
+
+function corona(bow: boolean) {
+  const g = new Geometry()
+  const outer = bow ? red : iris
+  const inner = bow ? amber : blue
+  const size = bow ? 0.237 : 0.285
+  spokes(g, 12, size * 1.3, inner, bow ? 0.42 : 0.16)
+  for (let i = 0; i < 4; i++) {
+    const a = (TAU * i) / 4
+    arc(g, a, a + 1.22, size * 0.94, 0.032, outer)
+    arc(g, a + 0.65, a + 1.91, size * 0.73, 0.018, inner, 0.03)
+  }
+  if (bow) {
+    for (let i = 0; i < 6; i++) {
+      const a = (TAU * i) / 6
+      g.tube(
+        [0, 0, 0],
+        [Math.cos(a) * 0.084, Math.sin(a) * 0.084, -0.32 - (i % 3) * 0.08],
+        0.051,
+        0,
+        i % 2 ? vermilion : amber,
+        5,
+        -0.03,
+        -0.88,
+      )
+    }
+  } else {
+    for (let i = 0; i < 12; i++) {
+      const a = (TAU * i) / 12
+      g.oval(
+        [Math.cos(a) * size * 1.2, Math.sin(a) * size * 1.2, 0],
+        [0.018, 0.018, 0.065],
+        i % 3 ? ice : iris,
+        5,
+      )
+    }
+  }
+  return g
+}
+
+// Flame tongues climb both bow limbs as the string tightens. Keeping them
+// beside the grip makes a full draw visible from behind the archer's shoulder.
+function limbFire() {
+  const g = new Geometry()
+  for (const side of [-1, 1]) {
+    for (let j = 0; j < 7; j++) {
+      const dir = j % 2 ? 1 : -1
+      const from = 0.12 + j * 0.086
+      for (let i = 0; i <= 8; i++) {
+        const t = i / 8
+        const span = from + t * (0.217 + 0.035 * Math.sin(7 * j))
+        const z = 0.052 - 0.371 * smooth(0.276, 0.81, span) - 0.054 * t
+        const x = dir * (0.016 + t * (0.043 + 0.036 * Math.sin(t * TAU + j)))
+        const width = Math.sin(t * Math.PI) * 0.054 * dir
+        const k = g.point(x, side * span, z, amber, 0, 1, 0, -0.95)
+        g.point(x + width, side * span, z - 0.023, red, 0, 1, 0, -0.61)
+        g.point(x + width * 1.68, side * span, z - 0.038, vermilion, 0, 1, 0, -0.03)
+        if (i) {
+          g.quad(k - 3, k - 2, k + 1, k)
+          g.quad(k - 2, k - 1, k + 2, k + 1)
+        }
+      }
+      const x = dir * (0.083 + 0.063 * Math.cos(j * 4))
+      const y = side * (from + 0.206)
+      g.tube(
+        [x, y, -0.164],
+        [x + 0.027 * dir, y + side * 0.067, -0.187],
+        0.018,
+        0,
+        j % 3 ? vermilion : amber,
+        4,
+      )
+    }
+  }
+  return g
+}
+
+function flightHead(shot: Missile, material: Material, glow: Material) {
+  if (shot.kind === "arrow") return arrow(shot.charged).mesh("flying arrow", material)
+  const g = new Geometry()
+  if (shot.kind === "bullet") {
+    g.tube([0, 0, -0.238], [0, 0, -0.045], 0.043, 0.05, amber, 7)
+    g.tube([0, 0, -0.045], [0, 0, 0.053], 0.05, 0, white, 7)
+    spokes(g, 6, 0.129, amber, 0.162)
+    return g.mesh("hot round", glow)
+  }
+  g.oval([0, 0, 0], [0.158, 0.158, 0.158], blue, 10, -0.83)
+  g.oval([0, 0, 0], [0.129, 0.129, 0.165], ice, 9)
+  spokes(g, 12, 0.365, iris, 0.13)
+  for (let i = 0; i < 3; i++) arc(g, i * 2.1, i * 2.1 + 1.83, 0.178, 0.059, iris)
+  return g.mesh("energy orb", glow)
+}
+
+function trailLength(shot: Missile) {
+  return shot.kind === "bullet" ? 4.56 : shot.kind === "orb" ? 3.19 : shot.charged ? 6.95 : 2.61
+}
+
+function streak(shot: Missile) {
+  const g = new Geometry()
+  const length = trailLength(shot)
+  if (shot.kind === "bullet") {
+    g.tube([0, 0, 0], [0, 0, -length], 0.037, 0.009, white, 5, -0.08, -1)
+    g.tube([0, 0, -0.146], [0, 0, -3.72], 0.091, 0.014, amber, 5, -0.035, -0.66)
+    return g
+  }
+  const orb = shot.kind === "orb"
+  const fire = !orb && shot.charged
+  const count = fire ? 7 : orb ? 5 : 3
+  const tail = orb ? iris : fire ? red : amber
+  g.tube(
+    [0, 0, -0.05],
+    [0, 0, -length],
+    orb ? 0.133 : fire ? 0.081 : 0.041,
+    0,
+    orb ? blue : fire ? amber : white,
+    7,
+    -0.014,
+    -0.82,
+  )
+  for (let j = 0; j < count; j++) {
+    const a = (j * TAU) / count
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18
+      const angle = a + t * (fire ? 4.45 : orb ? 5.89 : 0.62)
+      const r = fire
+        ? 0.035 + 0.213 * t + 0.028 * Math.sin(17 * t + j)
+        : orb
+          ? 0.112 + 0.098 * t
+          : 0.025 + 0.052 * t
+      const w = Math.sin(t * Math.PI) * (fire ? 0.139 : orb ? 0.106 : 0.033)
+      const z = -0.066 - t * length * (0.65 + (j % 3) * 0.173)
+      const x = Math.sin(angle),
+        y = Math.cos(angle)
+      const k = g.point(
+        r * x,
+        r * y,
+        z,
+        fire ? (j % 2 ? amber : vermilion) : orb ? blue : white,
+        0,
+        1,
+        0,
+        -0.98 * (1 - t),
+      )
+      g.point((r + w) * x, (r + w) * y, z, tail, 0, 1, 0, -0.13 * (1 - t))
+      if (i) g.quad(k - 2, k - 1, k + 1, k)
+    }
+  }
+  if (orb || fire)
+    for (let j = 0; j < 23; j++) {
+      const t = (j + 1) / 24
+      const r = 0.153 + 0.331 * t
+      const x = r * Math.sin(j * 2.4),
+        y = r * Math.cos(j * 2.4),
+        z = -length * t
+      g.tube(
+        [x, y, z],
+        [x * 1.12, y * 1.12, z - 0.19],
+        0.024,
+        0,
+        j % 2 ? tail : orb ? ice : amber,
+        4,
+        -0.045,
+        -0.97,
+      )
+    }
+  return g
+}
+
+function lance() {
+  const g = new Geometry()
+  // Build over one metre, then stretch axially to the first solid surface.
+  for (const [r, tint, opacity] of [
+    [0.084, ice, 1],
+    [0.131, blue, 0.72],
+    [0.208, iris, 0.26],
+    [0.313, violet, 0.11],
+  ]) {
+    g.tube([0, 0, 0], [0, 0, 1], r, r, tint, 10, -opacity, -opacity)
+  }
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j <= 85; j++) {
+      const z = j / 85
+      const a = (i * TAU) / 4 + z * 29
+      const x = Math.cos(a),
+        y = Math.sin(a)
+      const r = 0.19 + 0.08 * Math.sin(a * 2.26)
+      const k = g.point(x * r, y * r, z, ice, 0, 1, 0, -0.89)
+      g.point(x * (r + 0.091), y * (r + 0.091), z, i % 2 ? iris : blue, 0, 1, 0, -0.07)
+      if (j) g.quad(k - 2, k - 1, k + 1, k)
+    }
+  }
+  for (const z of [0.014, 0.043, 0.108, 0.21, 0.485, 0.77, 0.986])
+    for (let i = 0; i < 4; i++) arc(g, i * 1.57, i * 1.57 + 1.406, 0.326, 0.121, iris, z, 0.016)
+  return g
+}
+
+function blast() {
+  const g = new Geometry()
+  for (let plane = 0; plane < 3; plane++) {
+    for (let i = 0; i < 7; i++) {
+      const a = i * (TAU / 7)
+      const first = g.positions.length
+      arc(g, a, a + 0.768, 0.916, 0.086, plane === 1 ? iris : blue)
+      for (let j = first; j < g.positions.length; j += 3) {
+        const x = g.positions[j],
+          y = g.positions[j + 1]
+        if (plane === 1) {
+          g.positions[j] = 0.63 * x
+          g.positions[j + 2] = 0.776 * x
+        }
+        if (plane === 2) {
+          g.positions[j + 1] = y * 0.19
+          g.positions[j + 2] = y * 0.98
+        }
+      }
+    }
+  }
+  return g
+}
+
+function muzzleFlash() {
+  const g = new Geometry()
+  spokes(g, 10, 0.418, amber, 0.131)
+  g.tube([0, 0, 0], [0, 0, 0.33], 0.085, 0, white, 6, -0.19, -1)
+  for (let i = 0; i < 6; i++) {
+    const t = (TAU * i) / 6
+    g.tube(
+      [0, 0, 0],
+      [0.09 * Math.cos(t), 0.09 * Math.sin(t), 0.28 + 0.14 * Math.sin(i * 7)],
+      0.052,
+      0,
+      amber,
+      5,
+      -0.025,
+      -0.84,
+    )
+  }
+  return g
+}
+
+function casing() {
+  const g = new Geometry()
+  g.tube([0, 0, -0.042], [0, 0, 0.033], 0.021, 0.018, 0xf09821, 6)
+  g.tube([0, 0, -0.045], [0, 0, -0.034], 0.024, 0.024, white, 6)
+  g.tube([0, 0, 0.033], [0, 0, 0.041], 0.018, 0.012, 0xffda68, 6)
+  g.tube([0, 0, 0.041], [0, 0, 0.039], 0.012, 0, 0x51260b, 6)
+  return g
+}
+
+export function createRanged(material: Material, glow: Material, impact: (event: Impact) => boolean) {
+  const flights = new Map<string, Flight>()
+  const beams = new Map<Mesh, { shot: Beam; actor?: Actor; start: number }>()
+  const flares = new Map<Actor, { mesh: Mesh; limbs?: Mesh; bow: boolean }>()
+  const brass = new Map<Mesh, { start: number; actor: Actor; offset?: Vector3; velocity: Vector3 }>()
+  const flashes = new Map<Mesh, number>()
+  const blasts = new Map<Mesh, number>()
+  const embedded = new Map<Mesh, number>()
+  const aim = new Vector3()
+
+  function charge(actor: Actor) {
+    const bow = actor.nocked.isVisible
+    const prior = flares.get(actor)
+    if (!actor.focus || (!bow && !actor.staff.isVisible) || prior?.bow === bow) return
+    prior?.mesh.dispose()
+    prior?.limbs?.dispose()
+    const mesh = corona(bow).mesh(bow ? "ignition" : "channel", glow, bow ? actor.nocked : actor.staff)
+    mesh.position.z = bow ? -0.097 : crystalTip - 0.065
+    const limbs = bow ? limbFire().mesh("bow flames", glow, actor.stave) : undefined
+    flares.set(actor, { mesh, limbs, bow })
+  }
+
+  function play(event: Missile | Beam | Impact, actor: Actor | undefined, start: number) {
+    if (event.kind === "impact") {
+      const flight = flights.get(event.id)
+      if (flight && event.through) flight.contacts.push(event)
+      else if (flight) flight.impact = event
+      else contact(event, start)
+      return
+    }
+    const v =
+      event.kind === "beam"
+        ? {
+            x: event.end.x - event.origin.x,
+            y: event.end.y - event.origin.y,
+            z: event.end.z - event.origin.z,
+          }
+        : event.velocity
+    const yaw = Math.atan2(v.x, v.z),
+      pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
+    if (event.kind === "arrow") actor?.loose(event.charged, yaw, pitch, start)
+    else actor?.fire(event.kind, yaw, pitch, start)
+    if (event.kind === "beam") {
+      const mesh = timed(lance(), start, 0.45, 0.48).mesh("piercing beam", glow)
+      beams.set(mesh, { shot: event, actor, start })
+      return
+    }
+    if (event.kind === "bullet" && actor) {
+      const flash = timed(muzzleFlash(), start, 0.085).mesh("muzzle flare", glow, actor.gun)
+      flash.position.set(...muzzle)
+      flash.rotation.z = start * 37
+      flashes.set(flash, start + 0.085)
+      const shell = timed(casing(), start, 0.63, 0.63).mesh("spent brass", glow)
+      const yawOffset = yaw + 1.98 + 0.16 * Math.sin(start * 33)
+      const velocity = new Vector3(
+        2.84 * Math.sin(yawOffset),
+        2.38 + 0.66 * Math.sin(start * 42),
+        2.84 * Math.cos(yawOffset),
+      )
+      brass.set(shell, { start, actor, velocity })
+    }
+    const mesh = flightHead(event, material, glow)
+    mesh.position.copyFromFloats(event.origin.x, event.origin.y, event.origin.z)
+    mesh.rotation.y = yaw
+    mesh.rotation.x = -pitch
+    const trail = streak(event).mesh(event.kind + " trail", glow, mesh)
+    // Keep the broadhead exposed in profile, even inside a charged plume.
+    if (event.kind === "arrow") trail.position.z = event.charged ? -0.285 : -0.211
+    flights.set(event.id, { shot: event, actor, mesh, start, trail, contacts: [] })
+  }
+
+  function contact(event: Impact, time: number) {
+    if (event.attack === "orb") {
+      const shell = timed(blast(), time, 0.345, 0.19).mesh("spell shockwave", glow)
+      shell.position.set(event.at.x, event.at.y, event.at.z)
+      shell.scaling.setAll(0.03)
+      blasts.set(shell, time)
+    }
+    return impact(event)
+  }
+
+  function update(time: number) {
+    for (const [actor, { mesh, bow, limbs }] of flares) {
+      if (actor.root.isDisposed() || !actor.root.isEnabled() || actor.focus <= 0 || !mesh.parent) {
+        mesh.dispose()
+        limbs?.dispose()
+        flares.delete(actor)
+        continue
+      }
+      mesh.rotation.z = time * (bow ? 7 : 4)
+      mesh.scaling.setAll((0.23 + 0.77 * actor.focus) * (1.03 + Math.sin(time * 27) * 0.083))
+      if (limbs) {
+        limbs.scaling.set(0.81 + 0.24 * Math.sin(time * 29), 1 + 0.047 * Math.cos(time * 21), 1)
+        limbs.scaling.scaleInPlace(smooth(0.18, 1, actor.focus))
+        limbs.rotation.y = 0.165 * Math.sin(time * 18)
+      }
+    }
+    for (const [mesh, shot] of brass) {
+      const age = time - shot.start
+      if (age >= 0.63 || (!shot.offset && shot.actor.root.isDisposed())) {
+        mesh.dispose()
+        brass.delete(mesh)
+        continue
+      }
+      shot.offset ??= Vector3.TransformCoordinates(ejectPort, shot.actor.gun.computeWorldMatrix(true))
+      mesh.position.copyFrom(shot.offset)
+      shot.velocity.scaleAndAddToRef(age, mesh.position)
+      mesh.position.y -= (GRAVITY * age * age) / 2
+      mesh.rotation.set(27 * age, 15 * age + shot.start, 9 * age)
+    }
+    for (const group of [flashes, embedded]) {
+      for (const [mesh, until] of group)
+        if (time >= until) {
+          mesh.dispose()
+          group.delete(mesh)
+        }
+    }
+    for (const [mesh, start] of blasts) {
+      const t = (time - start) / 0.345
+      if (t >= 1) {
+        mesh.dispose()
+        blasts.delete(mesh)
+      } else {
+        mesh.scaling.setAll(BLAST_RADIUS * (1 - (1 - t) ** 3))
+        mesh.rotation.y = t * 1.07
+      }
+    }
+    for (const [mesh, { shot, actor, start }] of beams) {
+      const age = time - start
+      if (age >= 0.45) {
+        mesh.dispose()
+        beams.delete(mesh)
+        continue
+      }
+      if (actor && !actor.root.isDisposed() && actor.staff.isVisible) {
+        Vector3.TransformCoordinatesToRef(crystal, actor.staff.computeWorldMatrix(true), mesh.position)
+      } else mesh.position.set(shot.origin.x, shot.origin.y, shot.origin.z)
+      aim.set(shot.end.x, shot.end.y, shot.end.z).subtractInPlace(mesh.position)
+      mesh.rotation.set(-Math.atan2(aim.y, Math.hypot(aim.x, aim.z)), Math.atan2(aim.x, aim.z), age * 9.3)
+      const width = (0.35 + 0.71 * smooth(0, 0.069, age)) * (1 - smooth(0.234, 0.448, age))
+      mesh.scaling.set(width, width, aim.length())
+    }
+    for (const [id, flight] of flights) {
+      const { mesh, trail, shot, start, impact: hit, contacts, actor } = flight
+      let elapsed = time - start
+      const { range, speed } = missiles[shot.kind]
+      const duration = hit ? Math.max(shot.kind === "bullet" ? 0.079 : 0.115, hit.age ?? 0) : Infinity
+      // At low frame rates both packets can arrive before a single draw.
+      // Show a travelling tracer once without replaying shots after a long pause.
+      if (!flight.seen && elapsed >= duration && elapsed < duration + 0.22) elapsed = 0.72 * duration
+      if (elapsed > 0.008) flight.seen = true
+      // The server cancels in-flight shots on death or departure. Preserve
+      // confirmed impacts even if the old avatar vanished between frames.
+      const cancelled = !hit && actor?.root.isDisposed()
+      while (contacts.length && (cancelled || (contacts[0].age ?? 0) <= elapsed)) contact(contacts.shift()!, time)
+      if (cancelled || (!hit && elapsed > range / speed)) {
+        mesh.dispose()
+        flights.delete(id)
+        continue
+      }
+      const t = hit && hit.age !== undefined ? hit.age * Math.min(1, elapsed / duration) : elapsed
+      const p = arrowPosition(shot.origin, shot.velocity, t)
+      mesh.position.set(p.x, p.y, p.z)
+      // Catch the first rendered muzzle pose. Converge on the server line
+      // over the first few metres, always reaching a close impact exactly.
+      if (actor && !actor.root.isDisposed() && shot.kind !== "arrow") {
+        const gun = shot.kind === "bullet"
+        const prop = gun ? actor.gun : actor.staff
+        if (!flight.socket && prop.isVisible && elapsed < 0.08) {
+          Vector3.TransformCoordinatesToRef(
+            gun ? muzzlePoint : crystal,
+            prop.computeWorldMatrix(true),
+            socket,
+          )
+          flight.socket = socket.subtractFromFloats(shot.origin.x, shot.origin.y, shot.origin.z)
+        }
+        const ease = 1 - smooth(0, Math.min(duration, gun ? 0.091 : 0.17), elapsed)
+        flight.socket?.scaleAndAddToRef(ease, mesh.position)
+      }
+      // A nearby impact must not leave a full-length trail behind the shooter.
+      trail.scaling.z = Math.max(0.001, Math.min(1, (t * speed + trail.position.z) / trailLength(shot)))
+      if (shot.kind === "orb") mesh.rotation.z = 7 * elapsed
+      else if (shot.kind === "arrow" && shot.charged) trail.rotation.z = 12 * elapsed
+      if (hit && elapsed >= duration) {
+        const wet = contact(hit, time)
+        trail.dispose()
+        mesh.position.set(hit.at.x, hit.at.y, hit.at.z)
+        if (shot.kind !== "arrow" || wet || hit.hit || hit.at.y < 0.08) mesh.dispose()
+        else embedded.set(mesh, time + 4)
+        flights.delete(id)
+      }
+    }
+  }
+  return { play, update, charge }
+}

@@ -264,12 +264,12 @@ test("a tap follows the actual sight pitch with no automatic upward correction",
     const shot = events[0]
     assert.ok(shot.kind === "arrow")
     assert.equal(Math.sign(shot.velocity.y), Math.sign(pitch))
-    assert.ok(Math.abs(Math.atan2(shot.velocity.y, shot.velocity.x) - pitch) < 1e-7)
-    assert.ok(Math.abs(shot.velocity.z) < 1e-6)
+    assert.ok(Math.abs(Math.atan2(shot.velocity.y, shot.velocity.z) - pitch) < 1e-7)
+    assert.ok(Math.abs(shot.velocity.x) < 1e-6)
   }
 })
 
-test("only a full draw pierces multiple opponents and propels the shooter backward once", () => {
+test("only a full draw pierces multiple opponents and neither shot displaces the shooter", () => {
   for (const full of [false, true]) {
     const { hero, players, send, tick, events } = setup()
     players.set("second", traveler(-2, 4))
@@ -283,11 +283,11 @@ test("only a full draw pierces multiple opponents and propels the shooter backwa
       }
     send("up", { weapon: 1 })
     tick()
-    if (full) assert.ok(hero.z < -2 && hero.z > -4.35)
+    assert.equal(hero.z, -2)
     tick(10)
     const hits = events.filter((e) => e.kind === "impact" && e.hit)
     assert.equal(hits.length, full ? 2 : 1)
-    assert.ok(Math.abs(hero.z - (-2 + (full ? rushes.recoil.distance : 0))) < 1e-5)
+    assert.equal(hero.z, -2)
     assert.equal(players.get("second")!.z > 4, full)
   }
 })
@@ -351,31 +351,28 @@ test("a charged arrow stops at a trunk and cannot hit a player behind it", () =>
   assert.equal(events.length, 2)
 })
 
-test("recoil stops short of obstacles and a dash cannot damage through a trunk", () => {
+test("a dash stops short of a trunk and cannot damage someone behind it", () => {
   const [x, z] = trees[0]
-  for (const weapon of [1, 2]) {
-    let now = 0
-    const { hero, players, events, send, tick } = setup(() => now)
-    hero.x = x
-    hero.z = z + (weapon === 1 ? 1.7 : -1.7)
-    const hidden = traveler(x, z + 0.97)
-    if (weapon === 2) players.set("hidden", hidden)
-    send("equip", { weapon })
-    if (weapon === 2) send("move", { x: 0, z: 1, sprint: true })
-    send("down", { weapon })
-    now = DRAW_MS
-    tick()
-    send("up", { weapon })
-    tick(15)
-    assert.equal(events[0].kind, weapon === 1 ? "arrow" : "dash")
-    assert.ok(weapon === 1 ? hero.z >= z + 0.8 : hero.z <= z - 0.8)
-    assert.ok(Math.abs(hero.z - z) < 1.1)
-    assert.equal(
-      events.some((e) => e.kind === "impact" && e.hit),
-      false,
-    )
-    assert.equal(hidden.z, z + 0.97)
-  }
+  let now = 0
+  const { hero, players, events, send, tick } = setup(() => now)
+  hero.x = x
+  hero.z = z - 1.7
+  const hidden = traveler(x, z + 0.97)
+  players.set("hidden", hidden)
+  send("equip", { weapon: 2 })
+  send("move", { x: 0, z: 1, sprint: true })
+  send("down", { weapon: 2 })
+  now = DRAW_MS
+  tick()
+  send("up", { weapon: 2 })
+  tick(15)
+  assert.equal(events[0].kind, "dash")
+  assert.ok(hero.z <= z - 0.8 && hero.z > z - 1.1)
+  assert.equal(
+    events.some((e) => e.kind === "impact" && e.hit),
+    false,
+  )
+  assert.equal(hidden.z, z + 0.97)
 })
 
 function assertHeading(actual: number, expected: number) {
@@ -385,7 +382,7 @@ function assertHeading(actual: number, expected: number) {
   )
 }
 
-test("all eight directions drive taps even when the turn and attack arrive between ticks", () => {
+test("a tap uses movement for melee and the camera for arrows even between ticks", () => {
   for (const camera of [0, 0.73])
     for (let i = 0; i < 8; i++)
       for (const weapon of [0, 1, 2]) {
@@ -399,14 +396,14 @@ test("all eight directions drive taps even when the turn and attack arrive betwe
         tick()
         const e = events[0]
         assert.equal(e.kind, ["punch", "arrow", "cut"][weapon])
-        assertHeading(hero.yaw, heading)
-        if (e.kind === "arrow") assertHeading(Math.atan2(e.velocity.x, e.velocity.z), heading)
+        assertHeading(hero.yaw, weapon === 1 ? camera : heading)
+        if (e.kind === "arrow") assertHeading(Math.atan2(e.velocity.x, e.velocity.z), camera)
         else if ("yaw" in e) assertHeading(e.yaw, heading)
         else assert.fail("Expected an attack")
       }
 })
 
-test("a stopped traveler strikes the opponent he faces even after a camera orbit", () => {
+test("a stopped traveler turns to the sight for a shot but keeps his heading in melee", () => {
   for (const weapon of [0, 1, 2]) {
     const { send, tick, hero, players, events } = setup()
     send("move", { x: 0, z: -1, yaw: 0 })
@@ -422,14 +419,19 @@ test("a stopped traveler strikes the opponent he faces even after a camera orbit
     send("down", { weapon, yaw: 0 })
     send("up", { weapon, yaw: 0 })
     tick(9)
-    assertHeading(hero.yaw, Math.PI)
+    assertHeading(hero.yaw, weapon === 1 ? 0 : Math.PI)
     assert.equal(events.filter((e) => e.kind === "impact" && e.hit).length, 1)
-    assert.ok(toward.z < z - 1.15)
-    assert.equal(away.z, z + 1.15)
+    if (weapon === 1) {
+      assert.equal(toward.z, z - 1.15)
+      assert.ok(away.z > z + 1.15)
+    } else {
+      assert.ok(toward.z < z - 1.15)
+      assert.equal(away.z, z + 1.15)
+    }
   }
 })
 
-test("the bow follows turns during a draw and recoils opposite the final diagonal", () => {
+test("the bow follows the sight during a draw and preserves the final camera heading", () => {
   let now = 0
   const { hero, send, tick, events } = setup(() => now)
   send("equip", { weapon: 1 })
@@ -438,7 +440,7 @@ test("the bow follows turns during a draw and recoils opposite the final diagona
   tick()
   send("move", { x: 1, z: -1, yaw: 0 })
   tick()
-  assertHeading(hero.yaw, Math.PI * 0.75)
+  assertHeading(hero.yaw, 0)
   const from = { x: hero.x, z: hero.z }
   send("move", { x: 0, z: 0, yaw: -1.24 })
   now = DRAW_MS
@@ -446,9 +448,9 @@ test("the bow follows turns during a draw and recoils opposite the final diagona
   tick(8)
   const shot = events[0]
   assert.ok(shot.kind === "arrow" && shot.charged)
-  assertHeading(Math.atan2(shot.velocity.x, shot.velocity.z), Math.PI * 0.75)
-  assertHeading(Math.atan2(hero.x - from.x, hero.z - from.z), -Math.PI / 4)
-  assertHeading(hero.yaw, Math.PI * 0.75)
+  assertHeading(Math.atan2(shot.velocity.x, shot.velocity.z), -1.24)
+  assert.ok(Math.hypot(hero.x - from.x, hero.z - from.z) < 0.12)
+  assertHeading(hero.yaw, -1.24)
 })
 
 test("spin thrusts, sprint lunges and airborne sword attacks use the facing at launch", () => {
@@ -471,7 +473,7 @@ test("spin thrusts, sprint lunges and airborne sword attacks use the facing at l
   }
 })
 
-test("low stances turn in all eight directions and keep that facing through stops and camera orbits", () => {
+test("low stances preserve their movement heading until a ranged attack", () => {
   for (const stance of ["crouch", "crawl"]) {
     for (let i = 0; i < 8; i++) {
       const yaw = 0.47
@@ -487,10 +489,10 @@ test("low stances turn in all eight directions and keep that facing through stop
         send("down", { weapon, yaw: 2.5 })
         send("up", { weapon, yaw: 2.5 })
         tick()
-        assertHeading(hero.yaw, heading)
+        assertHeading(hero.yaw, weapon === 1 ? 2.5 : heading)
         const event = events[0]
         assert.equal(event.kind, ["punch", "arrow", "cut"][weapon])
-        if (event.kind === "arrow") assertHeading(Math.atan2(event.velocity.x, event.velocity.z), heading)
+        if (event.kind === "arrow") assertHeading(Math.atan2(event.velocity.x, event.velocity.z), 2.5)
         else if ("yaw" in event) assertHeading(event.yaw, heading)
         else assert.fail("Expected an attack")
       }
@@ -514,6 +516,6 @@ test("changing stance while still preserves facing, including a low turn and sho
   send("up", { weapon: 1, pitch: 0.32 })
   const arrow = events[0]
   assert.ok(arrow.kind === "arrow")
-  assertHeading(Math.atan2(arrow.velocity.x, arrow.velocity.z), Math.PI / 4)
+  assertHeading(Math.atan2(arrow.velocity.x, arrow.velocity.z), 0)
   assert.ok(Math.abs(arrow.velocity.y - ARROW_SPEED * Math.sin(0.32)) < 0.001)
 })

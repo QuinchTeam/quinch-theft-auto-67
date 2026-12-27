@@ -1,0 +1,176 @@
+.chat {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: min(clamp(254px, 24vw, 350px), 100vw - 264px);
+  pointer-events: none;
+  text-shadow:
+    -1px 0 2px #061217,
+    1px 0 2px #061217,
+    0 -1px 2px #061217,
+    0 2px 3px #061217;
+  color: white;
+  font-size: 13px;
+  line-height: 1.45;
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+.game.paused .chat {
+  visibility: hidden;
+}
+.chat-feed {
+  max-height: min(20dvh, 142px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffffad transparent;
+  outline: none;
+}
+.game.chat-active .chat {
+  pointer-events: auto;
+  user-select: text;
+}
+.chat-active .chat-feed {
+  overflow-y: auto;
+  max-height: min(32dvh, 238px);
+  touch-action: pan-y;
+}
+.chat p {
+  padding: 1px 4px;
+}
+.chat .sender {
+  font-weight: 820;
+  color: #8affec;
+  margin-right: 0.26em;
+}
+.chat .chat-event {
+  font-size: 0.94em;
+  color: #ffeecc;
+}
+.chat .joined {
+  color: #c6ffdc;
+}
+.chat .kicked,
+.chat [role="status"] {
+  color: #ffccab;
+}
+.chat svg {
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.22em;
+  filter: drop-shadow(0 1px 2px #061217);
+  stroke-width: 2.25;
+}
+.chat-hint,
+.chat-write {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 3px 4px;
+  text-shadow: inherit;
+}
+.chat-hint {
+  font-size: 11px;
+  color: #fff4dc;
+}
+.chat-hint span:last-child {
+  margin-left: 9px;
+}
+.chat-hint kbd {
+  font: inherit;
+  font-weight: 850;
+}
+.chat-hint:hover {
+  color: #8affec;
+}
+.chat-write {
+  border-bottom: 1px solid #f7e2aa;
+  box-shadow: 0 2px 1px -1px #06121799;
+}
+.chat-write input,
+.chat-write input::placeholder {
+  font-weight: 720;
+  text-shadow: inherit;
+  color: #fff;
+}
+.chat-write input::placeholder {
+  color: #ffefcd;
+}
+.chat-write button {
+  padding: 5px 7px;
+  color: #8affec;
+}
+.idle-warning {
+  position: absolute;
+  top: 5%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  text-align: center;
+  color: #ffdf9c;
+  font-size: clamp(13px, 1.7vw, 17px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  text-shadow:
+    0 1px 2px #001413,
+    0 0 4px #001413,
+    0 0 5px #001413;
+}
+.idle-warning small {
+  display: block;
+  font-size: 0.88em;
+  color: white;
+}
+@media (min-width: 560px) and (max-width: 700px) {
+  .idle-warning {
+    left: calc(50% - 42px);
+    max-width: calc(100vw - 430px);
+  }
+}
+@media (max-width: 559px) {
+  .idle-warning {
+    top: max(198px, 31dvh);
+  }
+}
+.game:has(.floor) .chat {
+  top: 98px;
+}
+@media (max-width: 700px), (max-height: 540px) {
+  .chat {
+    top: 10px;
+    right: 9px;
+    width: min(240px, 100vw - 180px);
+    font-size: 11px;
+  }
+  .chat-hint {
+    font-size: 10px;
+  }
+}
+@media (pointer: coarse), (max-width: 730px) {
+  .game:has(.dashboard, .floor) .chat {
+    top: 80px;
+  }
+}
+@media (pointer: coarse) {
+  .chat,
+  .chat-feed {
+    pointer-events: auto;
+  }
+  .chat-feed {
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .chat-hint {
+    padding-block: 6px;
+  }
+  .chat-hint span {
+    display: none;
+  }
+  .chat-write input {
+    font-size: 16px;
+  }
+}

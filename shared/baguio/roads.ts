@@ -1,4 +1,5 @@
-import { lakeShore } from "./water.js"
+import { lakeShore } from "./lake.js"
+import { mangostanX } from "../geography.js"
 import { projection, segments, type Segment } from "../paths.js"
 import type { Site } from "../streets.js"
 
@@ -68,7 +69,7 @@ function line(name: string, style: RoadStyle, width: number, walk: number, ...po
   )
 }
 export const highway = route("Kennon Road", "highway", 19, 3.25, kennon)
-line("Mangostan Approach", "lane", 4.6, 1.28, [483, -565], [485, -554], [483, -526])
+line("Mangostan Approach", "lane", 4.6, 1.28, [mangostanX, -565], [mangostanX + 2, -554], [mangostanX, -521])
 export const rotunda = route("Victory Circle", "avenue", 15, 3.4, oval(1220, -350, 26, 26))
 export const session = line("Session Road", "session", 16.8, 6.6, [1220, 246], [1220, -324])
 export const harrison = line("Harrison Road", "avenue", 14, 4.5, [1112, 246], [1112, -350], [1194, -350])

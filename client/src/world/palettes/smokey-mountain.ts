@@ -1,0 +1,17 @@
+export const rust = 0xaa5234,
+  ember = 0xe48039,
+  iron = 0x424144,
+  ore = 0x714c3c,
+  soot = 0x22272d
+export const ash = 0x8a877f,
+  tin = 0x7a999e,
+  ochre = 0xe7a233,
+  moss = 0x5c7267,
+  birch = 0xcdaa84
+export const snow = 0xdfeaf0,
+  frost = 0xb2c8d3,
+  cloth = 0xdb5d43,
+  lead = 0x445b66,
+  brass = 0xcc9557
+export const oil = 0x323940,
+  red = 0xb53d25

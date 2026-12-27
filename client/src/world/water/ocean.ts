@@ -1,0 +1,239 @@
+import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
+import type { Scene } from "@babylonjs/core/scene.js"
+import { PLAYER_LIMIT } from "../../../../shared/world.js"
+import { canalZ, culvert, floodway } from "../../../../shared/metro/estero.js"
+import { manilaBounds } from "../../../../shared/metro/roads.js"
+import { surface } from "../../rendering/lighting.js"
+import {
+  pixelGrain,
+  pixelOrigin,
+  pixelProjection,
+  pixelsPerMetre,
+  tilePixels,
+} from "../../rendering/pixels.js"
+import { common, shader, vertex } from "../../rendering/shaders.js"
+import { dyes } from "../palettes/pantalan.js"
+import { openSea, waterDetail, waterGeometry, waterSites } from "./catalog.js"
+import { jetGeometry, jetMaterial } from "./jets.js"
+import { createSplashes, impactsGLSL, splashLife, splashSlots } from "./splashes.js"
+import { swellGLSL, wakeUniforms } from "./waves.js"
+
+const waterVertex =
+  common +
+  vertex +
+  swellGLSL +
+  `
+varying vec2 vJetDelta;
+void main() {
+  vec3 p = position;
+  vec3 field = surfaceField(p, -color.a, color.r);
+  p.y += field.y;
+  vPosition = p - ${pixelOrigin};
+  vJetDelta = normal.xz;
+  vNormal = vec3(-field.x, 1., -field.z);
+  vColor = vec4(color.rgb, p.y - position.y - color.a);
+  gl_Position = viewProjection * vec4(p, 1.);
+}
+`
+
+const dyeColors = dyes
+  .map((c, i) => {
+    const rgb = [c >> 16, (c >> 8) & 255, c & 255].map((v) => (v / 255).toFixed(4)).join(",")
+    return `if (finish == ${i + 3}.) water = vec3(${rgb}) * (.78 + .22 * grain.a);`
+  })
+  .join("\n    ")
+
+const waterFragment =
+  common +
+  surface +
+  pixelProjection +
+  wakeUniforms +
+  impactsGLSL +
+  `
+varying vec2 vJetDelta;
+uniform sampler2D waterPixels;
+
+// Use the resting world grid for depth, shadow, reflection, wakes, caustics
+// and foam. Animation moves the water through this grid, never the camera.
+void main() {
+  vec2 plane = vPosition.xz * ${pixelsPerMetre}.;
+  vec4 grain = texture2D(waterPixels, plane / ${tilePixels}.) - .5;
+  vec2 delta = pixelOffset(plane);
+  vec2 p = (floor(plane) + .5) / ${pixelsPerMetre}.;
+  float y = vPosition.y + dFdx(vPosition.y) * delta.x + dFdy(vPosition.y) * delta.y;
+  vec3 at = vec3(p.x, y, p.y) + ${pixelOrigin};
+  p = at.xz;
+  vec4 data = vColor + dFdx(vColor) * delta.x + dFdy(vColor) * delta.y;
+  vec2 jetDelta = vJetDelta + dFdx(vJetDelta) * delta.x + dFdy(vJetDelta) * delta.y;
+  vec3 n = vNormal + clamp(dFdx(vNormal) * delta.x + dFdy(vNormal) * delta.y, vec3(-.18), vec3(.18));
+  float d = distance(at, cameraPosition);
+  float near = 1. - smoothstep(22., 103., d);
+  float finish = floor((vColor.g * 255. + .1) / 16.);
+  float edge = clamp(data.g * 255. - finish * 16., 0., 15.) / ${pixelsPerMetre}.;
+  float depth = max(0., data.a);
+  // Convert depth to distance along the bed. Otherwise a centimetre of
+  // foam blankets metres of gently sloping ground at the ends of the lake.
+  vec2 dx = dFdx(vPosition.xz), dz = dFdy(vPosition.xz);
+  vec2 rise = vec2(dFdx(vColor.a), dFdy(vColor.a));
+  float area = max(.0000001, abs(dx.x * dz.y - dx.y * dz.x));
+  float slope = length(dx * rise.y - dz * rise.x) / area;
+  float inland = clamp(data.r, 0., 1.);
+  float wind = noise(p * vec2(1.45, 5.28) - time * vec2(.81, 1.17)) - .5;
+  float crossWind = noise(vec2(p.x + p.y, p.x - p.y) * 3.52 - time * .87) - .5;
+  float riffle = (.61 * wind + .39 * crossWind + .21 * grain.g + .09 * grain.r) * near;
+  n.xz += vec2(wind, crossWind) * (.042 + .22 * near);
+
+  // Moving swimmers and wheels darken the water at contact. The trail of
+  // individual impacts stretches the ripples behind a moving swimmer.
+  float wake = 0., shadeAtFeet = 0.;
+  if (d < 91.) {
+    for (int i = 0; i < ${PLAYER_LIMIT}; i++) {
+      if (wakes[i].w == 0.) break;
+      vec3 q = at - wakes[i].xyz;
+      if (abs(q.y) > .75 || dot(q.xz, q.xz) > 16.) continue;
+      float r = length(q.xz);
+      float gain = wakes[i].w * (1. - smoothstep(.24, 2.27, r));
+      shadeAtFeet = max(shadeAtFeet, 1. - smoothstep(.03, .83, r));
+      wake = max(wake, gain * smoothstep(.43, .96, sin(r * 15. - time * 7. + 2. * riffle)));
+    }
+    for (int i = 0; i < ${splashSlots}; i++) {
+      float age = impacts[i].w;
+      if (age < 0.) break;
+      vec3 q = at - impacts[i].xyz;
+      if (abs(q.y) > .82 || dot(q.xz, q.xz) > 16.) continue;
+      float r = length(q.xz);
+      float front = r - age * (1.35 + .72 * strengths[i]);
+      float gain = strengths[i] * (1. - smoothstep(.06, ${splashLife}, age));
+      float rim = 1. - smoothstep(.018, .124, abs(front + .115 * riffle));
+      float tail = 1. - smoothstep(.04, .47, abs(front + .28));
+      n.xz += gain * tail * .18 * sin(17. * front) * q.xz / max(.01, r);
+      wake = max(wake, gain * (rim + .4 * tail));
+    }
+  }
+
+  // Falling streams agitate the same surface as footsteps and bow shots.
+  if (finish > .5) {
+    // Across a triangle where two jets meet, the interpolated displacement
+    // vectors can cancel. Bound the correction by the local mesh spacing.
+    float splash = max(clamp(data.b, 0., 1.) * 1.6 - .19, length(jetDelta));
+    float ring = sin(splash * 18. - time * 6.4 + .9 * riffle);
+    float foam = 1. - smoothstep(.03, .34, splash + .14 * riffle);
+    wake = max(wake, foam + .57 * step(.82, ring) * (1. - smoothstep(.15, 1.32, splash)));
+    n.xz += .14 * ring * (1. - smoothstep(.16, 1.39, splash)) * jetDelta / max(.04, splash);
+  }
+  n = normalize(n);
+  vec3 view = normalize(cameraPosition - at);
+  float fresnel = pow(1. - clamp(dot(n, view), 0., 1.), 3.);
+  vec3 sand = vec3(.83, .767, .54) + .078 * grain.a;
+  vec3 water = mix(sand, vec3(.083, .786, .76), smoothstep(-.25, 1.02, depth));
+  water = mix(water, vec3(.012, .504, .65), smoothstep(.87, 3.4, depth));
+  water = mix(water, vec3(.017, .221, .465), smoothstep(3., 13., depth));
+  vec3 jade = mix(vec3(.367, .675, .477), vec3(.052, .385, .402), smoothstep(0., 2.53, depth));
+  float estuary = smoothstep(510., 690., -p.y);
+  vec3 silt = mix(vec3(.51, .512, .32), vec3(.095, .337, .315), smoothstep(0., 1.81, depth));
+  water = mix(water, mix(jade, silt, estuary * .74), inland);
+  if (finish > .5) {
+    water = finish == 2. ? mix(vec3(.23,.735,.627), vec3(.045,.42,.409), smoothstep(.04,.53,depth))
+                        : mix(vec3(.22,.675,.718), vec3(.042,.431,.537), smoothstep(.02,.36,depth));
+    ${dyeColors}
+    water *= .71 + .29 * smoothstep(.016, .38, edge);
+  }
+  // Broken sky highlights and cool reflections of the trees on sheltered water.
+  vec3 reflection = mix(vec3(.165,.547,.772), vec3(.702,.898,.955), fresnel);
+  float tree = smoothstep(.33, .71, noise(p * .103 + vec2(.12 * wind, .26 * crossWind)));
+  reflection = mix(reflection, vec3(.064,.283,.268), tree * inland * .75);
+  water = mix(water, reflection, .08 + .66 * fresnel);
+  float glint = smoothstep(.987, .9998, max(dot(reflect(-sun, n), view), 0.)) * (.75 + .43 * grain.g);
+  float caustic = abs(wind + .76 * crossWind + .09 * grain.b);
+  float filaments = (1. - smoothstep(.018, .052, caustic)) * (1. - smoothstep(.2, 2.15, depth));
+  water += vec3(.122, .19, .155) * (riffle + .52 * filaments * near);
+  water *= (.69 + .31 * groundShade(at)) * (1. - .32 * shadeAtFeet);
+  float flash = step(.353, riffle + .12 * grain.r) * smoothstep(.075, .22, n.z + .43 * n.x);
+  water += vec3(1., .985, .808) * (glint * .81 + flash * .78);
+
+  // Rainbows of fuel on the estero, with a much darker roof reflection in
+  // the buried section. Impacts and the rim still use the shared wave field.
+  if(finish == 0. && p.x < 0. && p.x > ${manilaBounds.west - 36}. && p.y > ${canalZ - 36}. && p.y < ${floodway.z + 12}.) {
+    float tidal = smoothstep(${manilaBounds.west - 36}.,${manilaBounds.west}.,p.x) * (1. - smoothstep(-104.,0.,p.x));
+    float tunnel = smoothstep(${culvert.west - 5}.,${culvert.west + 5}.,p.x) * (1. - smoothstep(${culvert.east - 5}.,${culvert.east + 5}.,p.x));
+    float slick = noise(p*.39 + vec2(.08*time,-.12*time)) + .17*riffle;
+    vec3 oil = mix(vec3(.27,.172,.196),vec3(.093,.226,.132),smoothstep(.26,.62,slick));
+    vec3 drain = water * (.61 - .42*tunnel) + oil * (.46 - .21*tunnel);
+    vec3 signal = mix(vec3(.09,.57,.52),vec3(.94,.242,.079),step(.61,slick));
+    drain += signal * step(.24,n.z+.32*n.x+.28*riffle) * (.18+.54*fresnel);
+    water = mix(water,drain,tidal);
+  }
+
+  // A broken line of single-texel bubbles, then a broader, retreating wash.
+  // All bodies get a rim, including the calm pond and the mountain lake.
+  float shore = finish > .5 ? edge : abs(data.a) / clamp(slope, .032, .62);
+  // Still pools collect a few bubbles between the rocks. Keep the stronger
+  // white caps for falling water, tire impacts and open-sea breakers.
+  float calm = step(1.5, finish);
+  shore *= 1. + .54 * calm;
+  float swash = sin(shore * 8.6 - time * 2.13 + crossWind * 2.1 + .51 * grain.a);
+  float bubbles = grain.r * .53 + grain.g * .26 + grain.b * .31 + .39 * riffle;
+  float fringe = 1. - smoothstep(.014, .17, shore + .067 * swash + .087 * grain.g);
+  float crest = step(.78, swash + .42 * wind) * (1. - smoothstep(.15, 1.63, shore));
+  float wash = fringe * (.78 - .32 * calm + .47 * riffle) + crest * (finish > .5 ? .12 : .57 - .25 * inland);
+  float foam = max(wake, wash) * near;
+  float froth = .48 * smoothstep(.1, .9, foam) + .65 * step(.52, foam + bubbles) * step(.08, foam);
+  water = mix(water, vec3(.894, .994, .961), min(1., froth));
+  water = floor(water * 47. + .5) / 47.;
+  water = mix(water, haze, .86 * smoothstep(132., 1100., d));
+  // The bed remains visible through shallow water. Below the terrain cut-off
+  // the surface is fully opaque, including the open sea beyond the island.
+  float alpha = mix(.61, 1., smoothstep(0., 1.63, depth));
+  alpha += .28 * fresnel + .51 * froth + .38 * glint;
+  if (finish > 2.5) alpha = .95;
+  gl_FragColor = vec4(water, min(1., alpha));
+}
+`
+
+export function waterMaterial(scene: Scene) {
+  const material = shader(scene, "waves", waterVertex, waterFragment)
+  material.setTexture("waterPixels", pixelGrain(scene))
+  material.alpha = 0.99
+  material.forceDepthWrite = true
+  return material
+}
+
+export function createOcean(scene: Scene, software = false) {
+  const material = waterMaterial(scene)
+  const jets = jetMaterial(scene)
+  const spray = createSplashes(scene, material, software)
+  // Keep small triangles near the swimming area and stretch the outer rows to the horizon.
+  openSea().mesh("open sea", material).freezeWorldMatrix()
+  const sites = waterSites.map((site) => ({
+    site,
+    detail: waterDetail(site, software),
+    level: -1 as number,
+    surface: undefined as Mesh | undefined,
+    spouts: undefined as Mesh | undefined,
+  }))
+  return {
+    material,
+    contacts: spray.contacts,
+    update(x: number, y: number, z: number, time: number, mode: number) {
+      jets.setFloat("time", time)
+      jets.setFloat("fountainMode", mode)
+      for (const state of sites) {
+        const { site } = state
+        const level = state.detail(x, y, z, state.level)
+        if (level === state.level) continue
+        state.surface?.dispose()
+        state.spouts?.dispose()
+        state.surface = state.spouts = undefined
+        state.level = level
+        if (level === -1) continue
+        state.surface = waterGeometry(site, level).mesh("water / " + site.id, material)
+        state.surface.freezeWorldMatrix()
+        if (site.jets.length) {
+          state.spouts = jetGeometry(site, level).mesh("jets / " + site.id, jets)
+          state.spouts.freezeWorldMatrix()
+        }
+      }
+      spray.draw()
+    },
+  }
+}

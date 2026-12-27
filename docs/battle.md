@@ -1,0 +1,37 @@
+# Health and respawning
+
+You start at **750 HP**. Check the number and bar at the bottom left. Other players have a bar above their name. You recover half a point every second until full. Taking another hit keeps the recovery clock running.
+
+[![A two-player fight on Maharlika Skybridge, with the cyan spawn beacon, both health bars, kill announcement and standings](screenshots/bridge-battle.webp)](screenshots/bridge-battle.webp)
+
+## Damage
+
+| Attack | Damage per target |
+| --- | ---: |
+| Punch | 160 |
+| Sword cut | 215 |
+| Sword spin | 370 |
+| Ground dash | 285 |
+| Air dash | 320 |
+| Arrow | 95 |
+| Fully drawn fire arrow | 255 |
+| AK-47 round | 31 |
+| Wand orb | 130 |
+| Wand beam | 340 |
+
+At full health, five punches or four sword cuts can defeat an opponent. A rifle needs at least 25 hits. See the [weapon guide](weapons.md) for timing, range and controls.
+
+## Set a spawn point
+
+1. Stand still on dry, stable ground. Hold **V** for three seconds. On touchscreens, hold the spawn control under your health bar.
+2. Look for the cyan marker on **M** or your minimap. Other players can see your character on their maps. Only you see your spawn marker.
+3. Your beacon has **2,000 HP**. It retracts under your feet in your view. Other players can still see and damage the full beacon within 36 metres. You cannot damage your own. Setting a new beacon removes the old one.
+4. At zero HP, you immediately [return to your beacon at full health](screenshots/beacon-respawn.webp), on the same floor where you placed it. If someone destroys it, you receive a notice and future deaths return you to camp.
+
+## Kills and standings
+
+The server credits the player who lands the last hit and announces both names in global chat. The bottom-right panel shows the five leaders and your own rank. Press **Tab** or choose **All** to see everyone online. On small landscape screens the compact panel keeps your rank and the button.
+
+More kills rank first. Fewer deaths break ties, then name and player ID. **Scores and beacons last for your current connection.** Leaving clears them. The usual saved location and floor still carry over to your next visit.
+
+The [server](../server/battle.ts) applies [these values](../shared/battle.ts). It sends nearby beacon positions separately from the public player list.

@@ -10,6 +10,7 @@ COPY server ./server
 COPY cloudflare ./cloudflare
 COPY shared ./shared
 COPY client ./client
+COPY scripts/assets ./scripts/assets
 RUN pnpm build && pnpm prune --prod --ignore-scripts
 
 FROM node:22-bookworm-slim

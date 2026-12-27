@@ -6,11 +6,12 @@ import { Material } from "@babylonjs/core/Materials/material.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector.js"
 import { Scene } from "@babylonjs/core/scene.js"
-import { painted } from "../client/src/island/material.js"
-import { armLength, legLength } from "../client/src/island/rig.js"
-import { createTraveler } from "../client/src/island/traveler.js"
-import { createEffects } from "../client/src/island/effects.js"
-import { bladeTip, arrowLength, chargedLength } from "../client/src/island/weapons.js"
+import { painted } from "../client/src/rendering/materials/painted.js"
+import { armLength, legLength } from "../client/src/characters/rig.js"
+import { createTraveler } from "../client/src/characters/traveler.js"
+import { createEffects } from "../client/src/effects/combat.js"
+import { bladeTip, arrowLength, chargedLength } from "../client/src/characters/weapons.js"
+import { crystalTip, foregrip } from "../client/src/characters/ranged.js"
 import { Player } from "../server/state.js"
 import { CUT_COUNT, DRAW_MS, PUNCHES, strikeTiming, type Weapon } from "../shared/actions.js"
 import { characters, defaultCharacter, isCharacter, type Character } from "../shared/characters.js"
@@ -65,7 +66,8 @@ function poseTest(description: string, run: (equip: (weapon: Weapon) => ReturnTy
 
 test("the roster accepts only exact character names and defaults older players to Shabu", () => {
   assert.equal(new Player().character, "Shabu")
-  assert.ok(isCharacter("Shabu") && isCharacter("Camie"))
+  assert.deepEqual(characters, ["Shabu", "Camie", "Quinch", "Deniel"])
+  assert.ok(characters.every(isCharacter))
   for (const invalid of [null, undefined, 2, "", "Camie ", "camie", ["Shabu"], { name: "Camie" }])
     assert.equal(isCharacter(invalid), false)
 })
@@ -78,7 +80,7 @@ test("changing character replaces only the outfit and face, even partway through
   avatar.strike("cut", 0, 1, 2)
   for (let i = 0; i < 8; i++) {
     const previous = [mesh("streetwear"), mesh("traveler"), mesh("almond eyes")]
-    player.character = i % 2 ? "Shabu" : "Camie"
+    player.character = characters[(i + 1) % characters.length]
     pose(2 + i / 60)
     assert.equal(avatar.character, player.character)
     assert.ok(avatar.striking(2))
@@ -95,15 +97,17 @@ test("changing character replaces only the outfit and face, even partway through
   assert.equal(scene.meshes.length, 0)
 })
 
-test("Camie's hair, face and clothing stay attached through a climb and a crouch", (t) => {
-  const { avatar, player, scene, pose, mesh } = rig(t, 0, "Camie")
+poseTest("face and skinned clothing stay attached through a climb and a crouch", (equip) => {
+  const { avatar, player, pose, mesh } = equip(0)
   const body = mesh("streetwear")
   const skeleton = body.skeleton!
   const weights = body.getVerticesData("matricesWeights")!
   const indices = body.getVerticesData("matricesIndices")!
-  const hair = skeleton.getBoneIndexByName("hair")
-  assert.ok(hair >= 0 && indices.some((bone, i) => bone === hair && weights[i] > 0))
-  assert.equal(mesh("traveler").parent, scene.getTransformNodeByName("head"))
+  if (avatar.character === "Camie") {
+    const hair = skeleton.getBoneIndexByName("hair")
+    assert.ok(hair >= 0 && indices.some((bone, i) => bone === hair && weights[i] > 0))
+  }
+  assert.equal(mesh("traveler").parent, avatar.head)
   for (const part of avatar.root.getChildMeshes()) {
     for (const attribute of ["position", "normal"]) {
       const data = part.getVerticesData(attribute)
@@ -123,7 +127,45 @@ test("Camie's hair, face and clothing stay attached through a climb and a crouch
   }
 })
 
-test("Camie plants her feet closer and takes shorter steps at the same walking speed", (t) => {
+test("Quinch and Deniel stand squarely even when the menu plays a greeting", (t) => {
+  for (const character of ["Quinch", "Deniel"] as const) {
+    const { avatar, scene, at, torso, mesh } = rig(t, 0, character)
+    const ground = avatar.root.position.y
+    const idle = {
+      character,
+      stance: "stand",
+      weapon: 0,
+      jump: 0,
+      lift: 1,
+      sprint: false,
+      aiming: false,
+      climbing: false,
+      pitch: 0,
+      yaw: 0,
+      greeting: 0,
+    }
+    for (let frame = 0; frame < 180; frame++) {
+      idle.greeting = frame < 90 ? 1 : 0
+      avatar.pose(2 + frame / 60, 1 / 60, 0, 0, ground, -2, idle)
+      if (frame < 30 || frame % 10) continue
+      assert.ok(torso().length() < 0.001, character + " leans")
+      const left = at(scene.getTransformNodeByName("left ankle")!)
+      const right = at(scene.getTransformNodeByName("right ankle")!)
+      assert.ok(Math.abs(left.z - right.z) < 0.001, character + " staggers the feet")
+      assert.ok(
+        avatar.hands.every((hand) => at(hand).y < 0.9),
+        character + " raises a hand",
+      )
+      const head = mesh("traveler")
+      head.computeWorldMatrix(true)
+      const bounds = head.getBoundingInfo().boundingBox
+      assert.ok(bounds.maximumWorld.y < ground + at(avatar.head).y + 0.3, character + " obscures the name")
+      if (character === "Quinch") assert.ok(bounds.maximum.z > 0.35, "blade projects beyond the nose")
+    }
+  }
+})
+
+test("Quinch and Deniel keep Shabu's stride timing while Camie takes shorter steps", (t) => {
   function walk(character: Character) {
     const { scene, pose, at } = rig(t, 0, character)
     const left = scene.getTransformNodeByName("left ankle")!
@@ -142,21 +184,22 @@ test("Camie plants her feet closer and takes shorter steps at the same walking s
     return { stance, period }
   }
   const shabu = walk("Shabu")
+  assert.equal(walk("Quinch").period, shabu.period)
+  assert.equal(walk("Deniel").period, shabu.period)
   const camie = walk("Camie")
   assert.ok(camie.stance < shabu.stance - 0.04)
   assert.ok(camie.period < shabu.period * 0.96)
 })
 
-test("both characters reach the same punch, sword and drawn arrow contact points", (t) => {
+test("all characters reach the same punch, sword and drawn arrow contact points", (t) => {
   for (const weapon of [0, 1, 2] as const) {
-    const shabu = rig(t, weapon, "Shabu")
-    const camie = rig(t, weapon, "Camie")
+    const cast = characters.map((name) => rig(t, weapon, name))
     const kind = weapon === 0 ? "punch" : "cut"
     const count = weapon === 0 ? PUNCHES.length : weapon === 1 ? 1 : CUT_COUNT
     for (let i = 0; i < count; i++) {
       const { seconds, contact } = strikeTiming(kind, i)
       const start = 2 + i
-      const positions = [shabu, camie].map(({ avatar, player, pose, mesh, tip, at }) => {
+      const positions = cast.map(({ avatar, player, pose, mesh, tip, at }) => {
         if (weapon === 1) player.aiming = true
         else avatar.strike(kind, 0, i, start)
         const duration = weapon === 1 ? DRAW_MS / 1000 + 0.1 : seconds * contact
@@ -165,7 +208,13 @@ test("both characters reach the same punch, sword and drawn arrow contact points
         if (weapon === 1) return at(mesh("nocked arrow"))
         return tip()
       })
-      assert.ok(Vector3.Distance(positions[0], positions[1]) < 0.005, "weapon " + weapon + " variant " + i)
+      for (const [j, point] of positions.entries()) {
+        const distance = Vector3.Distance(positions[0], point)
+        assert.ok(
+          distance < 0.005,
+          characters[j] + " weapon " + weapon + " variant " + i + " offset " + distance,
+        )
+      }
     }
   }
 })
@@ -431,6 +480,98 @@ poseTest("a charged projectile keeps flying through a player and sticks at its s
   assert.equal(scene.meshes.length, count)
 })
 
+poseTest("the rifle stays in both hands while aiming uphill, downhill and prone", (equip) => {
+  const { avatar, player, pose } = equip(3)
+  let now = 2
+  player.aiming = true
+  assert.ok(avatar.gun.isVisible && !avatar.staff.isVisible && !avatar.stave.isVisible)
+  for (const stance of ["stand", "crouch", "crawl"]) {
+    player.stance = stance
+    for (const pitch of [0, -0.3, 0.05, 1.31, -1.1]) {
+      player.pitch = pitch
+      for (let i = 0; i < 70; i++) pose((now += 1 / 60))
+      const transform = avatar.gun.computeWorldMatrix(true)
+      const palm = avatar.hands[0].computeWorldMatrix(true).getTranslation()
+      const grip = Vector3.TransformCoordinates(new Vector3(...foregrip), transform)
+      assert.ok(Vector3.Distance(grip, palm) < 0.01, stance + " " + pitch)
+      const bore = Vector3.TransformNormal(new Vector3(0, 0, 1), transform).normalize()
+      assert.ok(Math.abs(bore.y - Math.sin(pitch)) < 0.01)
+    }
+  }
+})
+
+poseTest("tracers, muzzle flash, brass and a tapped orb expire after impact", (equip) => {
+  for (const kind of ["bullet", "orb"] as const) {
+    const { avatar, scene, pose, mesh } = equip(kind === "bullet" ? 3 : 4)
+    const fx = createEffects(avatar.blade.material!)
+    const count = scene.meshes.length
+    const id = "shot"
+    const origin = { x: 0, y: 1.4, z: 1 }
+    const velocity = { x: 0, y: 0, z: kind === "bullet" ? 165 : 31 }
+    fx.play({ kind, id, owner: "a", origin, velocity }, avatar, 2)
+    const at = { ...origin, z: origin.z + velocity.z * 0.05 }
+    fx.play({ kind: "impact", attack: kind, id, at, hit: true, age: 0.05 }, undefined, 2)
+    pose(2.035)
+    fx.update(2.035)
+    assert.ok(mesh(kind + " trail").isVisible)
+    if (kind === "bullet") {
+      assert.equal(mesh("muzzle flare").parent, avatar.gun)
+      assert.ok(mesh("spent brass").position.y > 0)
+    } else assert.ok(mesh("energy orb").isVisible)
+    fx.update(2.13)
+    if (kind === "orb") assert.ok(mesh("spell shockwave").isVisible)
+    assert.equal(scene.getMeshByName(kind + " trail"), null)
+    fx.update(3)
+    assert.equal(scene.meshes.length, count)
+  }
+})
+
+test("a short tracer survives a slow first frame and never stretches behind its shooter", (t) => {
+  const { avatar, scene, mesh } = rig(t, 3)
+  const fx = createEffects(avatar.gun.material!)
+  const origin = { x: 0, y: 1.4, z: 0 }
+  const velocity = { x: 0, y: 0, z: 165 }
+  const id = "near"
+  fx.play({ kind: "bullet", id, owner: "a", origin, velocity }, undefined, 2)
+  fx.play({ kind: "impact", attack: "bullet", id, at: { ...origin, z: 1.65 }, hit: true, age: 0.01 }, undefined, 2.05)
+  fx.update(2.14)
+  const bullet = mesh("hot round"), trail = mesh("bullet trail")
+  assert.ok(bullet.position.z > 0 && bullet.position.z < 1.65)
+  const back = Vector3.TransformCoordinates(new Vector3(0, 0, -4.56), trail.computeWorldMatrix(true))
+  assert.ok(back.z > -0.001)
+  fx.update(2.24)
+  assert.equal(scene.getMeshByName("hot round"), null)
+})
+
+poseTest("a beam links the raised crystal to the server endpoint, then the cast fades", (equip) => {
+  const { avatar, player, pose, scene, mesh } = equip(4)
+  const fx = createEffects(avatar.blade.material!)
+  const count = scene.meshes.length
+  player.aiming = true
+  for (let i = 0; i <= 60; i++) {
+    const time = 2 + i / 60
+    pose(time, 0, 2)
+    fx.charge(avatar)
+    fx.update(time)
+  }
+  assert.equal(avatar.focus, 1)
+  assert.equal(mesh("channel").parent, avatar.staff)
+  const origin = { x: 0, y: 1.5, z: 1 }
+  const end = { x: 2, y: 4, z: 30 }
+  fx.play({ kind: "beam", owner: "a", id: "line", origin, end }, avatar, 3)
+  player.aiming = false
+  pose(3.1, 0, null)
+  fx.update(3.1)
+  assert.equal(scene.getMeshByName("channel"), null)
+  const beam = mesh("piercing beam")
+  const tip = Vector3.TransformCoordinates(new Vector3(0, 0, crystalTip), avatar.staff.computeWorldMatrix(true))
+  assert.ok(Vector3.Distance(beam.position, tip) < 1e-5)
+  const stop = Vector3.TransformCoordinates(new Vector3(0, 0, 1), beam.computeWorldMatrix(true))
+  assert.ok(Vector3.Distance(stop, new Vector3(end.x, end.y, end.z)) < 1e-5)
+  fx.update(3.56)
+  assert.equal(scene.meshes.length, count)
+})
+
 poseTest("drawing and attacking never turn a standing traveler back toward the camera", (equip) => {
   for (const weapon of [0, 1, 2] as const) {
     const { avatar, player, pose } = equip(weapon)
@@ -480,8 +621,12 @@ poseTest(
           if (indices[i + 1] === fold && weights[i + 1] === 1) ring.push(i / 4)
         }
         assert.ok(ring.length >= 12)
-        const limits =
-          player.character === "Shabu" ? [0.07, 0.09] : length === armLength ? [0.042, 0.045] : [0.056, 0.066]
+        const limits = {
+          Shabu: [0.07, 0.09],
+          Camie: length === armLength ? [0.042, 0.045] : [0.056, 0.066],
+          Quinch: length === armLength ? [0.112, 0.116] : [0.148, 0.156],
+          Deniel: length === armLength ? [0.081, 0.085] : [0.091, 0.097],
+        }[player.character]
         return { nodes, ring, length: Number(length), limits }
       }),
     )

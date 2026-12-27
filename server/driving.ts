@@ -1,8 +1,12 @@
 import { Car, type WorldState, type Player } from "./state.js"
-import { blockedByTerrain, canStand, type Point } from "../shared/world.js"
+import { blocked, blockedByTerrain, canStand, canStep, insideWorld, type Point } from "../shared/world.js"
 import { elevation } from "../shared/terrain.js"
-import { waterLevel } from "../shared/baguio/water.js"
-import { deckHeight } from "../shared/surfaces.js"
+import { afloat, FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
+import { deckHeight, streetDeck } from "../shared/surfaces.js"
+import { surfaceOf } from "../shared/baguio/city.js"
+import { crossingAt } from "../shared/metro/crossings.js"
+import { isManilaDeck } from "../shared/metro/transit.js"
+import { manilaClearance, manilaLanes, manilaRoad, avenueX, streetZ } from "../shared/metro/roads.js"
 import { lotDistance, overlaps, worldPoint } from "../shared/plots.js"
 import { nearbyStructures } from "../shared/passages.js"
 import { roads } from "../shared/streets.js"
@@ -30,16 +34,25 @@ import {
   boardingCar,
   chassisY,
   insideCar,
+  topSpeed,
+  wheelbase,
   type CarPose,
   type Pedals,
 } from "../shared/driving.js"
 import { feet } from "./movement.js"
 
-function navigable(x: number, z: number, y: number) {
+function navigable(x: number, z: number, y: number, flying: boolean) {
+  const ground = elevation(x, z)
+  // Overlapping concrete levels are checked against the full chassis in
+  // roadClear. A point on a sloped ramp can lie above the centre axle.
+  if (manilaClearance(x, z) < 12 || crossingAt(x, z, 3))
+    return insideWorld(x, z) && !blockedByTerrain(x, z, y - ground)
   const deck = deckHeight(x, z)
-  if (deck > y + 0.42) return false
-  if (Math.max(elevation(x, z), deck) < waterLevel(x, z) - 0.28) return false
-  return canStand({ x, z })
+  // A raised platform can have a solid edge. A natural hillside or a
+  // downslope under the front bumper is never a wall.
+  if (deck > y + 0.42 && deck > ground + 0.42) return false
+  const clearance = flying ? Math.max(0, y - ground) : 0
+  return insideWorld(x, z) && !blocked(x, z, clearance)
 }
 const samplePoints = [
   [-0.88, 2.12],
@@ -54,25 +67,29 @@ const samplePoints = [
 
 // Test the swept chassis, including corners, against the same walls, railings,
 // bridge decks, planted trunks and parked scenery the walking simulation uses.
-export function roadClear(p: CarPose, world: WorldState, ignore?: Car) {
-  const r = carBody(p),
-    y = chassisY(p.x, p.z)
-  if (!navigable(p.x, p.z, y)) return false
+export function roadClear(p: CarPose, world: WorldState, ignore?: Car, flightY?: number) {
+  const r = carBody(p)
+  const y = flightY ?? chassisY(p.x, p.z, ignore?.y)
+  if (!ignore && y <= waterLevel(p.x, p.z) - FLOAT_DEPTH) return false
+  if (!navigable(p.x, p.z, y, flightY !== undefined)) return false
   for (const s of nearbyStructures(p.x, p.z)) {
-    if (s.bottom < y + 1.62 && s.y > y + 0.32 && overlaps(r, s, 0.06)) return false
+    if (s.bottom < y + 1.62 && surfaceOf(s, p.x, p.z) > y + (s.slope ? 0.5 : 0.32) && overlaps(r, s, 0.06)) return false
   }
   for (const other of world.cars.values()) {
     if (other === ignore || Math.abs(other.x - p.x) > 6 || Math.abs(other.z - p.z) > 6) continue
-    if (overlaps(r, carBody(other), 0.05)) return false
+    if (
+      Math.abs(y - (other.airborne ? other.y : chassisY(other.x, other.z, other.y))) < 1.62 &&
+      overlaps(r, carBody(other), 0.05)
+    )
+      return false
   }
   for (const traveler of world.players.values()) {
     if (traveler.car || traveler.ridingLift || lotDistance(r, traveler.x, traveler.z) > 0.33) continue
     if (Math.abs(feet(traveler) - y) < 1.85) return false
   }
   for (const [u, v] of samplePoints) {
-    const q = worldPoint(r, u, v),
-      h = chassisY(q.x, q.z)
-    if (Math.abs(h - y) > 1.27 || !navigable(q.x, q.z, h) || blockedByTerrain(q.x, q.z, 0.62)) return false
+    const q = worldPoint(r, u, v)
+    if (!navigable(q.x, q.z, y, flightY !== undefined)) return false
   }
   return true
 }
@@ -80,6 +97,8 @@ export function roadClear(p: CarPose, world: WorldState, ignore?: Car) {
 export function populate(world: WorldState, random = Math.random) {
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)]
   function insert(p: Point, yaw: number) {
+    if (manilaClearance(p.x, p.z) < 0 && avenueX.some((x) => Math.abs(x - p.x) < 22)
+      && streetZ.some((z) => Math.abs(z - p.z) < 22)) return false
     if (
       p.z > 850 &&
       avenues.some((x) => Math.abs(x - p.x) < 18) &&
@@ -103,6 +122,7 @@ export function populate(world: WorldState, random = Math.random) {
     if (!roadClear({ ...p, yaw }, world)) return false
     const car = new Car({
       x: p.x,
+      y: chassisY(p.x, p.z),
       z: p.z,
       yaw,
       speed: 0,
@@ -112,6 +132,7 @@ export function populate(world: WorldState, random = Math.random) {
       paint: Math.floor(random() * carPaint.length),
       driver: "",
     })
+    if (manilaClearance(p.x, p.z) < 0 && !exitPoint(car, world)) return false
     world.cars.set("q" + world.cars.size, car)
     return true
   }
@@ -169,23 +190,37 @@ export function populate(world: WorldState, random = Math.random) {
       if (insert(p, Math.atan2(r.dx, r.dz))) break
     }
   }
+  park(manilaLanes.filter((l) => l.route.style === "avenue" && l.route.width >= 14), 24)
 }
 function netAxis(axis: unknown) {
   return typeof axis === "number" && Number.isFinite(axis) ? Math.max(-1, Math.min(1, axis)) : 0
 }
-function paved(x: number, z: number) {
+function paved({ x, y, z }: Car) {
+  if (crossingAt(x, z) || manilaRoad(x, z, true).gap < 0.6) return true
+  // The curved interchanges span whole blocks. Check the actual deck so
+  // the car below keeps its own surface grip.
+  if (manilaClearance(x, z) < 0) {
+    for (const slab of nearbyStructures(x, z)) {
+      if (isManilaDeck(slab) && slab.kind === "flyover" && lotDistance(slab, x, z) <= 0.002
+        && Math.abs(surfaceOf(slab, x, z) - y) < 0.3) return true
+    }
+  }
   if (metroRoad(x, z, true).gap < 0.6 || streetDistance(x, z) < 0.6) return true
   const { route, gap } = closestRoute(x, z, 1)
   return !!route && route.walk > 0 && gap + route.walk < 0.6
 }
 function clearExit(p: Point, c: Car, world: WorldState) {
-  if (!canStand(p) || Math.abs(chassisY(p.x, p.z) - chassisY(c.x, c.z)) > 0.67) return false
-  if (chassisY(p.x, p.z) < waterLevel(p.x, p.z) - 0.32) return false
-  for (const t of [0.45, 0.6, 0.75, 0.9])
-    if (!canStand({ x: c.x + (p.x - c.x) * t, z: c.z + (p.z - c.z) * t })) return false
-  for (const o of world.cars.values()) if (insideCar(p, o, 0.38)) return false
+  const seat = afloat(c.x, c.z, chassisY(c.x, c.z, c.y))
+  const y = afloat(p.x, p.z, chassisY(p.x, p.z, seat))
+  if (y > seat + 0.67) return false
+  for (const t of [0.45, 0.6, 0.75, 0.9, 1]) {
+    const x = c.x + (p.x - c.x) * t, z = c.z + (p.z - c.z) * t
+    if (streetDeck(x, z, seat) > -Infinity ? !canStep(x, z, seat) : !canStand({ x, z })) return false
+  }
+  for (const o of world.cars.values()) if (Math.abs(o.y - y) < 2 && insideCar(p, o, 0.38)) return false
   for (const other of world.players.values())
-    if (!other.car && Math.hypot(p.x - other.x, p.z - other.z) < 0.75) return false
+    if (!other.car && Math.hypot(p.x - other.x, p.z - other.z) < 0.75 && Math.abs(feet(other) - y) < 1.85)
+      return false
   return true
 }
 export function exitPoint(c: Car, world: WorldState) {
@@ -211,6 +246,114 @@ export function exitPoint(c: Car, world: WorldState) {
     }
 }
 
+const gravity = 9.81
+
+// Resolve the slope at the contact patch, not a point far down the hill.
+// Otherwise the car pitches into the descent before it reaches the lip.
+function gradeAt(p: Car) {
+  const dx = Math.sin(p.yaw) * 0.15
+  const dz = Math.cos(p.yaw) * 0.15
+  const rise = chassisY(p.x + dx, p.z + dz, p.y) - chassisY(p.x - dx, p.z - dz, p.y)
+  return Math.max(-1.5, Math.min(1.5, rise / 0.3))
+}
+
+// A skyway is built from short straight slabs. At a seam the instantaneous
+// grade changes in one tick, even on a gentle bend. Measure curvature over
+// a full slab on either side. Leave the deck when gravity cannot hold the
+// car against the crest, or when the surface ahead ends.
+function clearsCrest(c: Car, horizontal: number, vy: number) {
+  if (manilaClearance(c.x, c.z) > 0) return true
+  const span = wheelbase * 2.5
+  const dx = Math.sin(c.yaw) * span, dz = Math.cos(c.yaw) * span
+  const seconds = span / horizontal
+  const before = streetDeck(c.x - dx, c.z - dz, c.y - vy * seconds)
+  const after = streetDeck(c.x + dx, c.z + dz, c.y + vy * seconds)
+  return 2 * c.y - before - after > gravity * seconds ** 2
+}
+
+// A bumper can clear a low obstacle just before the side or wheels hit it.
+// Resolve that overlap now so the ensuing vertical fall has a clear footprint.
+function clearLanding(c: Car, world: WorldState) {
+  if (roadClear(c, world, c)) return
+  const backward = c.yaw + (c.speed > 0 ? Math.PI : 0)
+  const pose = { x: c.x, z: c.z, yaw: c.yaw }
+  for (let d = 0.08; d < 16; d += Math.min(0.4, d * 0.4)) {
+    // Prefer the way in. A glancing hit can require a smaller sideways slide.
+    for (const turn of [0, -Math.PI / 4, Math.PI / 4, -Math.PI / 2, Math.PI / 2]) {
+      pose.x = c.x + Math.sin(backward + turn) * d
+      pose.z = c.z + Math.cos(backward + turn) * d
+      if (chassisY(pose.x, pose.z, c.y) > c.y + 0.1 || !roadClear(pose, world, c)) continue
+      c.x = pose.x
+      c.z = pose.z
+      return
+    }
+  }
+}
+
+// Wheel speed is signed along the slope. After takeoff, preserve its
+// horizontal component and integrate vertical velocity separately.
+function driveSegment(c: Car, input: Pedals, dt: number, asphalt: boolean, world: WorldState) {
+  let next: CarPose
+  let horizontal: number
+  let vy: number
+  if (c.airborne) {
+    horizontal = c.speed
+    vy = c.vy
+    next = {
+      x: c.x + Math.sin(c.yaw) * horizontal * dt,
+      z: c.z + Math.cos(c.yaw) * horizontal * dt,
+      yaw: c.yaw,
+    }
+  } else {
+    c.y = chassisY(c.x, c.z, c.y)
+    const grade = gradeAt(c)
+    const depth = Math.max(0, waterLevel(c.x, c.z) - c.y)
+    if (depth) c.speed /= 1 + depth * dt
+    next = driveStep(c, input, dt, grade, asphalt)
+    if (!c.speed) return false
+    horizontal = c.speed / Math.hypot(1, grade)
+    vy = horizontal * grade
+  }
+
+  const ground = chassisY(next.x, next.z, c.y)
+  const level = waterLevel(next.x, next.z)
+  const ballistic = c.y + vy * dt - 0.5 * gravity * dt * dt
+  const gap = ballistic - ground
+  const flying = gap > 0.00001 && (c.airborne || gap > 0.42 || (Math.abs(c.speed) > 5 && clearsCrest(c, horizontal, vy)))
+  const y = flying ? ballistic : ground
+  if (horizontal && !roadClear(next, world, c, flying ? y : undefined)) {
+    if (c.airborne) clearLanding(c, world)
+    c.speed = 0
+    c.braking = true
+    return false
+  }
+  c.x = next.x
+  c.z = next.z
+  c.yaw = next.yaw
+  c.y = y
+  if (level - y >= FLOAT_DEPTH) {
+    c.submerged = true
+    c.y = ground
+    c.speed = c.steer = c.vy = 0
+    c.airborne = false
+    c.braking = false
+    return false
+  }
+  if (flying) {
+    c.speed = horizontal
+    c.vy = vy - gravity * dt
+    c.braking = false
+  } else if (c.airborne) {
+    // Absorb the normal impact. The component along the road carries on.
+    const slope = gradeAt(c)
+    const tangent = (horizontal + (vy - gravity * dt) * slope) / Math.hypot(1, slope)
+    c.speed = horizontal * tangent > 0 ? Math.max(-10, Math.min(topSpeed, tangent)) : 0
+    c.vy = 0
+  }
+  c.airborne = flying
+  return true
+}
+
 export class Fleet {
   private pedals = new Map<string, Pedals & { until: number }>()
   private time = 0
@@ -221,6 +364,7 @@ export class Fleet {
     const code = Array.from(this.world.cars.entries()).find(([, v]) => v === c)![0]
     p.car = code
     c.driver = id
+    c.y = chassisY(c.x, c.z, c.y)
     c.exiting = false
     this.seat(p, c)
     return true
@@ -229,7 +373,7 @@ export class Fleet {
     p.x = c.x
     p.z = c.z
     p.yaw = c.yaw
-    p.lift = chassisY(c.x, c.z) - elevation(c.x, c.z)
+    p.lift = c.y - elevation(c.x, c.z)
     p.sprint = p.aiming = false
     p.stance = "stand"
     p.jump = 0
@@ -265,40 +409,32 @@ export class Fleet {
     const point = q ?? c
     p.x = point.x
     p.z = point.z
-    p.lift = chassisY(point.x, point.z) - elevation(point.x, point.z)
+    p.lift = chassisY(point.x, point.z, c.y) - elevation(point.x, point.z)
     p.car = ""
     c.driver = ""
-    c.speed = c.steer = 0
+    if (!c.airborne) c.speed = c.steer = 0
     c.braking = c.exiting = false
     this.pedals.delete(id)
   }
   step(dt: number) {
     this.time += dt
     for (const c of this.world.cars.values()) {
-      if (!c.driver) continue
+      if (!c.driver && !c.airborne) continue
       const p = this.world.players.get(c.driver)
-      if (!p) continue
+      if (!p && !c.airborne) continue
       const active = this.pedals.get(c.driver)
       const input = c.exiting ? footBrake : active && active.until >= this.time ? active : freeRoll
       const n = Math.max(1, Math.ceil((dt * (Math.abs(c.speed) + 1)) / 0.32))
-      const ground = paved(c.x, c.z)
-      const dx = Math.sin(c.yaw) * 1.3,
-        dz = Math.cos(c.yaw) * 1.3
-      const grade = (chassisY(c.x + dx, c.z + dz) - chassisY(c.x - dx, c.z - dz)) / 2.6
-      for (let j = 0; j < n; j++) {
-        const next = driveStep(c, input, dt / n, grade, ground)
-        if (!c.speed) continue
-        if (!roadClear(next, this.world, c)) {
-          c.speed = 0
-          c.braking = true
-          break
-        }
-        c.x = next.x
-        c.z = next.z
-        c.yaw = next.yaw
+      const asphalt = paved(c)
+      for (let j = 0; j < n && !c.submerged; j++) {
+        if (!driveSegment(c, input, dt / n, asphalt, this.world)) break
+      }
+      if (!p) {
+        if (!c.airborne) c.speed = c.steer = 0
+        continue
       }
       this.seat(p, c)
-      if (c.exiting && c.speed === 0) this.release(c.driver, p)
+      if (c.exiting && !c.airborne && c.speed === 0) this.release(c.driver, p)
     }
   }
 }

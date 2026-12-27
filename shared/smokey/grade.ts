@@ -1,4 +1,4 @@
-import { FORDS, northTrail, riverX, smooth, tipAccess } from "../geography.js"
+import { FORDS, northTrail, riverHalfWidth, riverX, smooth, tipAccess } from "../geography.js"
 import { projection, segments } from "../paths.js"
 import { lotDistance, plot } from "../plots.js"
 import { fenceRadius, nearestCut, onRoad, summit, summitDistance } from "./route.js"
@@ -72,6 +72,7 @@ function cone(r: number) {
 // Follow the old trail across the ford. Cut the east bank gradually so a
 // chassis can clear the slope, keeping the riverbed and gate apron intact.
 const crossing = riverX(FORDS[0])
+const halfWidth = riverHalfWidth(FORDS[0])
 const cuts = segments([northTrail, tipAccess]).filter((s) => s.x + s.dx > 185)
 export function approachGrade(x: number, z: number, height: number) {
   if (x < 198 || x > 730 || z < 66 || z > 434) return height
@@ -85,8 +86,8 @@ export function approachGrade(x: number, z: number, height: number) {
     const d = (x - u) ** 2 + (z - v) ** 2
     if (d >= gap) continue
     gap = d
-    const west = 0.23 * (crossing - 16 - u)
-    const east = 0.17 * (u - crossing - 16) + 0.226 * (v - FORDS[0])
+    const west = 0.25 * (crossing - halfWidth - u)
+    const east = 0.2 * (u - crossing - halfWidth) + 0.226 * (v - FORDS[0])
     const shoulder = 95.5 + 6 * smooth(581, 643, u) - 10 * smooth(647, 706, u)
     grade = Math.min(shoulder, Math.max(0, west, east))
   }

@@ -65,18 +65,26 @@ export async function checkWorker(databaseUrl: string) {
       assert.equal(one.roomId, two.roomId)
       await eventually(() => one.state.players.size === 2 && two.state.players.size === 2)
       assert.equal(two.state.players.get(one.sessionId)?.name, "Luna")
+      one.send("character", "Quinch")
+      two.send("character", "Deniel")
+      one.send("chat", "Meet by the fire")
+      await eventually(() => two.state.players.get(one.sessionId)?.character === "Quinch")
+      await eventually(() => one.state.players.get(two.sessionId)?.character === "Deniel")
+      await eventually(() => [...two.state.chat.values()].some((line) =>
+        line.kind === "message" && line.name === "Luna" && line.text === "Meet by the fire"))
       const before = one.state.fireLit
       one.send("fire")
       await eventually(() => two.state.fireLit !== before)
       two.send("fire")
       await eventually(() => one.state.fireLit === before)
       const initial = one.state.players.get(one.sessionId)!.z
-      one.send("input", { action: "move", x: 0, z: -1 })
+      one.send("input", { action: "move", x: 0, z: -1, life: 0 })
       await eventually(() => two.state.players.get(one.sessionId)!.z < initial - 0.4)
-      one.send("input", { action: "stop" })
+      one.send("input", { action: "stop", life: 0 })
       await one.leave()
       rooms.delete(one)
       await eventually(() => two.state.players.size === 1)
+      assert.equal(two.state.chat.get(String(two.state.chatSequence))?.kind, "left")
       const back = await enter(first)
       assert.ok(back.state.players.get(back.sessionId)!.z < initial - 0.4)
     } finally {

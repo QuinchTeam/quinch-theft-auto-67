@@ -6,8 +6,9 @@ import { veranda } from "../shared/passages.js"
 import { places } from "../shared/places.js"
 import type { Point } from "../shared/world.js"
 import { buildings } from "../shared/terrain.js"
-import { islandMap } from "../client/src/minimap.js"
+import { islandMap } from "../client/src/ui/map/minimap.js"
 import { lift, skyDeck } from "../shared/bgc/blocks.js"
+import { upperSquare } from "../shared/metro/transit.js"
 import { lotDistance, worldPoint } from "../shared/village.js"
 import { createDatabase } from "../server/database.js"
 import type { SavedPosition } from "../server/store.js"
@@ -33,6 +34,28 @@ async function localBackend(request: APIRequestContext) {
   }
 }
 
+// A browser timeout can close the page and Playwright request context
+// before teardown. Always remove the local test users and their saves.
+async function cleanupVisitors(
+  { db, headers, url }: Awaited<ReturnType<typeof localBackend>>,
+  ids: string[],
+  pages: Page[],
+) {
+  const closed = await Promise.allSettled(pages.map((page) => page.close()))
+  try {
+    const deleted = await Promise.all(
+      ids.map((id) => fetch(url + "/auth/v1/admin/users/" + id, { method: "DELETE", headers })),
+    )
+    await db.traveler.deleteMany({ where: { userId: { in: ids } } })
+    for (const response of deleted) expect(response.ok).toBe(true)
+  } finally {
+    await db.$disconnect()
+  }
+  for (const [i, result] of closed.entries()) {
+    if (result.status === "rejected" && !pages[i].isClosed()) throw result.reason
+  }
+}
+
 test("anonymous connections and requests for another world are rejected", async ({ request, baseURL }) => {
   const root = (baseURL?.endsWith(":5173") ? "http://127.0.0.1:2567" : baseURL) + "/matchmake/"
   expect((await request.post(root + "join/world", { data: {} })).status()).toBe(401)
@@ -44,17 +67,20 @@ async function visit(
   request: APIRequestContext,
   start: Point,
   explore: (saved: () => Promise<SavedPosition>) => Promise<void>,
+  name = "Traveler",
 ) {
   const { db, headers, url } = await localBackend(request)
   const email = "traveler-" + randomUUID() + "@example.com",
     password = randomUUID()
   const users = url + "/auth/v1/admin/users"
-  const registered = await request.post(users, { headers, data: { email, password, email_confirm: true } })
+  const registered = await request.post(users, {
+    headers, data: { email, password, email_confirm: true, user_metadata: { name } },
+  })
   expect(registered.ok()).toBe(true)
   const { id } = await registered.json()
   expect(id).toEqual(expect.any(String))
   const errors: string[] = []
-  page.on("pageerror", (e) => errors.push(e.message))
+  page.on("pageerror", (e) => errors.push(e.stack || e.message))
   try {
     await db.traveler.create({ data: { userId: id, ...start } })
     await page.goto("/")
@@ -65,11 +91,7 @@ async function visit(
     await expect(page.getByRole("alert")).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
-    await page.close()
-    const cleanup = await request.delete(users + "/" + id, { headers })
-    await db.traveler.deleteMany({ where: { userId: { in: [id] } } })
-    await db.$disconnect()
-    expect(cleanup.ok()).toBe(true)
+    await cleanupVisitors({ db, headers, url }, [id], [page])
   }
 }
 
@@ -110,6 +132,146 @@ test("the first click punches and the sword slashes without pointer lock", async
   })
 })
 
+test("two players fight, respawn on a private pin, break it and share standings", async ({ browser, request }) => {
+  test.setTimeout(170_000)
+  const host = await browser.newPage()
+  const guest = await browser.newPage()
+  const start = { x: -2, z: 1 }
+  const crosshair = host.locator(".aim")
+  const hp = (page: Page) => page.getByRole("progressbar", { name: "Your health" })
+  const hint = guest.getByRole("button", { name: "Hold to set spawn point" })
+  for (const page of [host, guest]) {
+    // Both pages share the headless window. Avoid a cursor warp on focus changes.
+    await page.addInitScript(() => {
+      Element.prototype.requestPointerLock = async () => { throw new DOMException("No gesture", "NotAllowedError") }
+    })
+  }
+  const hasPin = (page: Page) => page.locator("canvas[data-map=island]").evaluate((map: HTMLCanvasElement, data) => {
+    const n = map.width / 2
+    const x = n + (data.start.x - data.frame.x) * n / data.frame.radius
+    const y = n - (data.start.z - data.frame.z) * n / data.frame.radius - 28
+    const sample = map.getContext("2d")!.getImageData(x - 3, y - 3, 6, 6).data
+    return sample.some((r, i) => i % 4 === 0 && r === 89 && sample[i + 1] === 255 && sample[i + 2] === 225)
+  }, { start, frame: islandMap })
+  await visit(host, request, { x: -2, z: -3 }, async () => {
+    await expect(hp(host)).toHaveAttribute("value", "750")
+    await visit(guest, request, start, async () => {
+      await expect(hp(guest)).toHaveAttribute("value", "750")
+      await expect(host.locator(".player-names .local progress")).toHaveCount(0)
+      await expect(host.getByRole("progressbar", { name: "Tala health" })).toHaveAttribute("value", "750")
+      await guest.keyboard.down("v")
+      await expect(guest.locator(".battle-note")).toContainText("Setting spawn point")
+      await expect(hint).toContainText("2000 HP")
+      await guest.keyboard.up("v")
+      await expect(host.locator(".spawn-hint")).toContainText("Hold to set spawn")
+      await guest.keyboard.press("m")
+      await host.keyboard.press("m")
+      await expect.poll(() => hasPin(guest)).toBeTruthy()
+      await expect.poll(() => hasPin(host)).toBeFalsy()
+      await host.keyboard.press("m")
+      await guest.keyboard.press("m")
+
+      // Walk between the shooter and the beacon. After respawn, the beacon
+      // shields Tala from any rounds already in flight.
+      await guest.keyboard.down("s")
+      await guest.waitForTimeout(520)
+      await guest.keyboard.up("s")
+      await host.keyboard.press("3")
+      await expect(crosshair).toHaveAttribute("data-weapon", "3")
+      await host.mouse.down()
+      await expect.poll(() => hp(guest).evaluate((p: HTMLProgressElement) => p.value)).toBeLessThan(750)
+      await expect(host.getByRole("log")).toContainText("Alon killed Tala")
+      await host.mouse.up()
+      await expect(guest.locator(".battle-note")).toContainText("Respawned at your spawn point")
+      await expect(hp(guest)).toHaveAttribute("value", "750")
+      await expect(host.locator(".kill-list li").first()).toContainText("Alon")
+      await expect(host.locator(".kill-list li").first().locator("strong")).toHaveText("1")
+
+      // A beam goes through a beacon. Check its damage against a fresh
+      // health bar before the automatic burst that destroys the beacon.
+      await host.keyboard.press("4")
+      await expect(crosshair).toHaveAttribute("data-weapon", "4")
+      await host.mouse.down()
+      await expect(host.getByLabel("Channeling wand")).toBeVisible()
+      await expect(host.getByLabel("Wand sight")).toBeVisible()
+      await host.mouse.up()
+      await expect.poll(() => hp(guest).evaluate((p: HTMLProgressElement) => p.value)).toBeLessThan(500)
+
+      // Step clear of the line of fire. On slow renderers the rifle can
+      // fire several extra rounds before the destruction notice is drawn.
+      const offset = () => host.getByRole("progressbar", { name: "Tala health" }).evaluate((bar) => {
+        const r = bar.getBoundingClientRect()
+        return Math.abs(r.x + r.width / 2 - innerWidth / 2)
+      })
+      await guest.keyboard.down("d")
+      await expect.poll(offset).toBeGreaterThan(60)
+      await guest.keyboard.up("d")
+      await host.keyboard.press("3")
+      await expect(crosshair).toHaveAttribute("data-weapon", "3")
+
+      // Other players can attack while an overlay is open. A destruction
+      // notice must still be readable after the owner returns to play.
+      await guest.keyboard.press("m")
+      await expect(guest.getByRole("dialog", { name: "Island map" })).toBeVisible()
+      await host.mouse.down()
+      await expect(host.locator(".battle-note")).toContainText("Spawn point destroyed")
+      await host.mouse.up()
+      await expect.poll(() => hasPin(guest)).toBeFalsy()
+      await expect(host.locator(".battle-note")).toHaveCount(0)
+      await guest.keyboard.press("m")
+      await expect(guest.locator(".battle-note")).toContainText("destroyed your spawn point")
+      await expect(guest.locator(".hurt-flash")).toHaveCount(0)
+      await expect(hint).toContainText("Hold to set spawn")
+
+      await guest.keyboard.press("Tab")
+      const table = guest.getByRole("dialog", { name: "Leaderboard" })
+      await expect(table.getByRole("row")).toHaveCount(3)
+      await expect(table.locator("tbody tr.me")).toContainText("Tala")
+      await expect(table.locator("tbody tr.me td").last()).toHaveText("1")
+      await guest.keyboard.press("Tab")
+      await expect(table).toHaveCount(0)
+      await guest.keyboard.down("Alt")
+      await guest.getByRole("button", { name: "Show all players" }).click()
+      await guest.keyboard.up("Alt")
+      await expect(table).toBeVisible()
+      await table.getByRole("button", { name: "Close leaderboard" }).click()
+      await expect(table).toHaveCount(0)
+    }, "Tala")
+  }, "Alon")
+})
+
+test("Metro Manila guide and upper market preserve the saved floor across visits", async ({ page, request }) => {
+  const start = { x: upperSquare.x, z: upperSquare.z, floorY: upperSquare.y }
+  await visit(page, request, start, async (saved) => {
+    await expect(page.locator(".location")).toContainText("Metro Manila")
+    await expect(page.locator(".neighborhood")).toHaveText(upperSquare.name)
+    await expect(page.locator(".street")).toHaveText("Upper walk")
+    await page.keyboard.down("v")
+    await expect(page.locator(".spawn-hint")).toContainText("2000 HP")
+    await page.keyboard.up("v")
+    await page.keyboard.press("m")
+    const dialog = page.getByRole("dialog", { name: "Island map" })
+    const map = dialog.locator("canvas")
+    await dialog.getByLabel("Pin an island destination").selectOption("Metro Manila")
+    await expect(map).toHaveAttribute("data-destination", "Metro Manila")
+    await dialog.getByRole("button", { name: "Metro Manila guide" }).click()
+    await expect(map).toHaveAttribute("data-map", "manila")
+    const size = (await map.boundingBox())!
+    // The upper-left route badge in the six-route key selects the main skyway.
+    await map.click({ position: { x: size.width * 0.265, y: size.height * 0.89 } })
+    await expect(map).toHaveAttribute("data-destination", "Mabuhay Skyway")
+    await dialog.getByLabel("Pin a Metro Manila destination").selectOption("Estero East sewer stairs")
+    await page.keyboard.press("m")
+    await expect(page.locator(".pinned")).toHaveText("Estero East sewer stairs")
+    await leave(page)
+    await expect.poll(async () => (await saved()).floorY).toBeCloseTo(upperSquare.y)
+    await play(page)
+    await expect(page.locator(".neighborhood")).toHaveText(upperSquare.name)
+    await expect(page.locator(".street")).toHaveText("Upper walk")
+    await expect(page.locator(".spawn-hint")).toContainText("Hold to set spawn")
+  })
+})
+
 test("Bonifacio guide, shared sky lift, rooftop save and return ride", async ({ page, request }) => {
   test.setTimeout(165_000)
   await visit(page, request, { x: lift.x, z: lift.landZ }, async (saved) => {
@@ -146,10 +308,14 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
   page,
   request,
 }) => {
+  // Three fresh scenes plus the animated roster on software WebGL.
+  test.setTimeout(150_000)
   await visit(page, request, { x: 0, z: -3 }, async () => {
     const dialog = page.getByRole("dialog", { name: "Choose your character" })
     const shabu = dialog.getByRole("button", { name: "Shabu" })
     const camie = dialog.getByRole("button", { name: "Camie" })
+    const quinch = dialog.getByRole("button", { name: "Quinch" })
+    const deniel = dialog.getByRole("button", { name: "Deniel" })
     const current = page.locator(".character-key")
     await expect(current).toContainText("Shabu")
     await page.keyboard.press("1")
@@ -189,6 +355,21 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     await expect(dialog).toHaveCount(0)
     await expect(current).toContainText("Camie")
     await page.keyboard.press("k")
+    await page.keyboard.press("ArrowRight")
+    await expect(quinch).toBeFocused()
+    await page.keyboard.press("Enter")
+    await expect(current).toContainText("Quinch")
+    await page.keyboard.press("k")
+    await expect(quinch).toHaveAttribute("aria-pressed", "true")
+    await deniel.click()
+    await expect(current).toContainText("Deniel")
+    await leave(page)
+    await play(page)
+    await expect(current).toContainText("Deniel")
+    await page.keyboard.press("k")
+    await expect(deniel).toBeFocused()
+    await page.keyboard.press("ArrowRight")
+    await expect(shabu).toBeFocused()
     await page.keyboard.press("m")
     await expect(page.getByRole("dialog", { name: "Island map" })).toBeVisible()
     await page.keyboard.press("k")
@@ -293,13 +474,15 @@ test("friends join the same island, share the fire and resume after sign-in", as
   browser,
   request,
 }) => {
+  // Two simultaneous renderers, chat, map, combat, sign-out and a fresh login.
+  test.setTimeout(210_000)
   const { db, headers, url } = await localBackend(request)
 
   const password = randomUUID()
   const errors: string[] = []
   const created: string[] = []
   async function register(page: Page, name: string) {
-    page.on("pageerror", (error) => errors.push(error.message))
+    page.on("pageerror", (error) => errors.push(error.stack || error.message))
     const email = `${name}-${randomUUID()}@example.com`
     await page.goto("/")
     await page.getByRole("button", { name: "Create account" }).click()
@@ -330,6 +513,44 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await register(second, "Birch")
     await expect(first.getByText("2 online")).toBeVisible()
     await expect(second.getByText("2 online")).toBeVisible()
+    const chat = first.getByRole("log", { name: "World messages" })
+    await expect(chat).toContainText("Birch joined")
+    await expect(first.locator(".player-names .local")).toHaveText("Fern")
+    await expect(first.locator(".player-names .local")).toBeVisible()
+    await expect(first.locator(".player-names span")).toHaveCount(2)
+    await first.keyboard.press("Enter")
+    const composer = first.getByLabel("Message everyone")
+    await expect(composer).toBeFocused()
+    await first.keyboard.type("Meet at camp! K M F W 1 2 <hello>")
+    await first.keyboard.press("Enter")
+    await expect(composer).toHaveCount(0)
+    await expect(second.getByRole("log")).toContainText("Fern Meet at camp! K M F W 1 2 <hello>")
+    await expect(first.getByRole("dialog")).toHaveCount(0)
+    await expect(first.getByLabel("Bow sight")).toHaveCount(0)
+    for (let i = 1; i <= 3; i++) {
+      await second.keyboard.press("Enter")
+      await second.getByLabel("Message everyone").fill("Take the scenic route past the lake. ".repeat(4) + "Lap " + i)
+      await second.keyboard.press("Enter")
+    }
+    await expect(chat).toContainText("Lap 3")
+    await first.keyboard.down("Alt")
+    await expect(first.locator(".world-view")).not.toHaveCSS("cursor", "none")
+    await expect(chat).toHaveCSS("overflow-y", "auto")
+    const scrollTop = () => chat.evaluate((feed) => feed.scrollTop)
+    await expect.poll(scrollTop).toBeGreaterThan(0)
+    await chat.hover()
+    await first.mouse.wheel(0, -800)
+    await expect.poll(scrollTop).toBe(0)
+    await first.getByRole("button", { name: "Open chat" }).click()
+    await first.keyboard.up("Alt")
+    await expect(composer).toBeFocused()
+    await composer.fill("unsent")
+    await first.keyboard.press("Escape")
+    await expect(composer).toHaveCount(0)
+    await expect(chat).not.toContainText("unsent")
+    await expect(first.locator(".world-view")).toHaveCSS("cursor", "none")
+    await expect.poll(scrollTop).toBeGreaterThan(0)
+    await expect(first.getByRole("dialog")).toHaveCount(0)
     await first.keyboard.press("m")
     const atlas = first.getByRole("dialog", { name: "Island map" })
     await expect(atlas.getByLabel("Whole island, players and landmarks")).toBeVisible()
@@ -357,27 +578,29 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await second.keyboard.press("e")
     await expect(fire).toHaveText(previous)
 
-    // Even when low, backing up and then turning left should put the bow
-    // sight behind the camera and then to its left. Releasing keeps the aim.
+    // The bow stays on the crosshair through backing up, strafing and low stances.
     await first.keyboard.press("1")
     const sight = first.getByLabel("Bow sight")
-    async function expectBearing(target: number) {
-      await expect.poll(async () => {
-        const angle = await sight.evaluate((el) => parseFloat(el.style.getPropertyValue("--bearing")))
-        // The same direction can cross the -π/π seam as the camera turns.
-        return Math.atan2(Math.sin(angle - target), Math.cos(angle - target))
-      }).toBeCloseTo(0)
+    async function expectCentered() {
+      await expect(sight).toBeVisible()
+      const offset = await sight.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        return Math.hypot(r.x + r.width / 2 - innerWidth / 2, r.y + r.height / 2 - innerHeight / 2)
+      })
+      expect(offset).toBeLessThan(0.5)
     }
+    await expectCentered()
     await first.keyboard.press("c")
     await first.keyboard.down("s")
-    await expectBearing(Math.PI)
+    await expect(fire).toBeHidden()
+    await expectCentered()
     await first.keyboard.up("s")
     await first.keyboard.press("z")
     await first.keyboard.down("a")
-    await expectBearing(-Math.PI / 2)
-    await expect(fire).toBeHidden()
+    await expectCentered()
+    await first.waitForTimeout(200)
     await first.keyboard.up("a")
-    await expectBearing(-Math.PI / 2)
+    await expectCentered()
     await first.keyboard.press("z")
     await first.keyboard.press("Backquote")
     // S moved the traveler south of camp. On the full map, scan across
@@ -407,6 +630,7 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await first.keyboard.press("Escape")
     await menu.getByRole("button", { name: "Leave world" }).click()
     await expect(second.getByText("1 online")).toBeVisible()
+    await expect(second.getByRole("log")).toContainText("Fern left")
     await first.getByRole("button", { name: "Sign out" }).click()
     await first.getByLabel("Email address").fill(email)
     await first.getByPlaceholder("Enter your password").fill(password)
@@ -417,13 +641,6 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await expect(second.getByRole("alert")).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
-    await first.close()
-    await second.close()
-    await db.traveler.deleteMany({ where: { userId: { in: created } } })
-    await db.$disconnect()
-    for (const id of created) {
-      const result = await request.delete(`${url}/auth/v1/admin/users/${id}`, { headers })
-      expect(result.ok()).toBe(true)
-    }
+    await cleanupVisitors({ db, headers, url }, created, [first, second])
   }
 })

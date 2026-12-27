@@ -4,7 +4,7 @@
 
 The man in the blue jacket leans against the harbor rail above the street chase. On the right, the mountain citadel and lantern-lit port sit above a small beach scene. The woman appears in the bottom-right corner against the surf and palms. The screenshots use a sample account.
 
-The built-in imagegen tool illustrated the [backdrop](../client/public/city-chase.webp) using the [original harbor cover](title-art/harbor.webp) and two supplied photographs. The browser positions the [transparent wordmark](../client/public/quinch-theft-auto-67.webp) independently to keep both portraits visible. The backdrop is a 1671 × 941 WebP and the wordmark is a 960 × 692 WebP, both encoded at quality 94.
+The built-in imagegen tool illustrated the [backdrop](../client/public/assets/ui/city-chase.webp) using the [original harbor cover](title-art/harbor.webp) and two supplied photographs. The browser positions the [transparent wordmark](../client/public/assets/ui/quinch-theft-auto-67.webp) independently to keep both portraits visible. The backdrop is a 1671 × 941 WebP and the wordmark is a 960 × 692 WebP, both encoded at quality 94.
 
 ## Beach panel edit prompt
 

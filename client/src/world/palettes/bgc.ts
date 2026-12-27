@@ -1,0 +1,10 @@
+export const ink = 0x182c38,
+  brass = 0xc79551,
+  marble = 0xebe8dc,
+  zinc = 0x62727d,
+  oak = 0xac734b,
+  walnut = 0x593a30
+export const curtain = 22,
+  shopGlass = 23,
+  led = 24,
+  video = 25

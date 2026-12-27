@@ -1,7 +1,10 @@
 import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core"
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
 import { defaultCharacter, isCharacter } from "../shared/characters.js"
+import { idleCloseCode } from "../shared/social.js"
+import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
+import { Battle } from "./battle.js"
 import { populate } from "./driving.js"
 import { liftAt } from "../shared/surfaces.js"
 import { Player, WorldState } from "./state.js"
@@ -17,12 +20,23 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
     maxClients = PLAYER_LIMIT
     maxMessagesPerSecond = 45
     autoDispose = disposeWhenEmpty
-    private sessions = new Map<string, string>()
+    private sessions = new Map<string, PlayerSession>()
+    private battle = new Battle(
+      this.state,
+      (id, event) => this.clients.find((c) => c.sessionId === id)?.send("battle", event),
+      (session, point) => {
+        this.simulation.respawn(session)
+        // A hit can resolve in the input handler between simulation ticks.
+        const id = this.sessions.get(session)?.userId
+        if (id) this.changed.set(id, { x: point.x, z: point.z, floorY: point.y })
+      },
+    )
     private simulation = new Simulation(
       this.state.players,
       (effect) => this.broadcast("effect", effect),
       () => this.clock.elapsedTime,
       this.state,
+      this.battle,
     )
     private changed = new Map<string, SavedPosition>()
     private saving = Promise.resolve()
@@ -35,14 +49,36 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
     async onCreate() {
       populate(this.state)
       this.state.fireLit = await store.loadFire()
-      this.onMessage("input", ({ sessionId }, message: unknown) => this.simulation.input(sessionId, message))
+      this.onMessage("input", ({ sessionId }, message: unknown) => {
+        const player = this.state.players.get(sessionId)
+        if (!player || !message || typeof message !== "object") return
+        const data = message as Record<string, unknown>
+        if (data.life !== player.deaths) return
+        if (data.action === "summon") this.battle.summon(sessionId, data.phase, this.clock.elapsedTime)
+        else this.simulation.input(sessionId, data)
+      })
+      this.onMessage("sightings", ({ sessionId }) => this.battle.refresh(sessionId))
+      this.onMessage("activity", ({ sessionId }) => {
+        this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
+      })
+      this.onMessage("chat", (client, input: unknown) => {
+        const player = this.state.players.get(client.sessionId)
+        if (!player) return
+        const text = this.sessions.get(client.sessionId)?.message(input, this.clock.elapsedTime)
+        if (text) post(this.state, player.name, "message", text)
+        else client.send("chat-rejected")
+      })
       this.onMessage("character", ({ sessionId }, character: unknown) => {
         const player = this.state.players.get(sessionId)
-        if (player && isCharacter(character)) player.character = character
+        if (player && isCharacter(character) && player.character !== character) {
+          player.character = character
+          this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
+        }
       })
       this.onMessage("fire", async (client) => {
         const player = this.state.players.get(client.sessionId)
         if (!player || !nearFire(player) || this.changingFire) return
+        this.sessions.get(client.sessionId)?.active(this.clock.elapsedTime)
         this.changingFire = true
         try {
           const lit = !this.state.fireLit
@@ -60,9 +96,12 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
         for (const [session, p] of this.state.players) {
           if (!p.climbing && !p.jump && !p.ridingLift) before.set(session, { x: p.x, z: p.z, lift: p.lift })
         }
+        this.battle.step(ms, this.clock.elapsedTime)
         this.simulation.step(ms)
         for (const [session, p] of this.state.players) {
-          const id = this.sessions.get(session)
+          const presence = this.sessions.get(session)
+          presence?.observe(p, this.clock.elapsedTime, !!p.car || p.ridingLift || this.simulation.traveling(session))
+          const id = presence?.userId
           const last = before.get(session)
           // Only save a foothold. Rejoining mid-climb returns to the last safe floor.
           if (
@@ -76,16 +115,25 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
             this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
         }
       }, 50)
+      this.clock.setInterval(() => {
+        for (const client of this.clients) {
+          const event = this.sessions.get(client.sessionId)?.check(this.clock.elapsedTime)
+          if (event === "kick") client.leave(idleCloseCode, "Idle timeout")
+          else if (event) client.send("idle", event === "warn")
+        }
+      }, 1000)
       this.clock.setInterval(() => this.save(), 10_000)
     }
 
     async onJoin(client: Traveler, options?: { character?: unknown }) {
       if (!client.auth) throw new ServerError(401, "Sign in first.")
-      const { id, name } = client.auth
-      if ([...this.sessions.values()].includes(id)) {
+      const { id } = client.auth
+      const name = singleLine(client.auth.name) || "Traveler"
+      if ([...this.sessions.values()].some((session) => session.userId === id)) {
         throw new ServerError(409, "Your character is already in the world.")
       }
-      this.sessions.set(client.sessionId, id)
+      const session = new PlayerSession(id, this.clock.elapsedTime)
+      this.sessions.set(client.sessionId, session)
       try {
         const point = this.changed.get(id) ?? (await store.loadPosition(id))
         const others = [...this.state.players.values()]
@@ -109,6 +157,8 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
             pitch: 0,
           }),
         )
+        session.observe(this.state.players.get(client.sessionId)!, this.clock.elapsedTime)
+        post(this.state, name, "joined")
       } catch (error) {
         this.sessions.delete(client.sessionId)
         console.error("Character load failed", error)
@@ -120,9 +170,15 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
       const p = this.state.players.get(client.sessionId)
       const driving = p?.car
       this.simulation.remove(client.sessionId)
-      const id = this.sessions.get(client.sessionId)
+      this.battle.remove(client.sessionId)
+      const session = this.sessions.get(client.sessionId)
+      const id = session?.userId
       if (id && driving && p) this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
       this.state.players.delete(client.sessionId)
+      if (!this.state.players.size) {
+        this.state.chat.clear()
+        this.state.chatSequence = 0
+      } else if (p) post(this.state, p.name, session?.kicked ? "kicked" : "left")
       await this.save()
       this.sessions.delete(client.sessionId)
     }

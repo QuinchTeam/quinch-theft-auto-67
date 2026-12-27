@@ -1,0 +1,975 @@
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
+import type { Material } from "@babylonjs/core/Materials/material.js"
+import { Vector3, Quaternion } from "@babylonjs/core/Maths/math.vector.js"
+import { smooth } from "../../../shared/terrain.js"
+import { holdDistance } from "../../../shared/climbing.js"
+import { head } from "./appearance/face.js"
+import { outfit } from "./appearance/wardrobe.js"
+import { createRig, armLength, legLength } from "./rig.js"
+import type { Player } from "../../../server/state.js"
+import { defaultCharacter, type Character } from "../../../shared/characters.js"
+import { CHANNEL_MS, DRAW_MS, GRAVITY, strikeTiming, type Strike } from "../../../shared/actions.js"
+import { bladeTip, weapons } from "./weapons.js"
+import { damp, facing, mix, pulse, Spring, stepCycle, turn } from "../animation/motion.js"
+import { boxing, swordForm } from "../animation/combat-motion.js"
+import { aimRifle, aimWand } from "../animation/ranged-motion.js"
+import { floatHeight } from "../world/water/waves.js"
+import { crawlSlope, FootPlant, sole } from "../animation/footwork.js"
+import { ArmSwing, footPath, gaitTiming } from "../animation/gait.js"
+
+type PoseState = Pick<
+  Player,
+  "character" | "stance" | "sprint" | "jump" | "lift" | "climbing" | "weapon" | "aiming" | "yaw" | "pitch"
+> & {
+  greeting?: number
+}
+
+export function createTraveler(material: Material, local: boolean, initial: Character = defaultCharacter) {
+  const root = new TransformNode("player", material.getScene())
+  const pivot = new TransformNode("footwork", material.getScene())
+  pivot.parent = root
+  const rig = createRig(pivot)
+  const body = { position: rig.hips.node.position, rotation: new Vector3() }
+  function dress(character: Character) {
+    const clothes = outfit(material, rig, character, local)
+    const { face, gaze } = head(material, rig.crown.node, character)
+    return { character, ...clothes, face, gaze }
+  }
+  let appearance = dress(initial)
+  const [bowHand, swordHand] = rig.sides.map((l) => l.arm.end.node)
+  const gear = weapons(material, bowHand, swordHand, rig.torso, rig.hips.node)
+  const { blade, stave, string, nocked, sheath, bag, gun, staff } = gear
+  const up = Vector3.Up()
+  const down = Vector3.Down()
+  const neutral = Quaternion.Identity()
+  const forwardAxis = Vector3.Forward()
+  const direction = new Vector3(),
+    hipOffset = new Vector3(),
+    pole = new Vector3(),
+    goal = new Vector3()
+  const leftTurn = Quaternion.Identity()
+  const rightTurn = Quaternion.Identity()
+  const levelAim = Quaternion.Identity()
+  const palmTurn = Quaternion.Identity()
+  const inverseHips = Quaternion.Identity()
+  const inverseChest = Quaternion.Identity()
+  const feet = rig.sides.map(() => ({
+    goal: new Vector3(),
+    rotation: Quaternion.Identity(),
+    plant: new FootPlant(),
+  }))
+  const arms = rig.sides.map(({ side }) => new ArmSwing(side))
+  const palms = rig.sides.map(() => new FootPlant())
+  const chestTurn = new Spring(41, 0.82)
+  const pelvicTilt = new Spring(35, 0.86)
+  const impact = new Spring(20, 0.66)
+  const suspension = new Spring(52, 0.87)
+  const weight = new Spring(32)
+  const strideMotor = new Spring(38, 0.96)
+  const paceMotor = new Spring(43, 0.95)
+  const stanceMotor = new Spring(16, 0.95)
+  const drive = new Spring(15)
+  const bank = new Spring(16)
+  let descent = 0,
+    settling = false
+  const wrists = rig.sides.map(() => new Vector3())
+  const elbows = rig.sides.map(() => new Vector3())
+  const grip = new Vector3()
+  let travelSpeed = 0,
+    vx = 0,
+    vz = 0,
+    phase = 0,
+    jump = 0,
+    draw = 0,
+    airRun = 0
+  let sprint = 0,
+    lastJump = 0,
+    attack: Strike = "cut",
+    attackStart = -10,
+    variant = 0,
+    attackYaw = 0,
+    released = -10
+  let releaseYaw = 0,
+    releasePitch = 0,
+    charged = false,
+    guard = 0
+  let drawingSince: number | undefined
+  let channelSince: number | undefined
+  let focus = 0,
+    raise = 0
+  let shot: { weapon: 3 | 4; beam: boolean; yaw: number; pitch: number; time: number } | undefined
+  let charge = 0
+  let equipped: Player["weapon"] | undefined
+  let gripStart = -1,
+    gripEnd = 0,
+    waistContact = 0,
+    priorContact = 0
+  const lastGrip = rig.sides.map(() => new Vector3())
+  let lastFacing = 0,
+    turnLean = 0,
+    flightTime = 0,
+    climbing = 0,
+    climbPhase = 0.065,
+    gripAcross = 0,
+    gripRise = 1,
+    climbSide = 0,
+    climbUp = 0
+  function strike(kind: Strike, yaw: number, index: number, start = performance.now() / 1000) {
+    attack = kind
+    attackYaw = yaw
+    variant = index
+    attackStart = start
+  }
+  function changeGrip(start: number, duration: number) {
+    gripStart = start
+    gripEnd = start + duration
+    priorContact = waistContact
+    for (const [i, limb] of rig.sides.entries()) lastGrip[i].copyFrom(limb.arm.end.position)
+  }
+  function loose(full: boolean, yaw: number, pitch: number, start = performance.now() / 1000) {
+    // The string springs forward immediately. The drawing hand follows
+    // through behind the cheek, even on a partial draw.
+    if (equipped === 1 && draw > 0.25) changeGrip(start, 0.097)
+    else gripEnd = start
+    released = start
+    releaseYaw = yaw
+    releasePitch = pitch
+    charged = full
+  }
+  function fire(kind: "bullet" | "orb" | "beam", yaw: number, pitch: number, time: number) {
+    shot = { weapon: kind === "bullet" ? 3 : 4, beam: kind === "beam", yaw, pitch, time }
+  }
+
+  function pose(
+    time: number,
+    dt: number,
+    dx: number,
+    dz: number,
+    ground: number,
+    water: number,
+    p: PoseState,
+    localDraw?: number | null,
+  ) {
+    // Weapons, planted feet and in-flight attacks belong to the rig, not to an outfit.
+    if (appearance.character !== p.character) {
+      appearance.face.dispose()
+      appearance.dispose()
+      appearance = dress(p.character)
+    }
+    const { limbs, gaze, sling, fit } = appearance
+    const camie = p.character === "Camie"
+    const quinch = p.character === "Quinch"
+    const straight = quinch || p.character === "Deniel"
+    const greeting = straight ? 0 : (p.greeting ?? 0)
+    const follow = damp(15, dt)
+    const contact = floatHeight(ground, water, root.position.y - jump, dt)
+    const launch = p.jump > 0 && lastJump <= 0
+    if (launch) {
+      airRun = p.stance === "stand" ? Math.max(sprint, Number(p.sprint)) : 0
+      flightTime = 0
+    }
+    const lastY = root.position.y
+    const arriving = (lastJump > 0 || settling) && p.jump <= 0 && !p.climbing
+    if (arriving) {
+      // The rendered body trails the last server sample. Finish the descent
+      // at its incoming velocity instead of hovering over the landing point.
+      descent = Math.min(15, Math.max(3.5, descent) + GRAVITY * dt)
+      root.position.y = Math.max(contact, lastY - descent * dt)
+    } else {
+      const high = p.lift || p.climbing || p.jump || Math.abs(lastY - contact) > 0.52
+      root.position.y = high ? mix(lastY, contact + p.jump, damp(18, dt)) : contact
+      descent =
+        p.jump > 0 && !launch ? Math.min(15, Math.max(0, (lastY - root.position.y) / Math.max(dt, 0.001))) : 0
+    }
+    settling = arriving && root.position.y > contact
+    const landed = arriving && !settling
+    if (landed) impact.velocity += Math.min(6.3, 1.8 + descent * 0.48)
+    const landing = Math.max(-0.16, impact.follow(0, dt) / 0.15)
+    flightTime = p.jump > 0 || arriving ? flightTime + dt : 0
+    // Drive the knee on takeoff, tuck at the apex, then reach for the landing.
+    const tuck = smooth(0, 0.38, flightTime) * (1 - smooth(0.51, 0.86, flightTime))
+    const extend = smooth(0.46, 0.86, flightTime)
+    lastJump = p.jump
+    jump = p.jump > 0 || settling ? Math.max(0, root.position.y - contact) : 0
+    climbing = mix(climbing, Number(p.climbing), follow)
+    // Animate the distance actually covered along the wall, excluding the swing around an awning.
+    const across = p.climbing ? dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw) : 0
+    const rise = p.climbing ? root.position.y - lastY : 0
+    const distance = Math.hypot(across, rise)
+    const strideLength = Math.max(distance, dt * 2.6, 0.001)
+    climbSide = mix(climbSide, across / strideLength, follow)
+    climbUp = mix(climbUp, rise / strideLength, follow)
+    // Keep the last hand and foot offsets when hanging still. Advance
+    // the next pair along the wall only when the player actually moves.
+    if (distance > 0.0001) {
+      const followGrip = damp(9, distance)
+      gripAcross = mix(gripAcross, across / distance, followGrip)
+      gripRise = mix(gripRise, rise / distance, followGrip)
+    }
+    climbPhase = (climbPhase + distance / 1.4) % 1
+    const climbCycle = Math.sin(2 * Math.PI * climbPhase)
+    const climbMotion = Math.min(1, Math.hypot(climbSide, climbUp))
+    const lastVx = vx,
+      lastVz = vz
+    const decay = damp(12, dt)
+    const seconds = Math.max(dt, 0.001)
+    vx = mix(vx, dx / seconds, decay)
+    vz = mix(vz, dz / seconds, decay)
+    // A reversal cancels velocity for a moment while the feet are still moving.
+    // Use distance for effort and the velocity vector for balance and direction.
+    travelSpeed = mix(travelSpeed, Math.hypot(dx, dz) / seconds, decay)
+    const speed = Math.min(10, travelSpeed)
+    const swim = smooth(0.84, 1.47, water - ground)
+    const air = smooth(0.01, 0.69, jump)
+    const low = (1 - swim) * (1 - air)
+    const stride = strideMotor.follow(smooth(0.075, 1.04, speed), dt)
+    const jog = paceMotor.follow(smooth(2.55, 4.95, speed), dt)
+    sprint = mix(sprint, Number(p.sprint) * smooth(2.5, 7.6, speed), follow)
+    // Pass through a squat on the way to the ground. Reversing halfway
+    // through the transition keeps the body's vertical momentum.
+    const stance = p.stance === "crawl" ? 2 : p.stance === "crouch" ? 1 : 0
+    const depth = Math.min(2, Math.max(0, stanceMotor.follow(stance, dt))) * low
+    const lowered = Math.min(1, depth)
+    const crawl = depth - lowered
+    const crouch = lowered - crawl
+    const upright = 1 - crawl
+    const run = air * airRun
+    // An effect can reach the client before the equip snapshot in the same tick.
+    // Cancel on switching away, never while waiting for the new weapon to arrive.
+    const strikeWeapon = attack === "punch" ? 0 : 2
+    if (p.climbing || (equipped === strikeWeapon && p.weapon !== equipped)) {
+      attackStart = -10
+      guard = 0
+    }
+    if (p.climbing || (equipped === 1 && p.weapon !== 1)) {
+      released = -10
+      draw = 0
+    }
+    if (p.climbing || (shot && equipped === shot.weapon && equipped !== p.weapon)) shot = undefined
+    const gunReady = p.weapon === 3 && !p.climbing
+    const wandReady = p.weapon === 4 && !p.climbing
+    const elapsed = shot && p.weapon === shot.weapon ? time - shot.time : 10
+    const flash = 1 - smooth(0.088, gunReady ? 0.23 : shot?.beam ? 0.57 : 0.38, elapsed)
+    const kick = gunReady
+      ? pulse(elapsed, 0, 0.024, 0.037, 0.102)
+      : pulse(elapsed, 0, 0.083, 0.115, shot?.beam ? 0.393 : 0.276)
+    const channeling =
+      wandReady && (localDraw === undefined ? p.aiming && elapsed > 0.06 : localDraw !== null)
+    channelSince = channeling ? (localDraw ?? channelSince ?? time) : undefined
+    const shouldRaise = (gunReady && p.aiming) || channeling
+    raise = mix(raise, Number(shouldRaise), damp(shouldRaise ? 25 : 12, dt))
+    const aim = gunReady || wandReady ? Math.max(raise, flash) : 0
+    const sightYaw = shot && flash > 0.1 ? shot.yaw : p.yaw
+    const sightPitch = shot && flash > 0.1 ? shot.pitch : p.pitch
+    const since = Math.max(0, time - released)
+    // A tap can fall entirely between network snapshots. Give it the same release
+    // pose as a held shot, without waiting for the aiming flag to make a round trip.
+    const release = p.weapon === 1 ? 1 - smooth(0.087, charged ? 0.47 : 0.32, since) : 0
+    if (equipped !== undefined && equipped !== p.weapon && !release && !flash) changeGrip(time - dt, 0.16)
+    equipped = p.weapon
+    const recoil = charged && p.weapon === 1 ? pulse(since, 0, 0.082, 0.149, 0.46) : 0
+    const aiming =
+      !p.climbing &&
+      p.weapon === 1 &&
+      (localDraw === undefined ? p.aiming && since > 0.067 : localDraw !== null)
+    drawingSince = aiming ? (localDraw ?? drawingSince ?? time) : undefined
+    const drawTime = time - (drawingSince ?? time)
+    draw = mix(draw, Number(aiming), damp(aiming ? 18 : 12, dt))
+    const bowPose = Math.max(draw, release)
+    charge = aiming ? smooth(0, DRAW_MS / 1000, drawTime) : release ? 0 : charge * Math.exp(-14 * dt)
+    focus = aiming ? charge : channeling ? smooth(0, CHANNEL_MS / 1000, time - channelSince!) : 0
+    const pitch = release > 0 ? releasePitch : p.pitch
+    const t =
+      p.weapon === strikeWeapon
+        ? Math.max(0, Math.min(1, (time - attackStart) / strikeTiming(attack, variant).seconds))
+        : 1
+    const punch = attack === "punch" && t < 1 ? boxing(variant, t) : null
+    const sword = attack !== "punch" && t < 1 ? swordForm(attack, variant, t, sprint, air) : null
+    const action = punch ?? sword
+    const spin = sword?.sweep ?? 0
+    const dash = attack === "dash" ? (sword?.drive ?? 0) : 0
+    const flying = attack === "airDash" ? (sword?.drive ?? 0) : 0
+    const guardUp =
+      p.weapon === 0 &&
+      attack === "punch" &&
+      time - attackStart < strikeTiming("punch", variant).seconds + 0.34
+    guard = mix(guard, Number(guardUp), damp(guardUp ? 33 : 8, dt))
+    const striking = !!action && t < 0.92
+    root.rotation.y = facing(
+      root.rotation.y,
+      striking ? attackYaw : release > 0.02 ? releaseYaw : sightYaw,
+      p.climbing || striking || aiming || release > 0.02 || aim > 0,
+      dt,
+    )
+    turnLean = mix(
+      turnLean,
+      Math.max(-1, Math.min(1, turn(root.rotation.y - lastFacing) / Math.max(dt * 6, 0.01))),
+      follow,
+    )
+    lastFacing = root.rotation.y
+    // Keep a separate pivot so a full turn never changes camera-relative movement.
+    pivot.rotation.y = sword?.pivot ?? 0
+    // Roofs and piers are level even when the ground below them slopes.
+    const prone = p.lift ? 0 : crawl * (1 - climbing)
+    crawlSlope(root.position, root.rotation.y + pivot.rotation.y, prone, pivot.rotation)
+    const sy = Math.sin(root.rotation.y),
+      cy = Math.cos(root.rotation.y)
+    const lateral = (vx * cy - vz * sy) / Math.max(0.1, travelSpeed)
+    const forward = (vx * sy + vz * cy) / Math.max(0.1, travelSpeed)
+    const sideStep = Math.abs(lateral) * lowered
+    const grounded = low * (1 - climbing) * upright
+    const resistance = grounded * (1 - Math.max(dash, flying, spin, bowPose))
+    const ax = (vx - lastVx) / seconds,
+      az = (vz - lastVz) / seconds
+    const acceleration = drive.follow(Math.max(-1, Math.min(1, (ax * sy + az * cy) / 34)), dt) * resistance
+    const banking = bank.follow(Math.max(-1, Math.min(1, (ax * cy - az * sy) / 35)), dt) * resistance
+    const breath = Math.sin(time * 2.55)
+    const {
+      pace,
+      running,
+      support,
+      frequency: cadence,
+    } = gaitTiming(speed, jog, sprint, lowered, crawl, breath)
+    // Shorten Camie's steps at the same travel speed. Contact paths use this same clock.
+    const lightStep = camie && !action ? grounded * (1 - lowered) * (1 - Math.max(guard, bowPose)) : 0
+    const frequency = cadence * (1 + lightStep * (0.092 - 0.048 * pace))
+    phase = (phase + dt * (frequency * stride * (1 - air * 0.75) * (1 - swim) + swim * 0.79)) % 1
+    // Arrive on the leading foot, irrespective of the stride at takeoff.
+    if (landed || (descent > 1 && jump < 0.8 && jump > 0)) phase = 0.5
+    const gait = phase * 2 * Math.PI
+    const motion = stride * (1 - air) * (1 - swim) * (1 - Math.max(spin, dash, flying, recoil))
+    const sway = Math.sin(gait) * motion
+    // The knee leads the ankle in flight. Bring the opposite shoulder
+    // through sooner as ground contact gets shorter.
+    const armPhase = gait + 0.22 + 0.51 * pace + 0.56 * running
+    const swing = Math.cos(armPhase) * motion
+    const pelvis = Math.cos(armPhase + 0.19) * motion
+    const shoulders = chestTurn.follow(Math.cos(armPhase + 0.25) * motion, dt)
+    // Walking rises over the support foot. Running compresses there and
+    // reaches its high point in flight.
+    const highPoint = (1 - 2 * pace) * Math.cos(gait * 2 - 2 * Math.PI * support + 0.135 * pace) * motion
+    const balance = weight.follow(-Math.cos(gait - Math.PI * support + 0.47) * motion, dt)
+    const hipDrop = pelvicTilt.follow(Math.sin(gait + 0.17) * motion, dt)
+    const stable = (1 - 0.69 * Math.max(bowPose, aim)) * (1 - Math.max(spin, dash, flying))
+    const twist = action?.twist ?? 0
+    const leadShift = punch?.shift ?? 0
+    const baseY = 1.009 - 0.044 * motion + 0.005 * breath + (0.031 + 0.009 * pace) * highPoint * stable
+    const squatY = 0.618 + 0.046 * motion + 0.028 * highPoint
+    // Keep the deeper torso above the ground while the palms still plant
+    // on the same stroke. Spread the extra height across hips and spine.
+    const hipsY = mix(mix(baseY, squatY, lowered), (quinch ? 0.444 : 0.245) + 0.016 * highPoint, crawl)
+    const compress = 0.157 * landing + (action?.bend ?? 0) + 0.054 * guard + 0.063 * bowPose + 0.052 * recoil
+    const rest = (1 - stride) * low * (1 - guard) * (1 - Math.max(bowPose, aim))
+    // Quinch and Deniel breathe at rest with the feet even and arms down.
+    const idle = straight && !action ? rest * lowered : rest
+    const relaxed = !straight && !p.weapon && !action ? idle * (1 - lowered) * (1 - climbing) : 0
+    const shift = Math.sin(time * 1.07 + 0.42 * breath) * idle
+    body.position.set(
+      (0.052 - 0.023 * pace + 0.025 * crouch) * balance -
+        0.033 * sideStep * swing +
+        0.023 * turnLean +
+        0.048 * banking +
+        leadShift +
+        0.014 * idle +
+        0.018 * shift,
+      hipsY - compress * upright * (1 - 0.62 * crouch),
+      -0.14 * crouch + (action?.advance ?? 0) - 0.087 * recoil + 0.012 * sway * swing,
+    )
+    body.rotation.set(
+      mix(
+        0.016 * (1 - rest + idle) +
+          stable *
+            (0.035 * motion +
+              0.064 * pace +
+              0.085 * running -
+              0.035 * highPoint +
+              0.14 * acceleration +
+              (0.08 + 0.28 * tuck - 0.12 * extend) * run) +
+          0.476 * lowered +
+          0.2 * landing +
+          (action?.lean ?? 0) +
+          0.09 * guard -
+          0.23 * recoil -
+          0.185 * bowPose * Math.sin(pitch) +
+          aim * (0.081 - 0.21 * Math.sin(sightPitch)) -
+          (gunReady ? 0.048 : 0.146) * kick,
+        (quinch ? 1.66 : 1.4) + 0.037 * highPoint - 0.017 * breath,
+        crawl,
+      ) +
+        0.63 * swim,
+      -(0.137 + 0.088 * pace) * shoulders * stable +
+        0.096 * crawl * sway +
+        0.964 * bowPose * upright +
+        (gunReady ? 0.358 : -0.346) * aim * upright +
+        twist +
+        0.137 * guard +
+        0.042 * idle +
+        0.026 * shift,
+      -0.074 * balance +
+        0.026 * hipDrop -
+        0.154 * banking -
+        0.09 * turnLean * stride -
+        (0.11 + 0.09 * tuck) * run * stable +
+        (action?.roll ?? 0) -
+        0.075 * sideStep * lateral -
+        0.135 * bowPose +
+        0.11 * recoil -
+        0.016 * shift +
+        0.092 * sway * crawl,
+    )
+    body.position.x = mix(body.position.x, 0.075 * climbSide + 0.038 * climbCycle, climbing)
+    body.position.y = mix(body.position.y, 0.865 + 0.028 * climbCycle + breath * 0.009, climbing)
+    body.position.z = mix(body.position.z, quinch ? -0.159 : -0.066, climbing)
+    body.position.x += lightStep * (0.022 * idle + 0.013 * balance)
+    body.rotation.x -= lightStep * (0.025 + 0.027 * pace)
+    body.rotation.z += lightStep * (0.044 * idle + 0.021 * balance)
+    body.rotation.y += relaxed * (camie ? 0.077 : -0.135)
+    body.rotation.z += relaxed * (camie ? 0.006 : -0.05)
+    body.rotation.x = mix(body.rotation.x, 0.23, climbing)
+    body.rotation.y = mix(body.rotation.y, 0.16 * climbCycle, climbing)
+    body.rotation.z = mix(body.rotation.z, 0.07 * climbCycle, climbing)
+    // Hip sockets share the pelvis transform. Split counter-rotation up the
+    // spine so the waist follows the legs while the shoulders lead the reach.
+    const hipTurn = mix(
+      0.34 * twist + 0.21 * bowPose + (0.131 + 0.086 * pace) * pelvis * stable,
+      -0.105 * climbCycle,
+      climbing,
+    )
+    const hipLean = body.rotation.x * (0.34 + 0.44 * Math.max(crawl, swim, flying) + 0.16 * spin)
+    const hipRoll =
+      body.rotation.z * (0.23 + 0.5 * flying) +
+      (0.068 * hipDrop - 0.024 * balance) * grounded -
+      0.082 * swing * crawl +
+      lightStep * (0.045 * hipDrop - 0.056 * idle)
+    rig.hips.rotate(null, hipLean, hipTurn, hipRoll)
+    gaze.scaling.y = 1 - 0.93 * Math.max(0, 1 - Math.abs(((time + 1) % 4.7) - 2.55) / 0.085)
+
+    let sink = 0
+    for (let i = 0; i < limbs.length; i++) {
+      const limb = limbs[i],
+        s = limb.side
+      const ankle = feet[i].goal
+      const step = footPath(phase + i * 0.5, speed, frequency, support, pace, running)
+      const lift = step.height * motion * (1 + 0.037 * s + 0.027 * breath)
+      const travel = step.travel * motion
+      const lateralTravel = lateral * travel
+      const leftFoot = s < 0
+      const footwork = (1 - 0.73 * motion) * low * upright
+      const stepIn = action?.step ?? 0
+      const width =
+        0.136 +
+        fit.hip -
+        0.034 * motion -
+        lightStep * (0.043 - 0.025 * motion) +
+        0.117 * crouch +
+        0.078 * crawl +
+        0.101 * spin +
+        (0.054 * guard + 0.071 * bowPose) * footwork
+      // Side steps widen first and gather second, without crossing the feet.
+      const x = s * width + lateralTravel * (s * lateralTravel > 0 ? 0.77 : 0.25)
+      const z =
+        travel * forward -
+        0.085 * crouch +
+        s * (0.134 * crouch * sideStep - (0.064 * idle + 0.158 * guard + 0.162 * bowPose) * footwork) +
+        (punch ? (leftFoot ? 1 : -0.33) : -s) * stepIn * footwork +
+        (leftFoot ? 0.14 : -0.26) * recoil
+      ankle.set(x, 0.105 + lift + 0.015 * spin, z)
+      const toeAngle =
+        s * (0.12 - 0.112 * lightStep) + 0.12 * lateral + 0.2 * bowPose + twist * (leftFoot ? 0.21 : 0.46)
+      // Don't pin the reaching shoe to the terrain before it touches down.
+      const planting =
+        jump > 0 ? 0 : motion * low * (1 - climbing) * smooth(0.58, 0.92, forward) * (1 - guard)
+      let progress = step.progress
+      let roll = step.pitch * motion * (1 - 0.17 * crouch) * (1 - climbing)
+      if (crawl > 0.0001) {
+        // Drive off the toes. A low crawl uses a shorter push than the
+        // opposite hand's pull, with a bent knee coming around the side.
+        const push = stepCycle(phase + i * 0.5, speed, frequency, 0.377)
+        ankle.x = mix(x, s * (0.174 + 0.092 * push.lift * motion) + push.travel * lateral, crawl)
+        ankle.y = mix(ankle.y, 0.105 + 0.062 * push.lift * motion, crawl)
+        ankle.z = mix(z, -0.713 + push.travel * forward + (0.059 * s - 0.105) * idle, crawl)
+        roll = mix(roll, 0.739 - 0.296 * push.lift * motion + 0.083 * s * swing, crawl)
+        progress = mix(progress, push.progress, crawl)
+      }
+      feet[i].plant.update(ankle, progress, planting, dx, dz, root.rotation.y)
+      const contact = low * (1 - climbing) * (1 - smooth(0.004, 0.072, ankle.y - 0.105))
+      const heel =
+        roll +
+        sole(
+          ankle,
+          root.position,
+          root.rotation.y + pivot.rotation.y,
+          toeAngle,
+          ground,
+          !!p.lift,
+          contact * (1 - prone),
+          roll,
+        )
+      const lead = s === 1
+      ankle.x += s * run * (lead ? 0.19 : 0.08) * tuck
+      ankle.y = mix(
+        ankle.y,
+        lead
+          ? 0.28 + (0.14 + 0.3 * airRun) * tuck - 0.11 * extend
+          : 0.22 + (0.13 + 0.21 * airRun) * tuck - 0.085 * extend,
+        air,
+      )
+      ankle.z = mix(
+        ankle.z,
+        lead ? 0.34 + 0.12 * airRun - 0.15 * tuck - 0.17 * extend : -0.37 - 0.23 * airRun + 0.42 * extend,
+        air,
+      )
+      const toe = (punch ? (leftFoot ? 0.038 : 0.46) * punch.hand.extension : 0) * footwork
+      const shuffle = (leftFoot ? pulse(t, 0, 0.13, 0.15, 0.295) : pulse(t, 0.36, 0.58, 0.66, 0.9)) * stepIn
+      ankle.y += toe * 0.16 + shuffle * 0.37 * footwork
+      ankle.z = mix(ankle.z, leftFoot ? 0.51 : -0.441, dash)
+      ankle.y = mix(ankle.y, leftFoot ? 0.108 : 0.248, dash)
+      ankle.z = mix(ankle.z, leftFoot ? -0.438 : -0.835, flying)
+      ankle.y = mix(ankle.y, leftFoot ? 0.69 : 0.807, flying)
+      ankle.x += s * (0.105 * flying + 0.031 * dash)
+      // Pivot on one ball of the foot and sweep the other leg through the turn.
+      const pass = spin * Math.sin(Math.PI * smooth(0.4, 0.88, t))
+      if (!leftFoot) {
+        ankle.y += 0.236 * pass
+        ankle.z -= 0.224 * pass
+      } else ankle.y += 0.038 * pass
+      ankle.y = mix(ankle.y, 0.34 + 0.15 * s * Math.sin(gait), swim)
+      ankle.z = mix(ankle.z, -0.62, swim)
+      if (climbing > 0.0001) {
+        const hold = stepCycle(climbPhase + 0.39 + i * 0.5, 1.4, 1, 0.34)
+        ankle.x = mix(ankle.x, s * 0.232 + 0.73 * gripAcross * hold.travel, climbing)
+        ankle.y = mix(ankle.y, 0.354 + gripRise * hold.travel, climbing)
+        ankle.z = mix(ankle.z, holdDistance - 0.224 - 0.093 * hold.lift * climbMotion, climbing)
+      }
+      Quaternion.FromEulerAnglesToRef(
+        heel +
+          air * (lead ? 0.2 : 0.89) +
+          swim * 0.8 +
+          toe +
+          (leftFoot ? 0 : 0.71 * dash) +
+          0.673 * flying +
+          0.26 * pass,
+        toeAngle + 0.24 * pass,
+        0,
+        feet[i].rotation,
+      )
+      // A support ankle must be reachable even on a slope. Lower the shared
+      // pelvis first, then solve both legs against the same corrected origin.
+      hipOffset.copyFrom(limb.leg.upper.node.position).applyRotationQuaternionInPlace(rig.hips.orientation)
+      const rx = ankle.x - hipOffset.x - body.position.x,
+        rz = ankle.z - hipOffset.z - body.position.z
+      const reachY = Math.sqrt(Math.max(0, (1.985 * legLength) ** 2 - rx * rx - rz * rz))
+      // Only support feet can compress the pelvis. The free leg can
+      // straighten in flight without dragging the torso toward the ground.
+      sink = Math.max(sink, (body.position.y + hipOffset.y - ankle.y - reachY) * (1 - smooth(0, 0.026, lift)))
+    }
+    const compression = Math.min(0.13, sink) * grounded
+    // Absorb the impact over several frames. Reaching full extension for
+    // a moment should not pull the spine down at the speed of the shoe.
+    body.position.y -= suspension.follow(compression, dt)
+    rig.hips.position.copyFrom(body.position)
+    rig.bendSpine(body.rotation)
+    rig.look(
+      -body.rotation.x * 0.75 -
+        0.075 * crawl -
+        0.078 * run -
+        0.68 * (bowPose * pitch + aim * sightPitch) +
+        0.022 * highPoint -
+        0.28 * climbUp * climbing +
+        (camie ? -0.03 : 0.123) * greeting,
+      -body.rotation.y * (0.7 + 0.2 * Math.max(bowPose, aim)) +
+        0.08 * turnLean +
+        0.045 * idle * Math.sin(time * 1.3) -
+        0.285 * spin +
+        0.48 * climbSide * climbing,
+      -body.rotation.z * 0.7 - lightStep * (0.064 * idle + 0.024 * shift) + (camie ? -0.1 : 0.058) * greeting,
+      dt,
+    )
+    rig.chest.orientation.conjugateToRef(inverseChest)
+    for (let i = 0; i < limbs.length; i++) {
+      const { side: s, leg, collar, arm, hem } = limbs[i]
+      const lead = s === 1
+      pole.set(s * (0.17 + crouch * 0.34 + crawl * 1.39 + 0.68 * climbing), -crawl * 0.55, 1)
+      leg.solve(feet[i].goal, pole, dt)
+      leg.point(feet[i].rotation)
+      // Lift the front hem over the advancing thigh without pulling up
+      // the back of the jacket or rotating the waistband with the chest.
+      leg.lower.position.subtractToRef(leg.upper.position, direction)
+      direction
+        .scaleInPlace(1 / legLength)
+        .applyRotationQuaternionInPlace(rig.hips.orientation.conjugateToRef(inverseHips))
+      if (camie) {
+        // Let pleats hang freely until a thigh pushes them out. Each side
+        // pivots at the hip socket, even when the knee is above the belt.
+        const push = smooth(0.008, 0.098, 1 + direction.y)
+        const tilt = hem.node.rotationQuaternion!
+        Quaternion.FromUnitVectorsToRef(down, direction, tilt)
+        Quaternion.SlerpToRef(neutral, tilt, push, tilt)
+        hipOffset.copyFrom(leg.upper.node.position).applyRotationQuaternionInPlace(tilt)
+        leg.upper.node.position.subtractToRef(hipOffset, hem.node.position)
+      } else {
+        const gather = smooth(0.5, 0.94, direction.z)
+        const rise = Math.min(0.127, Math.max(0, 0.106 + 0.162 * direction.y))
+        hem.node.position.set(
+          0,
+          gather * rise * (quinch ? 1.7 : 1),
+          0.019 * gather - (quinch ? 0.172 * crawl : 0),
+        )
+        hem.node.rotationQuaternion!.set(0, 0, 0, 1)
+      }
+
+      const { pump, upper, lower } = arms[i].sample(armPhase, motion, pace, running, breath, dt, lightStep)
+      // The punching shoulder rolls in to meet the shared contact line.
+      const reach = punch?.hand.side === s ? punch.hand.extension : 0
+      collar.node.position.x = collar.bind.x + s * fit.shoulder * (1 - reach)
+      const protraction =
+        reach + (s === 1 ? (sword?.drive ?? (wandReady ? aim : 0)) : gunReady ? aim : bowPose)
+      collar.rotate(
+        rig.chest,
+        0,
+        -s * (0.147 * pump + 0.204 * protraction),
+        s * (0.032 * motion + 0.064 * pump + 0.121 * climbing + 0.063 * protraction + 0.018 * breath),
+      )
+      arm.upper.locate(collar)
+      const shoulder = arm.upper.position
+      const hand = wrists[i]
+      elbows[i].set(s * (0.172 - 0.081 * pump), -Math.cos(upper), Math.sin(upper))
+      hand.set(
+        s *
+          (0.297 +
+            fit.clearance +
+            0.026 * pace -
+            0.146 * Math.max(0, pump) * pace -
+            0.021 * lightStep * idle) +
+          0.029 * banking,
+        shoulder.y - armLength * (Math.cos(upper) + Math.cos(lower)) + 0.01,
+        shoulder.z + armLength * (Math.sin(upper) + Math.sin(lower)) + 0.024,
+      )
+      if (relaxed) {
+        if (s < 0) {
+          goal.set(camie ? -0.183 : -0.195, camie ? 0.082 : 0.021, camie ? 0.074 : 0.139)
+          goal.applyRotationQuaternionInPlace(rig.hips.orientation).addInPlace(body.position)
+          Vector3.LerpToRef(hand, goal, relaxed, hand)
+          elbows[i].x -= (camie ? 0.14 : 0.23) * relaxed
+          if (camie) elbows[i].z -= 0.29 * relaxed
+        } else if (camie) {
+          hand.z += 0.087 * relaxed
+          hand.x += 0.009 * relaxed
+        }
+      }
+      if (greeting && s === (camie ? 1 : -1)) {
+        // Camie waves. Shabu reaches for the hinge of his shades as he nods.
+        if (camie) goal.set(0.303 + 0.024 * Math.sin(time * 9), -0.14, 0.212)
+        else goal.set(-0.188, -0.055, 0.145)
+        goal.applyRotationQuaternionInPlace(rig.crown.orientation).addInPlace(rig.crown.position)
+        goal.z += 0.285 * (1 - greeting)
+        Vector3.LerpToRef(hand, goal, greeting, hand)
+        goal.set(s * (camie ? 0.38 : 0.97), -0.87, 0.56)
+        Vector3.LerpToRef(elbows[i], goal, greeting, elbows[i])
+      }
+      // Let the free arm swing around the scabbard as it passes the hip.
+      if (p.weapon === 2 && s < 0) {
+        const clear = (1 - smooth(0.08, 0.49, hand.z)) * (1 - lowered)
+        hand.x -= 0.109 * clear
+        elbows[i].x -= 0.119 * clear
+      }
+      // Pass the advancing knee on the outside. The other hand reaches
+      // forward to balance the weight over the planted foot.
+      hand.x = mix(hand.x, s * (0.427 + fit.shoulder - 0.053 * pump) + 0.066 * lateral, lowered)
+      hand.y = mix(hand.y, shoulder.y - 0.454 + 0.091 * pump - 0.049 * s * sway, lowered)
+      hand.z = mix(hand.z, shoulder.z + 0.133 + 0.333 * pump - 0.092 * s * idle, lowered)
+      if (crawl > 0.0001) {
+        const pull = stepCycle(phase + (1 - i) * 0.5, speed, frequency, 0.561)
+        hand.x = mix(hand.x, s * (0.31 + 0.092 * pull.lift * motion) + pull.travel * lateral, crawl)
+        hand.y = mix(hand.y, 0.044 + pull.lift * 0.116 * motion, crawl)
+        hand.z = mix(hand.z, 0.762 + pull.travel * forward - 0.078 * s * idle, crawl)
+        palms[i].update(hand, pull.progress, crawl * motion, dx, dz, root.rotation.y)
+      }
+      hand.x = mix(hand.x, s * (0.475 + 0.214 * Math.sin(gait)), swim)
+      hand.y = mix(hand.y, 1.16 + 0.11 * Math.sin(gait), swim)
+      hand.z = mix(hand.z, 0.24 + 0.44 * Math.cos(gait), swim)
+      hand.x = mix(hand.x, s * (0.53 - 0.19 * airRun + 0.3 * extend), air)
+      hand.y = mix(hand.y, lead ? 0.91 + 0.22 * tuck : 1.37 + 0.3 * airRun - 0.51 * extend, air)
+      hand.z = mix(hand.z, lead ? -0.23 - 0.18 * tuck : 0.51 - 0.28 * extend, air)
+      if (guard > 0.001) {
+        goal.set(s * (0.166 + 0.04 * sprint), 0.235 + 0.026 * s, 0.29 - s * 0.044 + 0.041 * pump)
+        goal.applyRotationQuaternionInPlace(rig.chest.orientation).addInPlace(rig.chest.position)
+        Vector3.LerpToRef(hand, goal, guard, hand)
+      }
+      if (punch?.hand.side === s) {
+        const strike = punch.hand
+        const level = strike.y + (hipsY - 1.002) * 0.9 - crawl * 0.27 - 0.105 * air + 0.034 * sprint
+        hand.x = mix(hand.x, strike.x, strike.weight)
+        hand.y = mix(hand.y, level, strike.weight)
+        hand.z = mix(hand.z, strike.z + 0.27 * crawl + 0.079 * sprint, strike.weight)
+      }
+    }
+
+    const hasSword = p.weapon === 2 && !p.climbing
+    const hasBow = p.weapon === 1 && !p.climbing
+    // A strike can arrive with the equip snapshot. Give it priority.
+    const gripBlend =
+      time >= gripEnd || action || p.climbing
+        ? 1
+        : Math.max(smooth(gripStart, gripEnd, time), aiming ? draw : aim)
+    // Ease the wrist away from the waist before restoring jacket clearance.
+    waistContact = mix(priorContact, relaxed * (1 - greeting), gripBlend)
+    const bowContact = hasBow ? smooth(0.17, 0.61, bowPose) : 0
+    // Lift the supporting hand before putting a weapon in it.
+    const ready = crawl < 0.5 || gripBlend > 0.78 || aiming || release > 0
+    blade.isVisible = hasSword && ready
+    gun.isVisible = gunReady && ready
+    staff.isVisible = wandReady && ready
+    sheath.isVisible = p.weapon === 2
+    bag.isVisible = sling.isVisible = p.weapon === 1
+    bag.position.z = -0.208 - fit.back
+    stave.isVisible = string.isVisible = hasBow && ready
+    nocked.isVisible = hasBow && aiming
+    const [left, right] = wrists
+    if (sheath.isVisible) {
+      // Roll the scabbard up onto the back of the hip when going prone.
+      sheath.position.set(-0.233 - 0.88 * fit.clearance + 0.065 * crawl, 0.063, 0.033 - 0.19 * crawl)
+      sheath.rotation.set(
+        0.916 + 0.218 * sprint + 0.031 * swing + 0.53 * crawl + 0.25 * crouch + 0.196 * spin - hipLean,
+        -0.036 - 0.75 * hipTurn,
+        -0.054,
+      )
+    }
+    const trail = running * (1 - air)
+    if (hasSword) {
+      const weight = sword?.weight ?? 0
+      const restHeight = body.position.y - 0.145 + 0.151 * pace + 0.049 * swing + 0.191 * air + 0.163 * crouch
+      right.set(
+        0.369 + 0.72 * fit.clearance + 0.033 * running + 0.12 * air,
+        mix(restHeight - trail * (0.068 + 0.062 * swing), 0.203 + 0.032 * swing, crawl),
+        0.184 -
+          0.424 * running +
+          0.127 * swing +
+          trail * (0.094 + 0.064 * swing) +
+          0.48 * crawl +
+          0.28 * crouch -
+          0.152 * run,
+      )
+      const carry = 0.451 + 1.77 * running + 0.52 * air + trail * (0.051 * sway - 0.093 * swing)
+      const down = -0.627 + 0.209 * running + 0.057 * sway + 0.554 * crawl + 0.226 * crouch
+      direction.set(Math.sin(carry) * Math.cos(down), Math.sin(down), Math.cos(carry) * Math.cos(down))
+      if (sword) {
+        right.x = mix(right.x, sword.x, weight)
+        right.y = mix(right.y, body.position.y + sword.y - 0.076 * crawl, weight)
+        right.z = mix(right.z, sword.z + 0.31 * crawl + 0.074 * sprint, weight)
+        // Route the hilt around the ribs while changing between a trailing
+        // sprint carry and a cross-body slash.
+        const transit = 4 * weight * (1 - weight)
+        const crossing = smooth(-0.08, 0.4, 0.25 - sword.x)
+        right.z += transit * (0.087 + 0.34 * Math.max(sprint, air)) * crossing
+        right.x += transit * (0.085 + 0.063 * sprint)
+        const horizontal = Math.cos(sword.elevation)
+        direction.x = mix(direction.x, Math.sin(sword.azimuth) * horizontal, weight)
+        direction.y = mix(direction.y, Math.sin(sword.elevation), weight)
+        direction.z = mix(direction.z, Math.cos(sword.azimuth) * horizontal, weight)
+        // The off hand balances a lunge, tucks during the turn, and takes
+        // the bottom of the hilt on the downward two-handed cut.
+        if (attack === "cut" && variant === 2) {
+          grip.copyFrom(right)
+          direction.scaleAndAddToRef(-0.131, grip)
+          Vector3.LerpToRef(left, grip, weight, left)
+        } else {
+          left.x = mix(left.x, -0.442 - 0.23 * flying + 0.285 * spin, weight)
+          left.y = mix(left.y, body.position.y + 0.239 + 0.186 * spin - 0.19 * flying, weight)
+          left.z = mix(left.z, 0.12 + 0.27 * sword.coil - 0.51 * sword.drive + 0.353 * spin, weight)
+          if (attack === "spin") {
+            const gather = pulse(t, 0.259, 0.332, 0.361, 0.457)
+            left.x -= 0.168 * gather
+            left.z += 0.117 * gather
+            left.y -= 0.092 * gather
+          }
+        }
+      }
+      // Keep the point above the ground on low guards and cross-body finishes.
+      direction.normalize()
+      const minY = -Math.max(0, right.y - 0.073) / bladeTip
+      if (low > 0.5 && direction.y < minY) {
+        const angle = Math.atan2(direction.x, direction.z)
+        const horizontal = Math.sqrt(1 - minY * minY)
+        direction.set(Math.sin(angle) * horizontal, minY, Math.cos(angle) * horizontal)
+      }
+      Quaternion.FromUnitVectorsToRef(up, direction, rightTurn)
+    }
+    if (hasBow) {
+      const back = gear.flex(charge)
+      const tilt = -pitch * bowPose
+      const shoulderY = body.position.y + 0.615 - 0.283 * crawl
+      const span = 0.709 + 0.12 * charge - 0.102 * release + 0.026 * sprint
+      const carryHeight = body.position.y - 0.104 + 0.148 * pace - 0.081 * swing + 0.162 * air
+      left.x = mix(-0.416 - 0.69 * fit.clearance - 0.036 * running - 0.066 * air, 0.075, bowPose)
+      left.y = mix(
+        mix(carryHeight - trail * (0.082 - 0.054 * swing), 0.231 - 0.045 * swing, crawl),
+        shoulderY - span * Math.sin(tilt) + 0.093 * recoil,
+        bowPose,
+      )
+      left.z = mix(
+        0.113 - 0.167 * swing - 0.18 * running + 0.493 * crawl,
+        span * Math.cos(tilt) + crawl * 0.407,
+        bowPose,
+      )
+      Quaternion.FromEulerAnglesToRef(
+        tilt + (1.146 + 0.139 * running + 0.296 * crawl - 0.065 * sway) * (1 - bowPose) - 0.076 * recoil,
+        -0.126 * (1 - bowPose),
+        (0.19 + 0.12 * sway + 0.128 * air) * (1 - bowPose) -
+          bowPose * (0.21 + 0.16 * air + 0.076 * sprint + 1.08 * crawl),
+        leftTurn,
+      )
+      // A prone archer follows the hill. Keep the drawn arrow on the sight line.
+      if (prone > 0.0001 && bowPose > 0) {
+        Quaternion.FromEulerAnglesToRef(pivot.rotation.x * bowPose, 0, pivot.rotation.z * bowPose, levelAim)
+        levelAim.conjugateInPlace()
+        levelAim.multiplyToRef(leftTurn, leftTurn)
+        direction.set(0, -span * Math.sin(tilt), span * Math.cos(tilt))
+        goal.copyFrom(direction).applyRotationQuaternionInPlace(levelAim).subtractInPlace(direction)
+        goal.scaleAndAddToRef(bowPose, left)
+      }
+      // The pulling hand follows the nock in bow space, including when aiming uphill.
+      grip.set(0.037, 0.044, back)
+      grip.applyRotationQuaternionInPlace(leftTurn).addInPlace(left)
+      grip.x = mix(grip.x, 0.185 + 0.137 * recoil, release)
+      grip.y = mix(grip.y, shoulderY + 0.044, release)
+      grip.z = mix(grip.z, -0.21 - 0.121 * recoil + 0.37 * crawl, release)
+      Vector3.LerpToRef(right, grip, bowPose, right)
+    }
+    if (gunReady || wandReady) {
+      const hold = gunReady ? aimRifle : aimWand
+      hold({
+        wrists,
+        leftShoulder: limbs[0].arm.upper.position,
+        rightShoulder: limbs[1].arm.upper.position,
+        leftTurn,
+        rightTurn,
+        hips: body.position.y,
+        clearance: fit.clearance,
+        aim,
+        pitch: sightPitch,
+        kick,
+        swing,
+        crawl,
+        crouch,
+        slope: pivot.rotation,
+      })
+    }
+    for (let i = 0; i < limbs.length; i++) {
+      const limb = limbs[i],
+        s = limb.side
+      const holds =
+        gun.isVisible || ((blade.isVisible || staff.isVisible) && s === 1) || (stave.isVisible && s === -1)
+      limb.fist.isVisible =
+        holds ||
+        (s === 1 && bowPose > 0.14) ||
+        guard > 0.16 ||
+        (s === -1 && variant === 2 && attack === "cut" && t < 0.74) ||
+        (pace > 0.58 && !p.climbing)
+      limb.palm.isVisible = !limb.fist.isVisible
+      Vector3.LerpToRef(lastGrip[i], wrists[i], gripBlend, goal)
+      if (climbing > 0.0001) {
+        const hold = stepCycle(climbPhase + i * 0.5, 1.4, 1, 0.36)
+        goal.x = mix(goal.x, s * 0.293 + 0.84 * gripAcross * hold.travel, climbing)
+        goal.y = mix(goal.y, 1.61 + gripRise * hold.travel, climbing)
+        goal.z = mix(goal.z, holdDistance - 0.037 - 0.086 * hold.lift * climbMotion, climbing)
+      }
+      const arm = limb.arm
+      const hook = punch?.hand.side === s && punch.hook ? punch.hand.weight : 0
+      // A forward reach bends down, a low wrist bends back, and a high
+      // guard folds forward. Work in the chest frame even during a spin.
+      goal.subtractToRef(arm.upper.position, direction)
+      direction.applyRotationQuaternionInPlace(inverseChest).normalize()
+      pole
+        .set(
+          s * (0.35 + 0.86 * crawl + 0.43 * climbing + 0.7 * bowPose + 1.44 * hook),
+          -Math.max(0.28, direction.z) * (1 - 0.88 * hook),
+          Math.min(0.54, direction.y),
+        )
+        .applyRotationQuaternionInPlace(rig.chest.orientation)
+      if (s === 1 && hasBow) {
+        direction.set(1.36, -0.51, -0.816)
+        Vector3.LerpToRef(pole, direction, bowPose, pole)
+        // At steep angles the bow arm can reach its limit first. Anchor the
+        // drawing hand to the solved wrist so the string cannot detach.
+        const gripPosition = limbs[0].arm.end.position
+        const nock = bowPose * (1 - release)
+        goal.x += (gripPosition.x - left.x) * nock
+        goal.y += (gripPosition.y - left.y) * nock
+        goal.z += (gripPosition.z - left.z) * nock
+      }
+      // Follow the biceps through the backswing. A fixed pole can line up
+      // with the wrist there and flip the elbow outward in a single frame.
+      const free =
+        (1 - Math.max(climbing, lowered, swim, air, guard, bowPose, sword?.weight ?? 0)) * (holds ? 0 : 1)
+      Vector3.LerpToRef(pole, elbows[i], free, pole)
+      // Restore jacket clearance gradually as the hand lets go of the string.
+      // The relaxed hand rests directly on the tailored waist.
+      arm.solve(
+        goal,
+        pole,
+        dt,
+        rig.chest,
+        gunReady ? 1 : s < 0 ? Math.max(waistContact, bowContact) : bowContact,
+      )
+      if (holds) arm.point(s === 1 ? rightTurn : leftTurn)
+      else if (limb.fist.isVisible) {
+        arm.end.position.subtractToRef(arm.lower.position, direction)
+        Quaternion.FromUnitVectorsToRef(forwardAxis, direction.normalize(), arm.end.orientation)
+        Quaternion.FromEulerAnglesToRef(arms[i].wrist * free, 0, 0, palmTurn)
+        arm.end.orientation.multiplyInPlace(palmTurn)
+        arm.point(arm.end.orientation)
+      } else if (climbing > 0.0001) {
+        Quaternion.FromEulerAnglesToRef(Math.PI - 0.09, (s * Math.PI) / 2, 0, palmTurn)
+        Quaternion.SlerpToRef(arm.lower.orientation, palmTurn, climbing, arm.end.orientation)
+        arm.point(arm.end.orientation)
+      } else if (crawl > 0.0001) {
+        palmTurn.set(-0.5, -0.5 * s, 0.5 * s, 0.5)
+        Quaternion.SlerpToRef(arm.lower.orientation, palmTurn, crawl, arm.end.orientation)
+        arm.point(arm.end.orientation)
+      } else {
+        Quaternion.FromEulerAnglesToRef(arms[i].wrist, s * 0.21 * lightStep, -s * 0.13 * lightStep, palmTurn)
+        arm.lower.orientation.multiplyToRef(palmTurn, arm.end.orientation)
+        if (greeting && s === (camie ? 1 : -1)) {
+          if (camie) {
+            Quaternion.FromEulerAnglesToRef(Math.PI - 0.13, Math.PI / 2, 0, palmTurn)
+            Quaternion.RotationAxisToRef(forwardAxis, -0.18 + 0.32 * Math.sin(time * 9), levelAim)
+            levelAim.multiplyToRef(palmTurn, palmTurn)
+          } else {
+            Quaternion.FromEulerAnglesToRef(-0.61, 0, 2.27, palmTurn)
+            rig.crown.orientation.multiplyToRef(palmTurn, palmTurn)
+          }
+          Quaternion.SlerpToRef(arm.end.orientation, palmTurn, greeting, arm.end.orientation)
+        }
+        arm.point(arm.end.orientation)
+      }
+    }
+    appearance.follow?.(time, dt, motion, pace, turnLean, sway, air, crawl, p.weapon)
+    if (landed && swim < 0.2) return "land"
+    if (launch && airRun > 0.55 && swim < 0.2) return "launch"
+  }
+  return {
+    root,
+    head: rig.crown.node,
+    get character() {
+      return appearance.character
+    },
+    get heading() {
+      return root.rotation.y + pivot.rotation.y
+    },
+    pose,
+    strike,
+    loose,
+    fire,
+    get focus() {
+      return focus
+    },
+    gun,
+    staff,
+    stave,
+    nocked,
+    blade,
+    hands: [bowHand, swordHand],
+    striking: (start: number) => !root.isDisposed() && start === attackStart,
+  }
+}

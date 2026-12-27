@@ -1,0 +1,203 @@
+import type { Scene } from "@babylonjs/core/scene.js"
+import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
+import type { Material } from "@babylonjs/core/Materials/material.js"
+import type { Solid } from "../../../../../shared/baguio/city.js"
+import { manilaLots, type Lot } from "../../../../../shared/metro/blocks.js"
+import { avenueX, streetZ } from "../../../../../shared/metro/roads.js"
+import { cables, streetProps, type Prop } from "../../../../../shared/metro/street.js"
+import {
+  barriers,
+  columns,
+  lineZ,
+  retainingWalls,
+  roadSigns,
+  spans,
+  stations,
+  type Barrier,
+  type ManilaDeck,
+  type Quay,
+  type RoadSign,
+} from "../../../../../shared/metro/transit.js"
+import { Geometry } from "../../../rendering/geometry.js"
+import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
+import { manilaMaterial, signs } from "./material.js"
+import { droop, prop } from "./streetscape.js"
+import { tower } from "./towers.js"
+import {
+  concretePier,
+  junction,
+  overhead,
+  parapet,
+  place,
+  platform,
+  quay,
+  station,
+  train,
+  trainAt,
+} from "./transport.js"
+
+export type Tile = {
+  x: number
+  z: number
+  reach: number
+  tall: boolean
+  lots: Lot[]
+  props: Prop[]
+  decks: ManilaDeck[]
+  cables: [Prop, Prop][]
+  walls: Quay[]
+  guards: Barrier[]
+  supports: Solid[]
+  stops: (typeof stations)[number][]
+  signs: RoadSign[]
+  lights: [number, number][]
+}
+
+// Keep the skyline batched. The render loop visits a few hundred 72 m blocks,
+// not thousands of individual homes, street carts and cable spans.
+export const manilaTiles: Tile[] = []
+const cells = new Map<number, Tile>()
+function cell(p: { x: number; z: number }, size = 0) {
+  const i = Math.floor(p.x / 72),
+    j = Math.floor(p.z / 72)
+  const id = i + j * 64
+  let block = cells.get(id)
+  if (!block) {
+    block = {
+      x: i * 72 + 36,
+      z: j * 72 + 36,
+      reach: 0,
+      tall: false,
+      lots: [],
+      props: [],
+      decks: [],
+      cables: [],
+      walls: [],
+      guards: [],
+      supports: [],
+      stops: [],
+      signs: [],
+      lights: [],
+    }
+    cells.set(id, block)
+    manilaTiles.push(block)
+  }
+  block.reach = Math.max(block.reach, Math.hypot(p.x - block.x, p.z - block.z) + size)
+  return block
+}
+for (const b of manilaLots) {
+  const t = cell(b, Math.hypot(b.width, b.depth) * 0.5)
+  t.lots.push(b)
+  if (b.height > 48) t.tall = true
+}
+for (const s of spans) {
+  const t = cell(s, Math.hypot(s.width, s.depth) * 0.5)
+  t.decks.push(s)
+  if (s.y > 17) t.tall = true
+}
+for (const p of streetProps) cell(p, 3).props.push(p)
+for (const b of barriers) cell(b).guards.push(b)
+for (const p of columns) cell(p).supports.push(p)
+for (const w of retainingWalls) cell(w).walls.push(w)
+for (const c of cables) cell({ x: (c[0].x + c[1].x) * 0.5, z: (c[0].z + c[1].z) * 0.5 }, 17).cables.push(c)
+for (const s of stations) cell(s, 36).stops.push(s)
+for (const s of roadSigns) cell(s, s.width * 0.5).signs.push(s)
+for (const [i, x] of avenueX.entries())
+  for (const [j, z] of streetZ.entries()) cell({ x, z }, 15).lights.push([i, j])
+
+type ManilaDetail = Detail | "skyline"
+export function manilaGeometry(t: Tile, detail: ManilaDetail) {
+  const d = detail === "skyline" ? 0 : detail
+  const g = new Geometry()
+  for (const b of t.lots) place(g, b.x, b.y, b.z, b.angle, (f) => tower(f.g, b, detail))
+  for (const s of t.decks) platform(g, s, d)
+  for (const p of t.supports) concretePier(g, p, d)
+  for (const p of t.stops) station(g, p, d)
+  for (const p of t.signs) overhead(g, p, d)
+  for (const wall of t.walls) quay(g, wall, d)
+  for (const p of t.props) {
+    if (!d && p.kind !== "stack" && p.kind !== "tank" && p.kind !== "monolith") continue
+    place(g, p.x, p.y, p.z, p.angle, (f) => prop(f.g, p, d))
+  }
+  if (d) {
+    for (const p of t.guards) parapet(g, p, d)
+    for (const [a, b] of t.cables) droop(g, a, b, d)
+    for (const [i, j] of t.lights) junction(g, i, j, d)
+  }
+  return g
+}
+type Cell = {
+  tile: Tile
+  level: ManilaDetail | -1
+  target: ManilaDetail | -1
+  distance: number
+  mesh?: Mesh
+}
+export function streamManila(m: Material, software: boolean) {
+  const ranges = lodRanges("bgcDense", software)
+  const active: Cell[] = manilaTiles.map((tile) => ({ tile, level: -1, target: -1, distance: Infinity }))
+  let oldX = Infinity,
+    oldZ = Infinity,
+    oldY = Infinity
+  let toLoad: Cell[] = []
+  return (x: number, z: number, y: number) => {
+    const refresh = Math.abs(x - oldX) + Math.abs(z - oldZ) + Math.abs(y - oldY)
+    const jump = refresh > 80
+    if (refresh > 2) {
+      oldX = x
+      oldZ = z
+      oldY = y
+      toLoad = []
+      for (const item of active) {
+        const t = item.tile
+        const distance = Math.hypot(x - t.x, z - t.z) - t.reach
+        item.distance = distance
+        const far = y > 130 ? 2500 : t.tall ? 1630 : 760
+        const previous = item.level === "skyline" ? 0 : item.level
+        if (distance > far + (previous >= 0 ? 32 : 0)) item.target = -1
+        else if (software && distance > (item.level === "skyline" ? 490 : 540)) item.target = "skyline"
+        else item.target = districtDetail(ranges, Math.hypot(Math.max(0, distance), Math.max(0, y - 75)), previous)
+        if (item.target === item.level) continue
+        if (item.target === -1) {
+          item.mesh?.dispose()
+          item.mesh = undefined
+          item.level = -1
+        } else toLoad.push(item)
+      }
+      toLoad.sort((a, b) => a.distance - b.distance)
+    }
+    // Load the player's immediate surroundings at once after a long jump.
+    // Distant tiles and ordinary streaming have a bounded per-frame budget.
+    const end = performance.now() + (software ? 3 : 5)
+    while (toLoad.length) {
+      const item = toLoad.shift()!
+      const t = item.tile
+      if (item.target === -1) continue
+      const g = manilaGeometry(t, item.target)
+      item.mesh?.dispose()
+      item.mesh = g.indices.length ? g.mesh("Metro Manila / " + t.x + " / " + t.z, m) : undefined
+      item.mesh?.freezeWorldMatrix()
+      item.level = item.target
+      if (performance.now() > end && (!jump || !toLoad.length || toLoad[0].distance > 32)) break
+    }
+  }
+}
+
+export function createManila(scene: Scene, software: boolean) {
+  const material = manilaMaterial(scene)
+  material.setTexture("manilaSigns", signs(scene))
+  const stream = streamManila(material, software)
+  const cars = new Geometry()
+  train(cars)
+  const trains = [0, 1].map((i) => cars.mesh("Linya Dos " + i, material))
+  const update = (x: number, z: number, y: number, time: number) => {
+    stream(x, z, y)
+    for (const [i, car] of trains.entries()) {
+      const p = trainAt(time + i * 43)
+      const visible = Math.hypot(x - p.x, z - lineZ) < (software ? 235 : 495)
+      if (visible) car.position.set(p.x, p.y, p.z + (i ? 2.19 : -2.19))
+      car.setEnabled(visible)
+    }
+  }
+  return { material, update }
+}

@@ -4,15 +4,16 @@ import { feet } from "../server/movement.js"
 import { Player } from "../server/state.js"
 import { Simulation } from "../server/simulation.js"
 import { fishWalk, places } from "../shared/places.js"
+import { eastBankExtension } from "../shared/geography.js"
 import { veranda } from "../shared/passages.js"
 import { neighborhoods, roads } from "../shared/streets.js"
 import { addresses } from "../shared/addresses.js"
 import { lots, worldPoint } from "../shared/village.js"
 import { buildings, elevation } from "../shared/terrain.js"
-import { addressAt } from "../client/src/pantalan-map.js"
+import { addressAt } from "../client/src/ui/map/pantalan-map.js"
 import { liftAt } from "../shared/surfaces.js"
 import { blocked, canStand } from "../shared/world.js"
-import { cameraReach } from "../client/src/island/camera.js"
+import { cameraReach } from "../client/src/camera/collision.js"
 
 type Path = [number, number][]
 
@@ -69,7 +70,7 @@ test("the minimap names distinctive streets and distinguishes both levels of Lag
   assert.equal(addressAt(x, z)?.detail, "Lagusan")
   assert.equal(addressAt(x, z, y - places.veranda.y)?.detail, "Veranda")
   assert.equal(addressAt(-39, -858)?.detail, "Bola")
-  assert.equal(addressAt(380, -675)?.detail, "Burda")
+  assert.equal(addressAt(places.dyers.x, -675)?.detail, "Burda")
   assert.equal(addressAt(101, -963)?.detail, "Pasilyo")
   assert.equal(addressAt(91, -965)?.detail, "Tawiran")
   assert.equal(addressAt(28, -1145)?.detail, "Fish Port")
@@ -174,7 +175,8 @@ test("a jump lands back on the shared balcony and a ground jump stays below it",
 })
 test("the balcony stops upward climbing and catches a climber on the way down", () => {
   const { y } = veranda
-  const below = walker([401.6, -908.4])
+  const firstHouse = veranda.x - 33.4
+  const below = walker([firstHouse, -908.4])
   below.input("climb")
   assert.ok(below.p.climbing)
   for (let i = 0; i < 55; i++) {
@@ -186,8 +188,8 @@ test("the balcony stops upward climbing and catches a climber on the way down", 
   for (let i = 0; i < 10; i++) below.sim.step(100)
   assert.ok(Math.abs(feet(below.p) - places.veranda.y) < 0.001)
   const above = walker([veranda.x - 50, veranda.z])
-  above.go([401.6, -909.3])
-  above.go([401.6, -908.35])
+  above.go([firstHouse, -909.3])
+  above.go([firstHouse, -908.35])
   above.input("climb")
   assert.ok(above.p.climbing)
   for (let i = 0; i < 6; i++) {
@@ -288,7 +290,8 @@ test("the painted flights can be walked and sprinted both ways", () => {
   traverse([...path, [last.x + last.dx, last.z + last.dz]])
 })
 test("the hidden spring, school gate, plaza and dye lane are reachable on foot", () => {
-  traverse([
+  const east = (path: Path) => traverse(path.map(([x, z]) => [x + eastBankExtension, z]))
+  east([
     [540, -715],
     [560, -710],
     [562, -722],
@@ -311,7 +314,7 @@ test("the hidden spring, school gate, plaza and dye lane are reachable on foot",
     [11, -754],
     [73, -754],
   ])
-  traverse([
+  east([
     [375, -659],
     [386, -694],
   ])

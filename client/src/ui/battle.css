@@ -1,0 +1,296 @@
+.vitals, .kill-list {
+  position: absolute;
+  bottom: 20px;
+  color: #fff8e6;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 3px #021717, 0 0 3px #021717;
+  pointer-events: none;
+}
+.vitals {
+  left: 20px;
+  width: clamp(202px, 18vw, 266px);
+}
+.hp-value, .spawn-hint, .weapon-chip, .kill-list header,
+.kill-list button, .kill-list footer, .score-sheet header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hp-value {
+  line-height: 1;
+  white-space: nowrap;
+  padding: 0 1px 6px;
+  color: #f0f2de;
+}
+.hp-value svg {
+  color: #8ff8d1;
+  filter: drop-shadow(0 1px 2px #001a1b);
+}
+.hp-value strong {
+  font-size: 20px;
+  font-weight: 830;
+  color: white;
+}
+.weapon-chip, .spawn-hint {
+  text-shadow: inherit;
+  font-weight: 750;
+  font-size: 11.5px;
+  touch-action: none;
+}
+.weapon-chip {
+  margin-left: auto;
+  color: #ffefbd;
+}
+.spawn-hint {
+  padding: 6px 1px 0;
+}
+.spawn-hint svg {
+  fill: #5effd9;
+  stroke: #114443;
+}
+.vitals kbd, .kill-list kbd {
+  color: #fff3d3;
+  font: 750 10px/1.3 system-ui, sans-serif;
+  border-radius: 4px;
+  min-width: 16px;
+  padding: 0 3px;
+  border: 1px solid #e8edda99;
+  background: #0c2128b8;
+}
+.player-names span:not(.local) {
+  text-align: center;
+}
+.player-names progress, .vitals progress {
+  --fill: #62e9b7;
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 12px;
+  overflow: hidden;
+  border: 2px solid #102729;
+  border-radius: 4px;
+  background: #193235db;
+  box-shadow: 0 0 0 1px #f5ffe745, 0 2px 4px #00141583;
+}
+.player-names progress {
+  width: 67px;
+  height: 7px;
+  border-width: 1px;
+  margin: 0 auto 2px;
+}
+.player-names progress.critical, .vitals.critical progress {
+  --fill: #ff7960;
+}
+.critical .hp-value svg {
+  color: #ff8d74;
+}
+.player-names progress::-webkit-progress-bar, .vitals progress::-webkit-progress-bar {
+  background: transparent;
+}
+.player-names progress::-webkit-progress-value, .vitals progress::-webkit-progress-value {
+  background: var(--fill);
+  transition: width 110ms ease-out;
+}
+.player-names progress::-moz-progress-bar, .vitals progress::-moz-progress-bar {
+  background: var(--fill);
+}
+.kill-list {
+  right: 20px;
+  width: clamp(158px, 14vw, 202px);
+  padding: 6px 7px;
+  background: linear-gradient(90deg, #0c202425, #07202973);
+  border-radius: 6px;
+}
+.kill-list header {
+  color: #ffe2a0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 4px;
+}
+.kill-list header svg, .kill-list button svg, .spawn-hint svg { width: 13px; height: 13px }
+.kill-list ol { margin: 0; padding: 0; list-style: none }
+.kill-list li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: baseline;
+  line-height: 1.6;
+}
+.kill-list bdi {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kill-list li span { opacity: 0.8 }
+.kill-list .me, .score-sheet .me { color: #94ffdd }
+.kill-list footer {
+  position: static;
+  inset: auto;
+  justify-content: space-between;
+  margin-top: 3px;
+  border-top: 1px solid #ffffff59;
+  padding-top: 4px;
+  font-size: 11px;
+}
+.kill-list footer b { color: #94ffdd }
+.kill-list button {
+  padding: 3px;
+  color: #ffe8b5;
+  text-shadow: inherit;
+  pointer-events: auto;
+}
+.kill-list button:hover { color: white }
+.kill-list button svg { display: none }
+.game:has(.dashboard) .kill-list { bottom: 139px }
+.game:has(.floor) .kill-list { bottom: 84px }
+.chat .kill { color: #ffb99c }
+.score-sheet {
+  width: min(410px, 92vw);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 20px 24px;
+  border: 1px solid #c8a96a;
+  border-radius: 18px;
+  background: linear-gradient(140deg, #133433, #081c23);
+  color: #f5efdc;
+  box-shadow: 0 16px 50px #0005;
+}
+.score-sheet header { gap: 10px; color: #ffdfa0 }
+.score-sheet h2 { font: 700 23px Georgia, serif }
+.score-sheet button { margin-left: auto; padding: 5px }
+.score-sheet table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  margin-block: 16px;
+}
+.score-sheet th, .score-sheet td {
+  text-align: right;
+  padding: 9px 4px;
+  border-bottom: 1px solid #b5dac428;
+}
+.score-sheet th:nth-child(2), .score-sheet td:nth-child(2) {
+  width: 56%;
+  padding-left: 12px;
+  word-break: break-word;
+  text-align: left;
+}
+.score-sheet th, .score-sheet p { font-size: 12px; color: #b6cdc6 }
+.score-sheet .me { font-weight: 800 }
+.score-sheet p { text-align: center }
+.battle-note, .hit-points, .hurt-flash { position: absolute; pointer-events: none }
+.battle-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  bottom: max(88px, 18dvh);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  background: #082527df;
+  border-radius: 6px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 650;
+  width: max-content;
+  max-width: min(390px, 55vw);
+  color: #ddfff5;
+  text-align: center;
+}
+.battle-note i {
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  height: 3px;
+  background: #7cf6d7;
+  transform-origin: left;
+  animation: summon linear forwards;
+}
+@keyframes summon { from { transform: scaleX(0) } to { transform: scaleX(1) } }
+.hit-points {
+  top: calc(50% - 30px);
+  left: calc(50% + 18px);
+  color: #fff7d6;
+  font: 850 16px system-ui, sans-serif;
+  text-shadow: 0 2px 3px #061819, 0 0 3px #061819;
+  animation: hit-score 480ms ease-out forwards;
+}
+.hit-points.lethal { color: #ff8968 }
+.hurt-flash { inset: 0; box-shadow: inset 0 0 60px #ff402080; animation: hurt 320ms ease-out forwards }
+@keyframes hit-score {
+  from { transform: translateY(2px) scale(1.3) }
+  75% { opacity: 1 }
+  to { transform: translateY(-15px); opacity: 0 }
+}
+@keyframes hurt { to { opacity: 0 } }
+.aim[data-weapon="3"]::before {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  background: linear-gradient(white,white) center / 2px 100% no-repeat,
+    linear-gradient(white,white) center / 100% 2px no-repeat;
+  mask: radial-gradient(circle, transparent 0 5px, black 6px);
+  filter: drop-shadow(0 1px 1px #031d1e);
+}
+.aim[data-weapon="4"] { background: #92ffff }
+.touch-fire { display: none }
+@media (max-width: 730px), (pointer: coarse) {
+  .kill-list, .game:has(.dashboard, .floor) .kill-list {
+    right: 10px;
+    bottom: 12px;
+    width: 137px;
+    font-size: 11px;
+  }
+  .vitals { left: 12px; width: 155px }
+  .hp-value { gap: 4px }
+  .vitals kbd, .kill-list kbd { display: none }
+  .hp-value strong { font-size: 16px }
+  .kill-list button svg { display: block }
+}
+@media (pointer: coarse) {
+  .pad { bottom: 83px }
+  .vitals { bottom: 7px }
+  .weapon-chip, .spawn-hint, .kill-list button { pointer-events: auto }
+  .weapon-chip { padding: 6px; margin-block: -5px }
+  .spawn-hint { padding: 7px 0; min-width: 110px }
+  .touch-fire {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    bottom: 78px;
+    right: 124px;
+    width: 49px;
+    height: 49px;
+    border-radius: 50%;
+    border: 1px solid #ffdfa5;
+    color: #ffdfa5;
+    background: #092429d9;
+    touch-action: none;
+  }
+  .touch-fire:active { background: #904933df }
+  .kill-list, .game:has(.dashboard, .floor) .kill-list { bottom: 137px }
+  .battle-note { bottom: 38dvh }
+}
+@media (max-height: 505px) and (pointer: coarse) {
+  .kill-list { width: max-content; padding: 0 4px }
+  .kill-list ol, .kill-list header { display: none }
+  .kill-list footer { padding: 2px; border: 0; margin-top: 0 }
+  .kill-list button { padding: 6px 4px }
+  .kill-list, .game:has(.dashboard, .floor) .kill-list { bottom: 127px }
+  .battle-note { bottom: 52dvh; max-width: 48vw; font-size: 11px }
+}
+@media (pointer: coarse) and (max-height: 425px) {
+  .pad { bottom: 69px; grid-template: repeat(2, 37px) / repeat(3, 37px) }
+  .vitals { bottom: 0 }
+  .vitals progress { height: 8px }
+  .game:has(.dashboard) .kill-list { bottom: 116px }
+  .chat-active .kill-list { display: none }
+}
+@media (pointer: coarse) and (max-width: 356px) {
+  .pad { grid-template: repeat(2, 40px) / repeat(3, 40px) }
+  .touch-fire { right: 113px }
+}

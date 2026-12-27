@@ -1,12 +1,12 @@
-# Shabu and Camie
+# Characters
 
-[Watch both travelers in action](characters/switch.mp4) · [Open the selection screen](characters/selection.png) · [Compare their outfits at camp](characters/camp.png)
+Press **K** to choose Shabu, Camie, Quinch or Deniel. Click a card or use **Left**, **Right** and **Enter**. Press **K** again or **Esc** to cancel. On a touchscreen, tap the minimap and choose **Switch character**.
 
-Press **K** to see both travelers. Use **Portrait** for a closer look and **Rotate** to see the back. Click a card or use **Left**, **Right** and **Enter**. Press **K** again or **Esc** to cancel. On a touchscreen, tap the minimap and choose **Switch character**.
+[![Shabu, Camie, Quinch and Deniel in the character menu](characters/roster.webp)](characters/roster.webp)
 
-[![Shabu in dark sunglasses and Camie in gold glasses, shown in the portrait view](characters/portraits.png)](characters/portraits.png)
+Choose **Portrait** for a [closer look at each face](characters/faces.webp). **Rotate** turns everyone a quarter turn. Choose **Full outfit** to zoom out.
 
-The outfit references below show similar cuts and details. The exact brands in the photos are unknown.
+The clothing links for Shabu and Camie show similar cuts and details. The exact brands in the reference photos are unknown.
 
 ## Shabu
 
@@ -22,14 +22,28 @@ Her top keeps the small flowers of an [embroidered ivory blouse](https://makecol
 
 [![Camie in six views, from the front around to her emerald ribbon at the back](characters/camie-views.png)](characters/camie-views.png)
 
+## Quinch
+
+Quinch is a genderless creature with a broad, rounded body, heavy hands and a long snout. A dark blue chainsaw handle arches over the head. Turn to the side to see the toothed guide bar sticking out of the forehead. A charcoal shirt buttons over the belly, with dark trousers and broad, polished shoes underneath.
+
+## Deniel
+
+Deniel is a muscular, middle-aged Asian man with a level gaze. His middle-parted two-block haircut falls over the temples. A thick mustache and full beard frame his square jaw. He wears a leather jacket with quilted shoulders, olive military trousers and heavy treaded combat boots.
+
+[![Quinch and Deniel standing upright in a two-player session](characters/quinch-deniel.webp)](characters/quinch-deniel.webp)
+
 ## On the island
 
 | [Shabu](characters/shabu.png) | [Camie](characters/camie.png) |
 | --- | --- |
 | ![Shabu at camp in the denim bomber](characters/shabu.png) | ![Camie at camp in her ivory and green outfit](characters/camie.png) |
 
-Camie takes shorter, quicker steps. Both travelers move at the same speed. They share the same punches, sword attacks and bow shots. Opening the menu stops movement and cancels a held attack. Switching keeps your position and equipped weapon. Friends see the change in the same session.
+Quinch and Deniel stand straight with their arms at their sides. They walk with Shabu’s stride timing. Camie takes shorter, quicker steps. All four share movement speed, [weapon ranges](weapons.md) and [health](battle.md). The chainsaw is part of Quinch’s head and has no separate attack.
+
+Opening the menu stops movement and cancels a held attack. Switching keeps your position and equipped weapon. Other players see your new character under the same player name.
 
 [![Two players at the campfire with Shabu holding a sword and Camie carrying a bow](characters/weapons.png)](characters/weapons.png)
 
 Shabu is the default. Your browser remembers the last choice for each account when local storage is available.
+
+[Watch Shabu and Camie in action](characters/switch.mp4) · [Compare their outfits at camp](characters/camp.png)

@@ -23,7 +23,7 @@
   },
   "include": [
     "client/src",
-    "scripts/*.ts",
+    "scripts",
     "server",
     "shared",
     "tests",

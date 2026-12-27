@@ -1,9 +1,14 @@
 import { schema, t, type SchemaType } from "@colyseus/schema"
 import { defaultCharacter, type Character } from "../shared/characters.js"
+import type { ChatKind } from "../shared/social.js"
+import { maxHealth } from "../shared/battle.js"
 
 export const Player = schema(
   {
     name: t.string(),
+    health: t.number().default(maxHealth),
+    kills: t.number().default(0),
+    deaths: t.number().default(0),
     x: t.number(),
     z: t.number(),
     stance: t.string(),
@@ -29,7 +34,11 @@ export type Player = SchemaType<typeof Player>
 export const Car = schema(
   {
     x: t.number(),
+    y: t.number().default(0),
     z: t.number(),
+    vy: t.number().default(0),
+    airborne: t.boolean().default(false),
+    submerged: t.boolean().default(false),
     yaw: t.number(),
     speed: t.number(),
     steer: t.number(),
@@ -42,10 +51,22 @@ export const Car = schema(
 )
 export type Car = SchemaType<typeof Car>
 
+export const ChatLine = schema(
+  {
+    name: t.string(),
+    kind: t.string<ChatKind>(),
+    text: t.string(),
+  },
+  "ChatLine",
+)
+export type ChatLine = SchemaType<typeof ChatLine>
+
 export const WorldState = schema(
   {
     players: t.map(Player),
     cars: t.map(Car),
+    chat: t.map(ChatLine),
+    chatSequence: t.number().default(0),
     liftHeight: t.number().default(0),
     liftDoors: t.number().default(1),
     liftMoving: t.boolean().default(false),

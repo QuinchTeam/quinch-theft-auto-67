@@ -2,7 +2,7 @@ import { smooth } from "../geography.js"
 import { lotDistance, plot } from "../plots.js"
 import { deeds } from "./blocks.js"
 import { cut, grid, station } from "./roads.js"
-import { lake, lakeBed, parkLevel } from "./water.js"
+import { lake, lakeBed, parkLevel } from "./lake.js"
 
 export const steps = { x: 1252, z: -52, run: 0.46, rise: 0.18, flight: 26, landing: 2.2, width: 11 }
 export type Stop = "welcome" | "lion" | "snacks" | "gazebo" | "cliff" | "checkpoint" | "gate"
@@ -168,10 +168,6 @@ export function gradeBaguio(x: number, z: number, base: number) {
     const { distance, level } = cut(x, z)
     const foot = smooth(-558, -553 + 22 * smooth(365, 411, x), z)
     y += (level - y) * (1 - smooth(15, 46, distance)) * foot
-    if (z < -527 && Math.abs(x - 484) < 21) {
-      const approach = 12.53 + (level - 12.53) * Math.min(1, (z + 558) / 25)
-      y += (approach - y) * (1 - smooth(5, 21, Math.abs(x - 484))) * smooth(-558, -557.9, z)
-    }
     for (const s of stops) {
       if (s.id === "welcome" || s.id === "gate" || s.id === "cliff") continue
       const edge = lotDistance(s, x, z)

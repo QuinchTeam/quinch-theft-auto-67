@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { FLOAT_DEPTH, floatHeight, surfaceHeight } from "../client/src/island/waves.js"
+import { FLOAT_DEPTH, floatHeight, surfaceHeight } from "../client/src/world/water/waves.js"
 import { move } from "../server/movement.js"
 import {
   bank,

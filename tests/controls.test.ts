@@ -1,6 +1,15 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { bowAngle, followOrbit, INITIAL_ALPHA, INITIAL_BETA, walkDirection } from "../client/src/controls.js"
+import {
+  viewAngles,
+  followOrbit,
+  orbitFrame,
+  INITIAL_ALPHA,
+  INITIAL_BETA,
+  walkDirection,
+} from "../client/src/camera/orbit.js"
+import { arrowVelocity } from "../shared/actions.js"
+import { elevation, trees } from "../shared/terrain.js"
 import { readDirection } from "../server/movement.js"
 
 test("the starting camera preserves movement along the island axes", () => {
@@ -8,11 +17,36 @@ test("the starting camera preserves movement along the island axes", () => {
   assert.deepEqual(walkDirection(0, 1, INITIAL_ALPHA), { x: 0, z: 1 })
 })
 
-test("the bow starts level on equip and keeps deliberate aim above and below the horizon", () => {
-  assert.equal(bowAngle(INITIAL_BETA), Math.PI / 2)
-  for (const pitch of [-1.1, -0.35, 0, 0.22, 1.1]) {
-    const beta = Math.PI / 2 + pitch
-    assert.equal(bowAngle(beta), beta)
+test("the center ray preserves the original view and follows both orbit axes", () => {
+  assert.equal(viewAngles(INITIAL_ALPHA, INITIAL_BETA).pitch, INITIAL_BETA - Math.PI / 2)
+  for (const alpha of [-1.7, INITIAL_ALPHA, 0.4, 1.8, 5.4])
+    for (const beta of [0.018, 0.69, INITIAL_BETA, Math.PI / 2, 1.81, 3.12]) {
+      const { yaw, pitch } = viewAngles(alpha, beta)
+      const v = arrowVelocity(yaw, pitch, 1)
+      assert.ok(Math.abs(v.x + Math.cos(alpha) * Math.sin(beta)) < 1e-8)
+      assert.ok(Math.abs(v.z + Math.sin(alpha) * Math.sin(beta)) < 1e-8)
+      assert.ok(Math.abs(v.y + Math.cos(beta)) < 1e-8)
+    }
+})
+
+test("a flick and shot between frames use the new eye, including a retracted camera", () => {
+  const [x, z] = trees[0]
+  const player = { x, y: elevation(x, z + 2), z: z + 2 }
+  const camera = { radius: 5.9, alpha: Math.PI / 2, beta: Math.PI / 2 - 0.108 }
+  const old = orbitFrame(player, camera, 0, 1, 16)
+  camera.alpha = INITIAL_ALPHA
+  const shot = orbitFrame(player, camera, 0, old.reach, 0)
+  const next = orbitFrame(player, camera, 0, old.reach, 16)
+  assert.ok(old.eye.z > player.z && shot.eye.z < player.z)
+  assert.ok(shot.reach < 0.5)
+  assert.deepEqual(shot.eye, next.eye)
+  for (const beta of [0.018, 1.37, 1.75, 2.9]) {
+    const frame = orbitFrame(player, { ...camera, beta }, 0.38, 1, 0)
+    const view = viewAngles(camera.alpha, beta)
+    const ray = arrowVelocity(view.yaw, view.pitch, camera.radius)
+    for (const axis of ["x", "y", "z"] as const) {
+      assert.ok(Math.abs(frame.target[axis] - frame.eye[axis] - ray[axis]) < 1e-8)
+    }
   }
 })
 

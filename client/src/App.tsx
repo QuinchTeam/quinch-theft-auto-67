@@ -1,13 +1,13 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react"
-import { connectAccounts, type Accounts, type Session } from "./accounts.js"
-import type { Room } from "@colyseus/sdk"
+import { connectAccounts, type Accounts, type Session } from "./network/accounts.js"
+import type { WorldConnection } from "./network/room.js"
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Play, UserRound, UsersRound } from "lucide-react"
 import { PLAYER_LIMIT, WORLD_NAME, type PublicConfig } from "../../shared/world.js"
+import { idleCloseCode } from "../../shared/social.js"
 import type { WorldState } from "../../server/state.js"
-import { preferredCharacter } from "./character-preference.js"
+import { preferredCharacter } from "./preferences/character-preference.js"
 
-const Game = lazy(() => import("./Game.js"))
-export type WorldConnection = Room<unknown, WorldState>
+const Game = lazy(() => import("./ui/Game.js"))
 
 export function App() {
   const [auth, setAuth] = useState<Accounts>()
@@ -79,7 +79,8 @@ export function App() {
       connection.reconnection.enabled = false
       connection.onLeave(code => {
         setRoom(undefined)
-        if (code !== CloseCode.CONSENTED && code !== 1000) setMessage("Connection lost. Enter again to resume.")
+        if (code === idleCloseCode) setMessage("Disconnected for inactivity. Enter again to resume.")
+        else if (code !== CloseCode.CONSENTED && code !== 1000) setMessage("Connection lost. Enter again to resume.")
       })
       setRoom(connection)
     } catch (error) {
@@ -107,7 +108,7 @@ export function App() {
         <>
           <section className="entrance" aria-label="Account">
             <h1 className="wordmark">
-              <img src="/quinch-theft-auto-67.webp" width="960" height="692" alt="Quinch Theft Auto 67" />
+              <img src="/assets/ui/quinch-theft-auto-67.webp" width="960" height="692" alt="Quinch Theft Auto 67" />
             </h1>
             {!session && (
               <nav aria-label="Account options">

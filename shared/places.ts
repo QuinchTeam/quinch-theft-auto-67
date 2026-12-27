@@ -1,4 +1,5 @@
 import { plot, type Rectangle } from "./plots.js"
+import { eastBankExtension } from "./geography.js"
 import type { Area } from "./streets.js"
 
 function site(area: Area, name: string, x: number, z: number, y: number, width: number, depth: number) {
@@ -20,11 +21,11 @@ export const places = {
   ice: site("port", "Pabrika ng Yelo", 47, -1091, 2.3, 23, 27),
   market: site("market", "Palengke", 101, -965, 4.3, 27, 65),
   wreck: site("storm", "Anod", 211, -965, 4.1, 28, 29),
-  dyers: site("cloth", "Tina", 380, -678, 7.1, 20, 30),
-  terminal: site("cinema", "Rotonda", 432, -814, 6.2, 33, 33),
-  spring: site("tree", "Balete", 589, -728, 9.4, 52, 46),
-  launch: site("kites", "Amihan", 720, -753, 4.4, 32, 24),
-  veranda: site("terrace", "Azotea", 435, -905, 3.6, 103, 18),
+  dyers: site("cloth", "Tina", 380 + eastBankExtension, -678, 7.1, 20, 30),
+  terminal: site("cinema", "Rotonda", 432 + eastBankExtension, -814, 6.2, 33, 33),
+  spring: site("tree", "Balete", 589 + eastBankExtension, -728, 9.4, 52, 46),
+  launch: site("kites", "Amihan", 720 + eastBankExtension, -753, 4.4, 32, 24),
+  veranda: site("terrace", "Azotea", 435 + eastBankExtension, -905, 3.6, 103, 18),
 }
 export type Place = keyof typeof places
 export const court = places.court
@@ -33,8 +34,8 @@ export const court = places.court
 export const grades = [
   ...Object.values(places),
   { ...plot(42, -795, 26, 29), y: 7.8 },
-  { ...plot(432, -778, 23, 16), y: 6.2 },
-  { ...plot(435, -897, 81, 12), y: 3.6 },
+  { ...plot(places.terminal.x, -778, 23, 16), y: 6.2 },
+  { ...plot(places.veranda.x, -897, 81, 12), y: 3.6 },
 ]
 
 export const fishWalk: [x: number, z: number][] = [
@@ -52,5 +53,5 @@ export const publicGround: Rectangle[] = [
   plot(279, -823, 27, 5),
   plot(303, -923, 23, 5),
   plot(51, -599, 13, 29),
-  plot(435, -893, 81, 7),
+  plot(places.veranda.x, -893, 81, 7),
 ]

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { gridIndex, terrainTiles } from "../client/src/island/terrain-grid.js"
+import { gridIndex, terrainTiles } from "../client/src/world/terrain/grid.js"
 import { move } from "../server/movement.js"
 import {
   ARCH,
@@ -13,6 +13,7 @@ import {
   TOWER,
   inland,
   monuments,
+  riverHalfWidth,
   riverX,
   trailDistance,
   trails,
@@ -22,7 +23,7 @@ import { segments } from "../shared/paths.js"
 import { boulders, elevation, nearby, trees } from "../shared/terrain.js"
 import { blocked, canStand } from "../shared/world.js"
 
-test("the northern peninsula extends the island to 3.04 by 3.05 km with room for the offshore swim", () => {
+test("both city peninsulas span 3.62 by 3.14 km with room for the offshore swim", () => {
   let east = 0,
     west = 0,
     north = 0,
@@ -38,8 +39,8 @@ test("the northern peninsula extends the island to 3.04 by 3.05 km with room for
     north = Math.max(north, dz * radius)
     south = Math.min(south, dz * radius)
   }
-  assert.ok(Math.abs(east - west - 3037) < 1)
-  assert.ok(Math.abs(north - south - 3049) < 1)
+  assert.ok(Math.abs(east - west - 3622) < 1)
+  assert.ok(Math.abs(north - south - 3138) < 1)
 })
 
 test("over 8 km of marked trails stay clear and shallow enough to walk on either side", () => {
@@ -69,12 +70,13 @@ test("both fords cross the full river on foot, with deep swimming water on eithe
     assert.ok(elevation(center, z) < 0)
     assert.ok(elevation(riverX(z - 26), z - 26) < -1.5)
     assert.ok(elevation(riverX(z + 26), z + 26) < -1.5)
-    const walker = { x: center - 26, z }
-    for (let i = 0; i < 125 && walker.x < center + 26; i++) {
+    const bank = riverHalfWidth(z) + 6
+    const walker = { x: center - bank, z }
+    for (let i = 0; i < 360 && walker.x < center + bank; i++) {
       assert.ok(elevation(walker.x, z) > -0.45)
       move(walker, { x: 1, z: 0 }, 100)
     }
-    assert.ok(walker.x >= center + 26)
+    assert.ok(walker.x >= center + bank)
   }
 })
 
@@ -114,6 +116,8 @@ test("terrain tiles cover the island once and share the same edge vertices at ev
     [550, -1032],
     [956, 1320],
     [1630, 1760],
+    [-1544, 1822],
+    [-732, 1320],
   ]) {
     const tiles = terrainTiles(x, z)
     assert.equal(

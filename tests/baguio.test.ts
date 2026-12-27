@@ -1,10 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { baguioAddress, destinations, districtMap, guidePick, shopDoors } from "../client/src/baguio-map.js"
-import { features } from "../client/src/island/baguio/district.js"
-import { cameraReach } from "../client/src/island/camera.js"
-import { Geometry } from "../client/src/island/geometry.js"
-import { advanceArrow, fireArrow } from "../server/combat.js"
+import { baguioAddress, destinations, districtMap, guidePick, shopDoors } from "../client/src/ui/map/baguio-map.js"
+import { features } from "../client/src/world/districts/baguio/district.js"
+import { cameraReach } from "../client/src/camera/collision.js"
+import { Geometry } from "../client/src/rendering/geometry.js"
+import { advanceMissile, fireMissile } from "../server/combat.js"
 import { feet } from "../server/movement.js"
 import { Simulation } from "../server/simulation.js"
 import { Player } from "../server/state.js"
@@ -18,6 +18,7 @@ import { lotDistance, overlaps, plot, worldPoint } from "../shared/plots.js"
 import { deckHeight, footing, liftAt } from "../shared/surfaces.js"
 import { elevation, trees } from "../shared/terrain.js"
 import { canResume, canStand, canStep } from "../shared/world.js"
+import { mangostanX } from "../shared/geography.js"
 
 function visit(x: number, z: number) {
   const p = new Player({
@@ -62,7 +63,7 @@ test("Kennon Road climbs from the ford to Victory Circle with clear lanes throug
       assert.ok(Math.abs(elevation(p.x, p.z) - cut(p.x, p.z).level) < 0.2)
     }
   }
-  travel(483, -574, 483, -524)
+  travel(mangostanX, -574, mangostanX, -521)
 })
 
 test("the streets connect without blocked centre lines or cliff edges", () => {
@@ -174,17 +175,19 @@ test("the lake has dry banks, wading shelves and a deep centre independent of se
   assert.ok(dry > 0 && Math.abs((p.z - lake.z) / dry - 0.52) < 0.001)
   assert.ok(cameraReach(p.x, lake.level + 2, p.z, 0, -3, 0) < 0.6)
   p.pitch = -0.21
-  const shot = fireArrow("a", "h", p, "stand", false)
+  const shot = fireMissile("arrow", "a", "h", p, "stand", false)
   assert.ok(shot.origin.y > lake.level)
   let hitY = 0
-  const flying = advanceArrow(
+  const flying = advanceMissile(
     { ...shot, age: 0, struck: new Set() },
     1,
-    new Map(),
-    (event) => {
-      if (event.kind === "impact") hitY = event.at.y
+    {
+      players: new Map(),
+      emit(event) {
+        if (event.kind === "impact") hitY = event.at.y
+      },
+      displace() {},
     },
-    () => {},
   )
   assert.ok(!flying && hitY <= lake.level && hitY > lake.level - 0.1)
   travel(884, -176, 884, 102)

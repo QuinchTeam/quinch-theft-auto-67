@@ -1,100 +1,218 @@
 import {
-  ARROW_SECONDS,
-  ARROW_SPEED,
+  BEAM_RANGE,
+  BLAST_RADIUS,
   HIT_HEIGHT,
   HIT_RADIUS,
   PUNCHES,
   SHOT_HEIGHT,
   arrowPosition,
-  arrowVelocity,
+  missiles,
   spinProgress,
   strikeTiming,
   sweepStart,
+  type Attack,
   type Effect,
+  type Missile,
+  type Position,
   type Stance,
   type Strike,
 } from "../shared/actions.js"
-import { elevation } from "../shared/terrain.js"
 import { afloat, waterLevel } from "../shared/baguio/water.js"
-import { blocked } from "../shared/world.js"
 import { feet } from "./movement.js"
+import { aimedVelocity, barrier, entry, type CombatTarget } from "./sight.js"
 import type { Player } from "./state.js"
 
-type Shot = Extract<Effect, { kind: "arrow" }>
-type Emit = (effect: Effect) => void
-type Displace = (id: string, player: Player, x: number, z: number) => void
+export type { CombatTarget }
+export type CombatHooks = {
+  targets: () => Iterable<CombatTarget>
+  hit: (owner: string, target: CombatTarget, attack: Attack) => void
+}
+
+export type Battlefield = {
+  players: Map<string, Player>
+  emit: (effect: Effect) => void
+  displace: (id: string, player: Player, x: number, z: number) => void
+  hooks?: CombatHooks
+}
 type Contacts = { struck: Set<string> }
-export type Arrow = Shot & Contacts & { age: number }
+export type Flight = Missile & Contacts & { age: number }
 export type Swing = Extract<Effect, { kind: Strike }> & Contacts & { start: number; last: number }
 
-export function fireArrow(id: string, owner: string, p: Player, stance: Stance, charged: boolean): Shot {
-  return {
-    kind: "arrow",
-    id,
-    owner,
-    charged,
-    origin: {
+function opponents(owner: string, { players, hooks }: Battlefield) {
+  const targets: CombatTarget[] = []
+  // A blast, beam or melee contact can destroy the victim's beacon as
+  // it kills them. Resolve that destruction before picking their respawn.
+  if (hooks) for (const target of hooks.targets()) if (target.id !== owner) targets.push(target)
+  for (const [id, p] of players) {
+    if (id === owner) continue
+    targets.push({
+      kind: "player",
+      id,
       x: p.x,
-      y: Math.max(waterLevel(p.x, p.z) + 0.28, afloat(p.x, p.z, feet(p)) + SHOT_HEIGHT[stance]),
+      y: afloat(p.x, p.z, feet(p)),
       z: p.z,
-    },
-    velocity: arrowVelocity(p.yaw, p.pitch),
+      height: HIT_HEIGHT[p.stance as Stance],
+      radius: HIT_RADIUS,
+    })
+  }
+  return targets
+}
+
+function key(target: CombatTarget) {
+  return target.kind + ":" + target.id
+}
+
+function hit(field: Battlefield, owner: string, target: CombatTarget, attack: Attack, dx = 0, dz = 0) {
+  const player = target.kind === "player" && field.players.get(target.id)
+  // Apply impulse before resolving a defeat. A respawn must stay at its own foothold.
+  if (player && (dx || dz)) field.displace(target.id, player, dx, dz)
+  field.hooks?.hit(owner, target, attack)
+}
+
+function muzzle(p: Player, stance: Stance) {
+  const floor = feet(p)
+  return {
+    x: p.x,
+    y: Math.max(waterLevel(p.x, p.z, floor) + 0.28, afloat(p.x, p.z, floor) + SHOT_HEIGHT[stance]),
+    z: p.z,
   }
 }
 
-export function advanceArrow(
-  a: Arrow,
-  dt: number,
-  players: Map<string, Player>,
-  emit: Emit,
-  displace: Displace,
+export function fireMissile(
+  kind: Missile["kind"],
+  id: string,
+  owner: string,
+  p: Player,
+  stance: Stance,
+  charged: boolean,
+  eye?: Position,
+  field?: Battlefield,
+): Missile {
+  const origin = muzzle(p, stance)
+  const { speed, range } = missiles[kind]
+  const targets = eye && field ? opponents(owner, field) : undefined
+  const velocity = aimedVelocity(origin, p.yaw, p.pitch, speed, range, eye, targets)
+  const shot = { id, owner, origin, velocity }
+  return kind === "arrow" ? { kind, charged, ...shot } : { kind, ...shot }
+}
+
+function contacts(
+  targets: CombatTarget[],
+  origin: Position,
+  v: Position,
+  start: number,
+  end: number,
+  margin: number,
 ) {
-  const end = Math.min(ARROW_SECONDS, a.age + dt)
-  // Sample at short intervals so a fully drawn shot cannot skip a player or trunk.
-  while (a.age < end) {
-    a.age = Math.min(end, a.age + 0.2 / ARROW_SPEED)
-    const at = arrowPosition(a.origin, a.velocity, a.age)
-    const ground = elevation(at.x, at.z)
-    if (at.y <= Math.max(waterLevel(at.x, at.z), ground) || blocked(at.x, at.z, at.y - ground)) {
-      emit({ kind: "impact", at, id: a.id, hit: false, age: a.age })
-      return false
-    }
-    for (const [id, target] of players) {
-      if (id === a.owner || a.struck.has(id) || Math.hypot(target.x - at.x, target.z - at.z) > HIT_RADIUS)
-        continue
-      const y = at.y - afloat(target.x, target.z, feet(target))
-      if (y < 0 || y > HIT_HEIGHT[target.stance as Stance]) continue
-      a.struck.add(id)
-      displace(id, target, a.velocity.x * 0.03, a.velocity.z * 0.03)
-      emit({ kind: "impact", at, id: a.id, hit: true, age: a.age, through: a.charged })
-      if (!a.charged) return false
-    }
+  const found: { target: CombatTarget; t: number }[] = []
+  for (const target of targets) {
+    const t = entry(origin, v, target, start, end, margin)
+    if (t !== Infinity) found.push({ target, t })
   }
-  return a.age < ARROW_SECONDS
+  return found
 }
 
-function clearPath(p: Player, dx: number, dz: number, height: number) {
-  const y = feet(p)
-  const steps = Math.ceil(Math.hypot(dx, dz) / 0.22)
-  for (let i = 1; i < steps; i++) {
-    const t = i / steps
-    const x = p.x + dx * t,
-      z = p.z + dz * t
-    if (blocked(x, z, y + (height - y) * t + 0.92 - elevation(x, z))) return false
+export function fireBeam(
+  id: string,
+  owner: string,
+  p: Player,
+  stance: Stance,
+  field: Battlefield,
+  eye?: Position,
+) {
+  const origin = muzzle(p, stance)
+  const targets = opponents(owner, field)
+  const v = aimedVelocity(origin, p.yaw, p.pitch, 1, BEAM_RANGE, eye, targets)
+  const wall = barrier(origin, v, 0, BEAM_RANGE)
+  const distance = Math.min(wall, BEAM_RANGE)
+  const end = arrowPosition(origin, v, distance)
+  field.emit({ kind: "beam", id, owner, origin, end })
+  for (const { target, t } of contacts(targets, origin, v, 0, distance, 0.16)) {
+    hit(field, owner, target, "beam", v.x * 1.2, v.z * 1.2)
+    field.emit({
+      kind: "impact",
+      attack: "beam",
+      id,
+      at: arrowPosition(origin, v, t),
+      hit: true,
+      through: true,
+    })
   }
-  return true
+  if (wall !== Infinity) field.emit({ kind: "impact", attack: "beam", id, at: end, hit: false })
+}
+
+function explode(
+  field: Battlefield,
+  a: Flight,
+  at: Position,
+  targets: CombatTarget[],
+  direct?: CombatTarget,
+) {
+  // Start just outside the impacted surface. A blast against a wall must hurt
+  // nearby players on this side without reaching anyone in the next room.
+  const from = arrowPosition(a.origin, a.velocity, Math.max(0, a.age - 0.002))
+  for (const target of targets) {
+    const dx = target.x - at.x,
+      dz = target.z - at.z
+    const dy = Math.max(0, target.y - at.y, at.y - target.y - target.height)
+    const radius = Math.hypot(dx, dz)
+    if (target !== direct) {
+      if (Math.hypot(Math.max(0, radius - target.radius), dy) > BLAST_RADIUS) continue
+      const delta = { x: target.x - from.x, y: target.y + target.height / 2 - from.y, z: target.z - from.z }
+      if (barrier(from, delta, 0, 1) !== Infinity) continue
+    }
+    const power = 1.25 / Math.max(0.3, radius)
+    hit(field, a.owner, target, "orb", dx * power, dz * power)
+  }
+}
+
+export function advanceMissile(a: Flight, dt: number, field: Battlefield) {
+  const { range, speed } = missiles[a.kind]
+  const life = range / speed
+  const end = Math.min(life, a.age + dt)
+  const targets = opponents(a.owner, field)
+  const piercing = a.kind === "arrow" && a.charged
+  const attack = piercing ? "fireArrow" : a.kind
+  const hits = contacts(targets, a.origin, a.velocity, a.age, end, a.kind === "orb" ? 0.145 : 0)
+  // Only travelling projectiles reach different targets at different times.
+  hits.sort((a, b) => a.t - b.t)
+  const wall = barrier(a.origin, a.velocity, a.age, piercing ? end : (hits[0]?.t ?? end))
+  for (const { target, t } of hits) {
+    if (t >= wall || a.struck.has(key(target))) continue
+    a.struck.add(key(target))
+    const at = arrowPosition(a.origin, a.velocity, t)
+    a.age = t
+    if (a.kind === "orb") explode(field, a, at, targets, target)
+    else {
+      const power = a.kind === "bullet" ? 0 : 0.03
+      hit(field, a.owner, target, attack, a.velocity.x * power, a.velocity.z * power)
+    }
+    field.emit({ kind: "impact", attack, at, id: a.id, hit: true, age: t, through: piercing })
+    if (!piercing) return false
+  }
+  a.age = Math.min(wall, end)
+  if (wall !== Infinity) {
+    const at = arrowPosition(a.origin, a.velocity, wall)
+    if (a.kind === "orb") explode(field, a, at, targets)
+    field.emit({ kind: "impact", attack, at, id: a.id, hit: false, age: wall })
+    return false
+  }
+  return a.age < life
+}
+
+function clearPath(p: Player, target: CombatTarget, dx: number, dz: number) {
+  // A swimmer's feet may be several metres above the riverbed. Check the
+  // strike at the visible torso, just above the surface for both swimmers.
+  const base = afloat(p.x, p.z, feet(p))
+  if (Math.abs(target.y - base) > 2.05) return false
+  const y = Math.max(base + 0.92, waterLevel(p.x, p.z, base) + 0.16)
+  const end = Math.max(target.y + 0.92, waterLevel(target.x, target.z, target.y) + 0.16)
+  return barrier({ x: p.x, y, z: p.z }, { x: dx, y: end - y, z: dz }, 0, 0.97) === Infinity
 }
 
 // The thrust has a narrow reach. During the turn, sweep only the sector crossed
 // since the last tick, sharing contacts so the same opponent is never hit twice.
-export function advanceStrike(
-  swing: Swing,
-  now: number,
-  p: Player,
-  players: Map<string, Player>,
-  emit: Emit,
-  displace: Displace,
-) {
+export function advanceStrike(swing: Swing, now: number, p: Player, field: Battlefield) {
   const { kind, variant, id, struck } = swing
   const timing = strikeTiming(kind, variant)
   const t = (now - swing.start) / (1000 * timing.seconds)
@@ -117,27 +235,28 @@ export function advanceStrike(
       : fist?.name === "hook"
         ? 0.34
         : 0.59
-  for (const [key, other] of players) {
-    if (key === id || struck.has(key)) continue
+  for (const other of opponents(id, field)) {
+    if (struck.has(key(other))) continue
     const dx = other.x - p.x,
       dz = other.z - p.z
     const distance = Math.hypot(dx, dz)
-    if (distance > reach || dx * x + dz * z < distance * spread) continue
+    const extra = other.kind === "spawn" ? other.radius : 0
+    if (distance > reach + extra || dx * x + dz * z < distance * spread) continue
     const side = Math.abs(dx * z - dz * x)
     if ((dash && side > 1.02) || (kind === "spin" && !sweep && side > 0.68)) continue
-    const height = feet(other)
-    if (Math.abs(height - feet(p)) > 2.05 || !clearPath(p, dx, dz, height)) continue
-    struck.add(key)
-    const center = other.stance === "crawl" ? 0.42 : other.stance === "crouch" ? 0.88 : (fist?.height ?? 1.12)
-    emit({
+    if (!clearPath(p, other, dx, dz)) continue
+    struck.add(key(other))
+    const center = Math.min(other.height * 0.8, fist?.height ?? 1.12)
+    field.emit({
       kind: "impact",
+      attack: kind,
       id: "",
-      at: { x: other.x, y: Math.max(0, height + center), z: other.z },
+      at: { x: other.x, y: Math.max(waterLevel(other.x, other.z, other.y), other.y + center), z: other.z },
       hit: true,
     })
     const power = dash ? 3.6 : kind === "spin" ? 2.1 : fist ? 0.65 : 0.95
-    if (sweep && distance) displace(key, other, (dx / distance) * power, (dz / distance) * power)
-    else displace(key, other, x * power, z * power)
+    if (sweep && distance) hit(field, id, other, kind, (dx / distance) * power, (dz / distance) * power)
+    else hit(field, id, other, kind, x * power, z * power)
   }
   return dash || (kind === "spin" && t < 0.88)
 }

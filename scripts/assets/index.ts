@@ -1,0 +1,33 @@
+import { auditDistricts } from "./districts.js"
+import { auditLandscape } from "./landscape.js"
+import { auditManila } from "./manila.js"
+import { auditSources } from "./sources.js"
+import { auditTrees } from "./trees.js"
+import { auditWater } from "./water.js"
+
+const sources = auditSources()
+console.log(`Registered ${sources.modules} rendering and asset modules, ${sources.publicFiles} public files.`)
+const trees = auditTrees()
+console.log(
+  `Trees passed — ${trees.designs} designs, ${trees.variants} generated forms, ${trees.meshes} meshes.`,
+)
+const landscape = auditLandscape()
+console.log(
+  `Landscape passed — ${landscape.designs} designs, ${landscape.variants} generated forms, ${landscape.meshes} meshes.`,
+)
+const water = auditWater()
+console.log(`Water passed — ${water.sites} sites and ${water.meshes} meshes.`)
+const manila = auditManila()
+console.log(`Metro Manila passed — ${manila.sites} tiles and ${manila.meshes} sampled meshes.`)
+const districts = auditDistricts()
+console.table(
+  districts.map(({ name, entries, maxima, culled }) => ({
+    district: name,
+    entries,
+    ...maxima,
+    middleCulled: culled.middle,
+    farCulled: culled.far,
+  })),
+)
+console.log("Triangle counts are per-tier maxima per site.")
+console.log("Source checks only for independent renderers in " + sources.independent.join(", ") + ".")
