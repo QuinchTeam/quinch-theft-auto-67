@@ -8,26 +8,38 @@
     "node": ">=22.13"
   },
   "scripts": {
+    "postinstall": "prisma generate",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:copy": "node --env-file-if-exists=.env --import tsx scripts/copy-world.ts",
     "db:start": "node --env-file-if-exists=.env scripts/local-db.mjs",
     "db:stop": "supabase stop",
     "dev": "concurrently -k -n server,web \"pnpm dev:server\" \"pnpm dev:web\"",
     "dev:server": "node --env-file-if-exists=.env --import tsx --watch server/index.ts",
     "dev:web": "vite",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json",
     "build": "pnpm typecheck && vite build && tsc -p tsconfig.server.json",
+    "worker:dev": "vite build && wrangler dev --local --no-infer-origin-from-routes",
+    "worker:deploy": "pnpm typecheck && vite build && wrangler deploy",
     "start": "node --env-file-if-exists=.env dist/server/index.js",
     "test": "node --import tsx --test tests/*.test.ts",
+    "test:db": "node --env-file-if-exists=.env --import tsx --test tests/postgres.integration.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@better-auth/prisma-adapter": "1.7.32",
     "@colyseus/core": "~0.18.30",
     "@colyseus/schema": "^5.0.53",
     "@colyseus/ws-transport": "~0.18.5",
+    "@prisma/adapter-pg": "7.10.1",
+    "@prisma/client": "7.10.1",
     "@supabase/supabase-js": "^2.121.0",
+    "better-auth": "1.7.32",
     "express": "^5.3.0"
   },
   "devDependencies": {
     "@babylonjs/core": "^9.40.0",
+    "@cloudflare/workers-types": "5.20261223.1",
     "@colyseus/sdk": "~0.18.10",
     "@fontsource-variable/manrope": "^5.3.2",
     "@fontsource/cinzel": "^5.3.1",
@@ -39,11 +51,13 @@
     "@vitejs/plugin-react": "^6.4.0",
     "concurrently": "^10.1.0",
     "lucide-react": "^1.96.0",
+    "prisma": "7.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "supabase": "^3.8.0",
     "tsx": "^4.23.16",
     "typescript": "~5.9.3",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "wrangler": "4.177.0"
   }
 }

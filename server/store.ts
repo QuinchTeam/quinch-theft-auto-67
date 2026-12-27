@@ -1,61 +1,38 @@
-import { ServerError } from "@colyseus/core"
-import { createClient } from "@supabase/supabase-js"
-import { canResume, type Point } from "../shared/world.js"
-import type { readConfig } from "./config.js"
+import { canResume } from "../shared/world.js"
+import type { Traveler } from "./generated/prisma/client.js"
+import type { Database } from "./database.js"
 
-export interface Identity {
-  id: string
-  name: string
-}
+export type SavedPosition = Pick<Traveler, "x" | "z" | "floorY">
 
-export type SavedPosition = Point & { floor_y: number | null }
-
-export function createStore(config: ReturnType<typeof readConfig>) {
-  const db = createClient(config.url, config.secretKey, {
-    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  })
-
+export function createStore(db: Database) {
   return {
-    async authenticate(token: string): Promise<Identity> {
-      if (!token) throw new ServerError(401, "Sign in to enter the world.")
-      const {
-        data: { user },
-        error,
-      } = await db.auth.getUser(token)
-      if (error || !user?.email_confirmed_at || !user.email || user.is_anonymous) {
-        throw new ServerError(401, "Please sign in with a verified account.")
-      }
-      if (config.friends.size && !config.friends.has(user.email.toLowerCase())) {
-        throw new ServerError(403, "This account isn't on the friends list.")
-      }
-      const name = user.user_metadata.name
-      return {
-        id: user.id,
-        name: typeof name === "string" && name.trim() ? name.trim().slice(0, 20) : "Traveler",
-      }
+    async loadPosition(userId: string): Promise<SavedPosition | undefined> {
+      const point = await db.traveler.findUnique({
+        where: { userId },
+        select: { x: true, z: true, floorY: true },
+      })
+      return point && canResume(point) ? point : undefined
     },
 
-    async loadPosition(id: string): Promise<SavedPosition | undefined> {
-      const { data, error } = await db.from("travelers").select("x,z,floor_y").eq("user_id", id).maybeSingle()
-      if (error) throw error
-      return data && canResume(data) ? data : undefined
-    },
-
-    async savePositions(rows: (SavedPosition & { user_id: string })[]) {
+    async savePositions(rows: Traveler[]) {
       if (!rows.length) return
-      const { error } = await db.from("travelers").upsert(rows)
-      if (error) throw error
+      // Keep the entire room's autosave atomic in one round trip to Postgres.
+      await db.$executeRaw`
+        INSERT INTO public.travelers (user_id, x, z, floor_y)
+        SELECT "userId", x, z, "floorY"
+        FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
+          AS players("userId" uuid, x real, z real, "floorY" real)
+        ON CONFLICT (user_id) DO UPDATE SET x = EXCLUDED.x, z = EXCLUDED.z, floor_y = EXCLUDED.floor_y
+      `
     },
 
-    async loadFire(): Promise<boolean> {
-      const { data, error } = await db.from("world").select("fire_lit").eq("id", 1).single()
-      if (error) throw error
-      return data.fire_lit
+    async loadFire() {
+      const world = await db.world.findUniqueOrThrow({ where: { id: 1 } })
+      return world.fireLit
     },
 
-    async saveFire(lit: boolean) {
-      const { error } = await db.from("world").update({ fire_lit: lit }).eq("id", 1)
-      if (error) throw error
+    async saveFire(fireLit: boolean) {
+      await db.world.update({ where: { id: 1 }, data: { fireLit } })
     },
   }
 }

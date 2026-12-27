@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "quinch-theft-auto-67",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "minify": true,
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "quinch-theft-auto-67.quinchy.dev", "custom_domain": true }],
+  "vars": { "BETTER_AUTH_URL": "https://quinch-theft-auto-67.quinchy.dev" },
+  "secrets": { "required": ["DATABASE_URL", "BETTER_AUTH_SECRET"] },
+  "assets": { "directory": "./dist/client" },
+  "durable_objects": {
+    "bindings": [
+      { "name": "WORLD", "class_name": "World" },
+      { "name": "ACCOUNTS", "class_name": "Accounts" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["World", "Accounts"] }]
+}

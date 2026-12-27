@@ -1,8 +1,12 @@
 node_modules/
+server/generated/
 dist/
 .env
 .env.*
 !.env.example
+.dev.vars*
+.secrets*
+.wrangler/
 supabase/.temp/
 supabase/.branches/
 playwright-report/

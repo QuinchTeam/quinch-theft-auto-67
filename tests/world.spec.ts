@@ -9,6 +9,29 @@ import { buildings } from "../shared/terrain.js"
 import { islandMap } from "../client/src/minimap.js"
 import { lift, skyDeck } from "../shared/bgc/blocks.js"
 import { lotDistance, worldPoint } from "../shared/village.js"
+import { createDatabase } from "../server/database.js"
+import type { SavedPosition } from "../server/store.js"
+
+async function localBackend(request: APIRequestContext) {
+  const config = await (await request.get("/api/world")).json()
+  expect(Object.keys(config).sort()).toEqual(["online", "publishableKey", "url"])
+  const local = parseEnv(execFileSync("supabase", ["status", "-o", "env"], {
+    encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+  }))
+  expect(config.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
+  expect(local.API_URL).toBe(config.url)
+  const key = local.SERVICE_ROLE_KEY
+  if (!key) throw new Error("Local Supabase keys unavailable")
+  const databaseUrl = process.env.DATABASE_URL || local.DB_URL
+  if (!databaseUrl || !["127.0.0.1", "localhost", "[::1]"].includes(new URL(databaseUrl).hostname)) {
+    throw new Error("Browser tests require a local game database.")
+  }
+  return {
+    url: local.API_URL,
+    headers: { apikey: key, Authorization: "Bearer " + key },
+    db: createDatabase(databaseUrl),
+  }
+}
 
 test("anonymous connections and requests for another world are rejected", async ({ request, baseURL }) => {
   const root = (baseURL?.endsWith(":5173") ? "http://127.0.0.1:2567" : baseURL) + "/matchmake/"
@@ -20,44 +43,43 @@ async function visit(
   page: Page,
   request: APIRequestContext,
   start: Point,
-  explore: (saved: () => Promise<Point & { floor_y: number | null }>) => Promise<void>,
+  explore: (saved: () => Promise<SavedPosition>) => Promise<void>,
 ) {
-  const config = await (await request.get("/api/world")).json()
-  expect(config.url).toBe("http://127.0.0.1:54321")
-  const local = parseEnv(execFileSync("supabase", ["status", "-o", "env"], { encoding: "utf8" }))
-  expect(local.API_URL).toBe(config.url)
-  const key = local.SERVICE_ROLE_KEY
-  if (!key) throw new Error("Local Supabase keys unavailable")
-  const headers = { apikey: key, Authorization: "Bearer " + key }
+  const { db, headers, url } = await localBackend(request)
   const email = "traveler-" + randomUUID() + "@example.com",
     password = randomUUID()
-  const users = local.API_URL + "/auth/v1/admin/users"
+  const users = url + "/auth/v1/admin/users"
   const registered = await request.post(users, { headers, data: { email, password, email_confirm: true } })
   expect(registered.ok()).toBe(true)
   const { id } = await registered.json()
-  const travelers = local.API_URL + "/rest/v1/travelers"
+  expect(id).toEqual(expect.any(String))
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   try {
-    const seeded = await request.post(travelers, { headers, data: { user_id: id, ...start } })
-    expect(seeded.ok()).toBe(true)
+    await db.traveler.create({ data: { userId: id, ...start } })
     await page.goto("/")
     await page.getByLabel("Email address").fill(email)
     await page.locator('input[type="password"]').fill(password)
-    await page.getByRole("button", { name: "Play", exact: true }).click()
-    await explore(async () => {
-      const res = await request.get(travelers + "?select=x,z,floor_y&user_id=eq." + id, { headers })
-      expect(res.ok()).toBe(true)
-      const [p] = await res.json()
-      return p
-    })
+    await play(page)
+    await explore(() => db.traveler.findUniqueOrThrow({ where: { userId: id } }))
     await expect(page.getByRole("alert")).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
     await page.close()
     const cleanup = await request.delete(users + "/" + id, { headers })
+    await db.traveler.deleteMany({ where: { userId: { in: [id] } } })
+    await db.$disconnect()
     expect(cleanup.ok()).toBe(true)
   }
+}
+
+async function play(page: Page) {
+  // Headless Chromium can warp the mouse when the game takes pointer lock.
+  // Start at its resting point so movement tests face the intended street.
+  const button = page.getByRole("button", { name: "Play", exact: true })
+  await expect(button).toBeEnabled()
+  await page.mouse.move(0, 0)
+  await button.press("Enter")
 }
 
 async function leave(page: Page) {
@@ -87,14 +109,14 @@ test("Bonifacio guide, shared sky lift, rooftop save and return ride", async ({ 
     await expect(action).toHaveText(/Ride to the lobby/, { timeout: 60_000 })
     await expect(page.locator(".street")).toHaveText(/Sky deck/)
     await leave(page)
-    await expect.poll(async () => (await saved()).floor_y).toBeCloseTo(skyDeck.y)
-    await page.getByRole("button", { name: "Play", exact: true }).click()
+    await expect.poll(async () => (await saved()).floorY).toBeCloseTo(skyDeck.y)
+    await play(page)
     await expect(page.locator(".street")).toHaveText(/Sky deck/)
     await page.keyboard.press("e")
     await expect(page.getByLabel("Elevator floor")).toBeVisible()
     await expect(action).toHaveText(/Ride to the sky deck/, { timeout: 60_000 })
     await leave(page)
-    await expect.poll(async () => (await saved()).floor_y).toBeCloseTo(lift.base)
+    await expect.poll(async () => (await saved()).floorY).toBeCloseTo(lift.base)
   })
 })
 
@@ -134,7 +156,7 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     await expect(current).toContainText("Camie")
     await expect(page.getByLabel("Bow sight")).toBeVisible()
     await leave(page)
-    await page.getByRole("button", { name: "Play", exact: true }).click()
+    await play(page)
     await expect(current).toContainText("Camie")
     await page.keyboard.press("Escape")
     await page.getByRole("button", { name: "Switch character" }).click()
@@ -172,6 +194,9 @@ test("the Baguio guide opens and a swimmer saves and resumes on Burnham Lake", a
     await select.selectOption("Island Pavilion")
     await dialog.getByRole("button", { name: "Whole island" }).click()
     await expect(dialog.getByLabel("Whole island, players and landmarks")).toBeVisible()
+    // Headless Chromium moves the pointer to the origin when it locks on map close.
+    // Move there while the camera is paused so W still points toward positive Z.
+    await page.mouse.move(0, 0)
     await page.keyboard.press("m")
     await expect(page.locator(".pinned")).toHaveText("Island Pavilion")
     await page.keyboard.down("w")
@@ -179,7 +204,7 @@ test("the Baguio guide opens and a swimmer saves and resumes on Burnham Lake", a
     await page.keyboard.up("w")
     await leave(page)
     await expect.poll(async () => (await saved()).z).toBeGreaterThan(start.z + 1)
-    await page.getByRole("button", { name: "Play", exact: true }).click()
+    await play(page)
     await expect(page.locator(".street")).toHaveText("Burnham Lake")
     await leave(page)
   })
@@ -209,7 +234,7 @@ test("a traveler climbs five floors, walks on the roof and returns there after r
         return lotDistance(house, p.x, p.z)
       })
       .toBeLessThan(-0.8)
-    await page.getByRole("button", { name: "Play", exact: true }).click()
+    await play(page)
     await expect(page.getByText("1 online")).toBeVisible()
     await expect(action).toHaveCount(0)
     await leave(page)
@@ -223,7 +248,7 @@ for (const upstairs of [true, false]) {
     await visit(page, request, start, async (saved) => {
       let x = start.x
       for (let i = 0; i < 2; i++) {
-        if (i) await page.getByRole("button", { name: "Play", exact: true }).click()
+        if (i) await play(page)
         await expect(page.locator(".location")).toContainText("Pantalan")
         await expect(page.locator(".neighborhood")).toHaveText("Azotea")
         if (upstairs && i) await expect(page.locator(".street")).toHaveText("Veranda")
@@ -235,7 +260,7 @@ for (const upstairs of [true, false]) {
         const pos = await saved()
         expect(Math.abs(pos.x - veranda.x)).toBeLessThan(veranda.width / 2)
         expect(pos.z).toBeCloseTo(veranda.z)
-        expect(pos.floor_y).toBeCloseTo(floor)
+        expect(pos.floorY).toBeCloseTo(floor)
         x = pos.x
       }
     })
@@ -246,16 +271,11 @@ test("friends join the same island, share the fire and resume after sign-in", as
   browser,
   request,
 }) => {
-  const config = await (await request.get("/api/world")).json()
-  expect(config.url).toBe("http://127.0.0.1:54321")
-  expect(Object.keys(config).sort()).toEqual(["online", "publishableKey", "url"])
+  const { db, headers, url } = await localBackend(request)
 
   const password = randomUUID()
   const errors: string[] = []
   const created: string[] = []
-  const local = parseEnv(execFileSync("supabase", ["status", "-o", "env"], { encoding: "utf8" }))
-  expect(local.API_URL).toBe(config.url)
-  if (!local.ANON_KEY || !local.SERVICE_ROLE_KEY) throw new Error("Local Supabase keys unavailable")
   async function register(page: Page, name: string) {
     page.on("pageerror", (error) => errors.push(error.message))
     const email = `${name}-${randomUUID()}@example.com`
@@ -264,10 +284,11 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await page.getByLabel("Traveler name").fill(name)
     await page.getByLabel("Email address").fill(email)
     await page.getByPlaceholder("At least 8 characters").fill(password)
-    const registered = page.waitForResponse((response) =>
-      response.url().startsWith(config.url + "/auth/v1/signup"),
-    )
-    await page.locator("form").getByRole("button", { name: "Create account" }).click()
+    const registered = page.waitForResponse((response) => response.url().startsWith(url + "/auth/v1/signup"))
+    const submit = page.locator("form").getByRole("button", { name: "Create account" })
+    await expect(submit).toBeEnabled()
+    await page.mouse.move(0, 0)
+    await submit.press("Enter")
     const { user } = await (await registered).json()
     expect(user.email).toBe(email.toLowerCase())
     created.push(user.id)
@@ -290,6 +311,7 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await first.keyboard.press("m")
     const atlas = first.getByRole("dialog", { name: "Island map" })
     await expect(atlas.getByLabel("Whole island, players and landmarks")).toBeVisible()
+    await first.mouse.move(0, 0)
     await first.keyboard.press("m")
     await expect(atlas).toHaveCount(0)
     await first.keyboard.press("Escape")
@@ -299,10 +321,12 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await expect(menu.getByRole("button", { name: "Enter fullscreen" })).toBeVisible()
     await menu.getByRole("button", { name: "Island map" }).click()
     await expect(atlas).toBeVisible()
-    await atlas.getByRole("button", { name: "Close map" }).click()
+    await first.mouse.move(0, 0)
+    await atlas.getByRole("button", { name: "Close map" }).press("Enter")
     await expect(atlas).toHaveCount(0)
     await first.keyboard.press("Escape")
-    await menu.getByRole("button", { name: "Resume" }).click()
+    await first.mouse.move(0, 0)
+    await menu.getByRole("button", { name: "Resume" }).press("Enter")
     await expect(menu).toHaveCount(0)
     const fire = first.locator(".action")
     const previous = await fire.innerText()
@@ -315,17 +339,23 @@ test("friends join the same island, share the fire and resume after sign-in", as
     // sight behind the camera and then to its left. Releasing keeps the aim.
     await first.keyboard.press("1")
     const sight = first.getByLabel("Bow sight")
-    const bearing = () => sight.evaluate((el) => parseFloat(el.style.getPropertyValue("--bearing")))
+    async function expectBearing(target: number) {
+      await expect.poll(async () => {
+        const angle = await sight.evaluate((el) => parseFloat(el.style.getPropertyValue("--bearing")))
+        // The same direction can cross the -π/π seam as the camera turns.
+        return Math.atan2(Math.sin(angle - target), Math.cos(angle - target))
+      }).toBeCloseTo(0)
+    }
     await first.keyboard.press("c")
     await first.keyboard.down("s")
-    await expect.poll(bearing).toBeCloseTo(Math.PI)
+    await expectBearing(Math.PI)
     await first.keyboard.up("s")
     await first.keyboard.press("z")
     await first.keyboard.down("a")
-    await expect.poll(bearing).toBeCloseTo(-Math.PI / 2)
+    await expectBearing(-Math.PI / 2)
     await expect(fire).toBeHidden()
     await first.keyboard.up("a")
-    await expect.poll(bearing).toBeCloseTo(-Math.PI / 2)
+    await expectBearing(-Math.PI / 2)
     await first.keyboard.press("z")
     await first.keyboard.press("Backquote")
     // S moved the traveler south of camp. On the full map, scan across
@@ -367,10 +397,10 @@ test("friends join the same island, share the fire and resume after sign-in", as
   } finally {
     await first.close()
     await second.close()
+    await db.traveler.deleteMany({ where: { userId: { in: created } } })
+    await db.$disconnect()
     for (const id of created) {
-      const result = await request.delete(`${local.API_URL}/auth/v1/admin/users/${id}`, {
-        headers: { apikey: local.ANON_KEY, Authorization: `Bearer ${local.SERVICE_ROLE_KEY}` },
-      })
+      const result = await request.delete(`${url}/auth/v1/admin/users/${id}`, { headers })
       expect(result.ok()).toBe(true)
     }
   }

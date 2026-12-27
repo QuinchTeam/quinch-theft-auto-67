@@ -1,4 +1,4 @@
-import { Room, ServerError, type Client } from "@colyseus/core"
+import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core"
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
 import { defaultCharacter, isCharacter } from "../shared/characters.js"
 import { Simulation } from "./simulation.js"
@@ -6,29 +6,30 @@ import { populate } from "./driving.js"
 import { liftAt } from "../shared/surfaces.js"
 import { Player, WorldState } from "./state.js"
 import { feet } from "./movement.js"
-import type { Identity, SavedPosition, Store } from "./store.js"
+import type { Authenticate, Identity } from "./auth.js"
+import type { SavedPosition, Store } from "./store.js"
 
 type Traveler = Client<{ auth: Identity }>
 
-export function worldRoom(store: Store) {
+export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenEmpty = false) {
   return class WorldRoom extends Room<{ state: WorldState; client: Traveler }> {
     state = new WorldState()
     maxClients = PLAYER_LIMIT
     maxMessagesPerSecond = 45
-    autoDispose = false
+    autoDispose = disposeWhenEmpty
     private sessions = new Map<string, string>()
     private simulation = new Simulation(
       this.state.players,
       (effect) => this.broadcast("effect", effect),
-      () => performance.now(),
+      () => this.clock.elapsedTime,
       this.state,
     )
     private changed = new Map<string, SavedPosition>()
     private saving = Promise.resolve()
     private changingFire = false
 
-    static async onAuth(token: string) {
-      return store.authenticate(token)
+    static async onAuth(token: string, _options: unknown, context: AuthContext) {
+      return authenticate(token, context.headers)
     }
 
     async onCreate() {
@@ -72,7 +73,7 @@ export function worldRoom(store: Store) {
             !p.car &&
             (last?.x !== p.x || last.z !== p.z || last.lift !== p.lift)
           )
-            this.changed.set(id, { x: p.x, z: p.z, floor_y: feet(p) })
+            this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
         }
       }, 50)
       this.clock.setInterval(() => this.save(), 10_000)
@@ -100,7 +101,7 @@ export function worldRoom(store: Store) {
             stance: "stand",
             sprint: false,
             jump: 0,
-            lift: liftAt(start.x, start.z, point?.floor_y ?? undefined),
+            lift: liftAt(start.x, start.z, point?.floorY ?? undefined),
             climbing: false,
             weapon: 0,
             aiming: false,
@@ -120,7 +121,7 @@ export function worldRoom(store: Store) {
       const driving = p?.car
       this.simulation.remove(client.sessionId)
       const id = this.sessions.get(client.sessionId)
-      if (id && driving && p) this.changed.set(id, { x: p.x, z: p.z, floor_y: feet(p) })
+      if (id && driving && p) this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
       this.state.players.delete(client.sessionId)
       await this.save()
       this.sessions.delete(client.sessionId)
@@ -132,7 +133,7 @@ export function worldRoom(store: Store) {
         .then(async () => {
           const batch = [...this.changed]
           if (!batch.length) return
-          await store.savePositions(batch.map(([user_id, point]) => ({ user_id, ...point })))
+          await store.savePositions(batch.map(([userId, point]) => ({ userId, ...point })))
           for (const [id, point] of batch) {
             if (this.changed.get(id) === point) this.changed.delete(id)
           }

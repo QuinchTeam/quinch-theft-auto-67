@@ -1,6 +1,11 @@
 node_modules
+.git
+server/generated
 dist
 .env*
+.dev.vars*
+.secrets*
+.wrangler
 supabase/.*
 test-results
 *.local

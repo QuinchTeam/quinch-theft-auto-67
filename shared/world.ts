@@ -22,11 +22,9 @@ export interface Point {
   z: number
 }
 
-export interface PublicConfig {
-  url: string
-  publishableKey: string
-  online: number
-}
+export type PublicConfig =
+  | { auth: "better-auth"; online: number }
+  | { url: string; publishableKey: string; online: number }
 
 export function nearFire({ x, z }: Point) {
   return Math.hypot(x, z) <= FIRE_RADIUS

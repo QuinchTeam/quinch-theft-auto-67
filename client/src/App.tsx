@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState, type FormEvent } from "react"
-import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js"
+import { connectAccounts, type Accounts, type Session } from "./accounts.js"
 import type { Room } from "@colyseus/sdk"
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Play, UserRound, UsersRound } from "lucide-react"
 import { PLAYER_LIMIT, WORLD_NAME, type PublicConfig } from "../../shared/world.js"
@@ -10,7 +10,7 @@ const Game = lazy(() => import("./Game.js"))
 export type WorldConnection = Room<unknown, WorldState>
 
 export function App() {
-  const [auth, setAuth] = useState<SupabaseClient>()
+  const [auth, setAuth] = useState<Accounts>()
   const [session, setSession] = useState<Session | null>(null)
   const [online, setOnline] = useState<number | null>()
   const [register, setRegister] = useState(false)
@@ -21,30 +21,33 @@ export function App() {
 
   useEffect(() => {
     let disposed = false
-    let unsubscribe: (() => void) | undefined
-    let client: SupabaseClient | undefined
+    let client: Accounts | undefined
+    let refreshing = false
     async function refresh() {
+      if (refreshing) return
+      refreshing = true
       try {
         const response = await fetch("/api/world")
         if (!response.ok) throw new Error("Offline")
         const config: PublicConfig = await response.json()
         if (disposed) return
         if (!client) {
-          client = createClient(config.url, config.publishableKey)
-          const { data } = client.auth.onAuthStateChange((_, next) => setSession(next))
-          unsubscribe = () => data.subscription.unsubscribe()
+          client = await connectAccounts(config, (next) => { if (!disposed) setSession(next) })
+          if (disposed) return client.dispose()
           setAuth(client)
         }
         setOnline(config.online)
       } catch {
         if (!disposed) setOnline(null)
+      } finally {
+        refreshing = false
       }
     }
     void refresh()
     const interval = window.setInterval(refresh, 15_000)
     return () => {
       disposed = true
-      unsubscribe?.()
+      client?.dispose()
       clearInterval(interval)
     }
   }, [])
@@ -60,11 +63,7 @@ export function App() {
         const data = new FormData(event.currentTarget)
         const email = String(data.get("email")).trim()
         const password = String(data.get("password"))
-        const result = register
-          ? await auth.auth.signUp({ email, password, options: { data: { name: String(data.get("name")).trim() } } })
-          : await auth.auth.signInWithPassword({ email, password })
-        if (result.error) throw result.error
-        current = result.data.session
+        current = await auth.enter(email, password, register ? String(data.get("name")).trim() : undefined)
         if (!current) {
           setRegister(false)
           setMessage("Check your inbox to confirm your account, then sign in.")
@@ -72,8 +71,10 @@ export function App() {
         }
       }
       const { Client, CloseCode } = await import("@colyseus/sdk")
-      const client = new Client(import.meta.env.DEV ? "http://127.0.0.1:2567" : location.origin)
-      client.auth.token = current.access_token
+      // Better Auth uses an HttpOnly cookie. Legacy bearer tokens are sent only on matchmaking.
+      const client = new Client(import.meta.env.DEV ? "http://127.0.0.1:2567" : location.origin, {
+        headers: current.access_token ? { Authorization: `Bearer ${current.access_token}` } : {},
+      })
       const connection = await client.join<WorldState>("world", { character: preferredCharacter(current.user.id) })
       connection.reconnection.enabled = false
       connection.onLeave(code => {
@@ -82,6 +83,7 @@ export function App() {
       })
       setRoom(connection)
     } catch (error) {
+      if (error && typeof error === "object" && "code" in error && error.code === 401) setSession(null)
       const text = error instanceof Error ? error.message : "Couldn't enter the world. Try again."
       setMessage(text.includes("no rooms found") ? "The world is full. Try again later." : text)
     } finally {
@@ -152,9 +154,16 @@ export function App() {
                   <><Play fill="currentColor" /> Play</>
                 )}
               </button>
-              {session && <button className="sign-out" type="button" onClick={async () => {
-                await auth?.auth.signOut({ scope: "local" })
-                switchTab(false)
+              {session && <button className="sign-out" type="button" disabled={busy} onClick={async () => {
+                setBusy(true)
+                try {
+                  await auth?.signOut()
+                  switchTab(false)
+                } catch {
+                  setMessage("Couldn't sign out. Please try again.")
+                } finally {
+                  setBusy(false)
+                }
               }}>Sign out</button>}
             </form>
           </section>

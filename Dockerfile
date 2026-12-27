@@ -1,13 +1,16 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 RUN npm install --global pnpm@10.29.3
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml prisma7.config.ts ./
+COPY prisma ./prisma
 RUN pnpm install --frozen-lockfile
 COPY tsconfig*.json vite.config.ts ./
 COPY server ./server
+COPY cloudflare ./cloudflare
 COPY shared ./shared
 COPY client ./client
-RUN pnpm build && pnpm prune --prod
+RUN pnpm build && pnpm prune --prod --ignore-scripts
 
 FROM node:22-bookworm-slim
 WORKDIR /app
