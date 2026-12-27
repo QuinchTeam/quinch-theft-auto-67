@@ -6,6 +6,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { createAccounts } from "../server/accounts.js"
 import { createDatabase } from "../server/database.js"
 import { createStore } from "../server/store.js"
+import { checkWorker } from "./hosted.js"
 
 test("Prisma stores the world on an empty PostgreSQL server without Supabase", async (t) => {
   // Keep all writes in a disposable container even if .env points at production.
@@ -111,6 +112,7 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
 
       await store.savePositions([{ userId: first, x: 99999, z: 0, floorY: 0 }])
       assert.equal(await store.loadPosition(first), undefined)
+      await t.test("Cloudflare admits both accounts to the same world and restores a save", () => checkWorker(url))
     } finally {
       await db.$disconnect()
     }

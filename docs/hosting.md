@@ -21,6 +21,8 @@ For a local Cloudflare runtime, put a **test** database URL, a separate `BETTER_
 
 The [Wrangler config](../wrangler.jsonc) sets the [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and its Better Auth origin. Update both together if the hostname changes. The game uses [Workers and SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/). The free plan has daily request and duration limits. Sustained multiplayer traffic can exhaust those limits.
 
+Run `pnpm test:db` with Docker available to test migrations, account creation, session revocation and two players joining a local Cloudflare runtime. The test creates a disposable PostgreSQL 17 database and discards its test accounts and saves on exit. It needs no provider login.
+
 To publish, authenticate Wrangler for the correct account. For a first deployment, use a private JSON file outside the repository with exactly `DATABASE_URL` and `BETTER_AUTH_SECRET`. Only pass the pooled runtime URL. Use the direct connection for migrations on a trusted machine.
 
 ```sh
