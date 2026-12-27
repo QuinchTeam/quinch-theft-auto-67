@@ -28,7 +28,7 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - Messages can contain up to 180 characters. The feed keeps the last 60 messages, kills, joins, departures and kicks combined. It clears when the last player leaves.
 - The server warns after 4½ minutes of inactivity and disconnects after 5 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
 - Open **M** and pin the nearest available car. Press **F** beside it to drive. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. **F** stops the car and lets you out.
-- Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Open **M** and choose **Metro Manila guide** to pin skyways, markets, train stations and sewer stairs.
+- Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Press **M** and choose **Metro Manila guide**. Pin **Pier 06** for the docks, **Duyan** for the rooftop court or **Mabuhay Skyway** for the highway ramp.
 - At speed, a crest can launch the car. Steering and braking resume on landing. You can cross rough ground and shallows. Deep water floods the engine. Press **F** to swim out.
 
 ## Project layout and asset checks
@@ -40,6 +40,9 @@ Run `pnpm trees` for placement counts, triangle counts and texture sizes. The [t
 ## Screenshots
 
 <p align="center">
+  <img src="docs/screenshots/metro-drive.webp" alt="A yellow GT approaching the Araw ramp between glass towers in Metro Manila" width="49%">
+  <img src="docs/screenshots/metro-bay.webp" alt="Sailboats behind the palm-lined Manila Bay promenade at sunset" width="49%">
+  <br>
   <img src="docs/screenshots/maharlika.webp" alt="Quinch crossing the Maharlika Skybridge from BGC to Metro Manila" width="49%">
   <img src="docs/screenshots/hagdan-plaza.webp" alt="Commuters and food stalls on the upper deck of Hagdan Plaza" width="49%">
   <br>

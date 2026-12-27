@@ -15,6 +15,8 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Site layouts, district landmarks and streaming | [world/districts](../client/src/world/districts/) |
 | Animated pedestrians, walking paths and shop staff | [city residents](../client/src/world/districts/people.ts), [Metro Manila](../client/src/world/districts/metro/people.ts), [BGC](../client/src/world/districts/bgc/people.ts) |
 | Metro Manila roads, buildings, sewers, bridges and guide | [shared/metro](../shared/metro/), [district meshes](../client/src/world/districts/metro/), [river bridges](../client/src/world/infrastructure/river-bridges.ts), [guide](../client/src/ui/map/manila-map.ts) |
+| Metro coastline, port, gardens and paving | [survey](../shared/metro/survey.ts), [bay](../shared/metro/bay.ts), [parks](../shared/metro/gardens.ts), [sidewalks](../shared/metro/sidewalks.ts) |
+| Condos, shop interiors and facade details | [floor plans](../shared/metro/residences.ts), [store fixtures](../shared/metro/chains.ts), [building shells](../client/src/world/districts/metro/cladding.ts), [nearby details](../client/src/world/districts/metro/closeups.ts) |
 | Geometry, lighting, materials, pixel scale and level of detail (LOD) | [rendering](../client/src/rendering/) |
 | People, vehicles, movement and effects | [characters](../client/src/characters/), [vehicles](../client/src/vehicles/), [animation](../client/src/animation/), [effects](../client/src/effects/) |
 | Camera, controls and local settings | [camera](../client/src/camera/), [input](../client/src/input/), [preferences](../client/src/preferences/) |
@@ -59,7 +61,7 @@ Run `pnpm assets` from the project root. The client build runs the same checks a
 - **[Landscape](../scripts/assets/landscape.ts)** checks every rock, shoreline and lily placement, plus representative grass, flower bed and terrain meshes. It checks both graphics profiles, compares boulders with collision data and verifies when small details disappear.
 - **[Water](../scripts/assets/water.ts)** checks registered pools and streams, shoreline tiles, open sea and splash geometry. The Manila samples cover the river crossing, open estero, covered sewer and flood bypass. The audit verifies waterlines, jet landings, switching distances and triangle budgets.
 - **[Districts](../scripts/assets/districts.ts)** measures Baguio features, BGC blocks and street batches, Smokey Mountain patches and Pantalan houses. Each visible tier must draw valid geometry within its budget. Triangle counts may stay level or fall with distance. Limits round up from measured counts per site or tree mesh.
-- **[Metro Manila](../scripts/assets/manila.ts)** checks the city's tile catalog, representative meshes, sign atlas and train geometry. The [guide tests](../tests/manila-guide.test.ts) trace car routes, map selections and pedestrian paths at their actual heights.
+- **[Metro Manila](../scripts/assets/manila.ts)** checks the city's tile catalog, sign atlas, station geometry and building details at street, middle and rooftop heights. The [district checks](metro.md#district-checks) cover both directions of each skyway, stairs, pier routes, shop entrances and map selections.
 
 The shared [mesh checks](../scripts/assets/mesh.ts) build each audited form twice and compare positions, normals, colors, indices and any texture coordinates. The paint check verifies that the running materials bind the shared texture with the expected dimensions, wrapping, sampling and mipmaps.
 
