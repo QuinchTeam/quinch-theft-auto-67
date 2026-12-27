@@ -1,10 +1,12 @@
 import type { Lot } from "./blocks.js"
+import { branchAt, chainInterior } from "./chains.js"
 
 // A room and its collision boxes use one furniture list in local coordinates.
 // Every layout keeps a central aisle through to the far side of the shop.
 export type Item = {
   type:
     | "counter"
+    | "chiller"
     | "table"
     | "shelf"
     | "bed"
@@ -25,6 +27,8 @@ export const wall = 0.32
 export const lobby = 4.48
 export const door = (b: Lot) => Math.max(2.48, Math.min(6.4, b.width * 0.44))
 export function furnish(b: Lot) {
+  const branch = branchAt(b)
+  if (branch) return chainInterior(branch)
   const furniture: Item[] = []
   const w = b.width * 0.5,
     d = b.depth * 0.5
@@ -101,8 +105,49 @@ export function furnish(b: Lot) {
 }
 
 export type Stack = { x: number; z: number; start: number; end: number; w: number; d: number; angle: number }
-// Broken silhouettes with real setbacks. Each box defines both a facade and
-// a foothold, including the voids of the arch, sky gate and twin towers.
+// A rounded setback extrudes a rectangle with the same number of facets
+// around each corner. The renderer and climbable solids use this survey.
+export function towerCorner(b: Lot, p: Stack) {
+  const span = Math.min(p.w, p.d)
+  if (span < 3.4 || b.use === "condo") return { radius: 0, facets: 0 }
+  const curve = b.form === "ribbon" || b.form === "twin" || (b.form === "helix" && b.landmark)
+  if (curve) return { radius: Math.min(11, span * 0.394), facets: span >= 13 ? 4 : 3 }
+  if (b.form === "crown" || (b.form === "shelf" && b.paint % 2 === 0))
+    return { radius: Math.min(7, span * 0.252), facets: 2 }
+  return { radius: Math.min(4.65, span * (b.form === "blade" ? 0.276 : 0.142)), facets: 1 }
+}
+
+// A cross fills the straight sides. An inscribed rectangle spans each
+// corner chord and its opposite edge, so every point of the polygon is
+// supported without leaving an invisible square ledge beyond the curve.
+export function stackFootprint(b: Lot, p: Stack): Stack[] {
+  const { radius, facets } = towerCorner(b, p)
+  if (!radius) return [p]
+  const w = p.w - 2 * radius
+  const d = p.d - 2 * radius
+  const parts = [
+    { ...p, w },
+    { ...p, d },
+  ]
+  const half = Math.PI / (4 * facets)
+  const c = Math.cos(p.angle),
+    s = Math.sin(p.angle)
+  const width = 2 * radius * Math.cos(half)
+  const depth = 2 * radius * Math.sin(half)
+  for (const sx of [-1, 1])
+    for (const sz of [-1, 1]) {
+      const u = (sx * w) / 2,
+        v = (sz * d) / 2
+      const x = p.x + u * c - v * s,
+        z = p.z + u * s + v * c
+      for (let i = 0; i < facets; i++)
+        parts.push({ ...p, x, z, w: width, d: depth, angle: p.angle + sx * sz * (2 * i + 1) * half })
+    }
+  return parts
+}
+
+// Broken silhouettes with real setbacks, including the voids of the arch,
+// sky gate and twin towers.
 export function stack(b: Lot) {
   const parts: Stack[] = []
   const w = b.width,

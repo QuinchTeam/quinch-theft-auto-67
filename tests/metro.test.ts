@@ -9,7 +9,7 @@ import { trainAt } from "../client/src/world/districts/metro/transport.js"
 import { Fleet, roadClear } from "../server/driving.js"
 import { Car, Player, WorldState } from "../server/state.js"
 import { cityBounds } from "../shared/bgc/roads.js"
-import { chassisY, wheelbase } from "../shared/driving.js"
+import { chassisY, topSpeed, wheelbase } from "../shared/driving.js"
 import { landmarks, manilaLots } from "../shared/metro/blocks.js"
 import {
   canalZ,
@@ -29,7 +29,7 @@ import {
   manilaStreets,
   plazas,
 } from "../shared/metro/roads.js"
-import { skyways } from "../shared/metro/skyways.js"
+import { skyways, type Skyway } from "../shared/metro/skyways.js"
 import { cables, streetProps } from "../shared/metro/street.js"
 import { crossings, lineZ, quayStair, spans, stations, trackY, upperSquare } from "../shared/metro/transit.js"
 import { worldPoint } from "../shared/plots.js"
@@ -234,19 +234,63 @@ test("both curb lanes, diagonals, the rotonda and elevated mergers clear a GT", 
   }
 })
 
-test("a server car can take every skyway and curved interchange in either direction", () => {
+function lane(path: Skyway["points"], offset: number) {
+  return path.map(({ x, y, z }, i) => {
+    const prev = path[Math.max(0, i - 1)]
+    const next = path[Math.min(path.length - 1, i + 1)]
+    const angle = Math.atan2(next.x - prev.x, next.z - prev.z)
+    return { x: x + Math.cos(angle) * offset, y, z: z - Math.sin(angle) * offset }
+  })
+}
+
+// Keep steering through the merge, starting and finishing 60 m out on
+// the straight decks. Both connectors link an east-west road to a north-south one.
+function merges(path: Skyway["points"]) {
+  const a = path[0],
+    b = path.at(-1)!
+  const run = Array.from({ length: 12 }, (_, i) => 5 + 5 * i)
+  return [
+    ...run.toReversed().map((d) => ({ ...a, x: a.x + d * Math.sign(a.x - b.x) })),
+    ...path,
+    ...run.map((d) => ({ ...b, z: b.z + d * Math.sign(b.z - a.z) })),
+  ]
+}
+
+function* drivingLines(r: Skyway) {
+  for (const path of [r.points, r.points.toReversed()]) {
+    yield { route: path, irregular: false, offset: 0, speed: r.fork ? 24 : 32 }
+    if (!r.fork) continue
+    // A car following a bend crosses the seams at a different angle in
+    // each lane. Follow the tangent on either side of each survey point.
+    for (const side of [-1, 1]) {
+      const offset = side * (r.width / 2 - 1.85)
+      const route = lane(path, offset)
+      // The short vertical curves can unload a fast car even when the
+      // centre line is safe. Test both edges at speed in both directions.
+      for (const speed of [22, 40]) yield { route, irregular: true, offset, speed }
+      for (const speed of [24, topSpeed]) yield { route, irregular: false, offset, speed }
+    }
+  }
+  if (r.fork) {
+    const full = merges(r.points)
+    for (const path of [full, full.toReversed()])
+      for (const offset of [-2.25, 2.25])
+        yield { route: lane(path, offset), irregular: false, offset, speed: topSpeed }
+  }
+}
+
+test("a server car can take every skyway and both lanes of each interchange in either direction", () => {
+  const deltas = [0.039, 0.043, 0.062, 0.077, 0.018, 0.061]
   for (const r of skyways)
-    for (const reverse of [false, true]) {
-      const route = reverse ? r.points.slice().reverse() : r.points
+    for (const { route, irregular, offset, speed } of drivingLines(r)) {
       const a = route[0],
         b = route.at(-1)!
       const yaw = Math.atan2(route[1].x - a.x, route[1].z - a.z)
-      const cornerSpeed = 24
       const world = new WorldState()
       const car = new Car({
         ...a,
         yaw,
-        speed: r.fork ? cornerSpeed : 32,
+        speed,
         steer: 0,
         driver: "driver",
         braking: false,
@@ -290,11 +334,14 @@ test("a server car can take every skyway and curved interchange in either direct
           const turn = Math.atan2(dx, dz) - car.yaw
           const angle = Math.atan2(2 * wheelbase * Math.sin(turn), Math.hypot(dx, dz))
           wall.x = angle / (0.565 / (1 + car.speed ** 2 * 0.011))
-          wall.z = car.speed < cornerSpeed ? 0.75 : 0
+          wall.z = car.speed < speed ? 0.75 : 0
         }
         fleet.input("driver", p, { action: "move", wall })
-        fleet.step(0.05)
-        if (r.fork) assert.ok(!car.airborne, r.name + " launched at a concrete seam")
+        fleet.step(irregular ? deltas[i % deltas.length] : 0.05)
+        if (car.airborne || car.speed === 0)
+          assert.fail(
+            `${r.name} at ${speed} m/s and ${offset.toFixed(2)} m offset lost contact or stalled at ${car.x}, ${car.z}`,
+          )
         top = Math.max(top, car.y)
         if (Math.hypot(car.x - b.x, car.z - b.z) < 1.4) break
       }

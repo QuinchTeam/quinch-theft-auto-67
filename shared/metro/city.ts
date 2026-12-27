@@ -1,7 +1,10 @@
 import type { Solid } from "../baguio/city.js"
 import { plot, worldPoint } from "../plots.js"
+import { baySolids } from "./bay.js"
 import { manilaLots, manilaTrees } from "./blocks.js"
-import { door, furnish, lobby, stack, wall } from "./interiors.js"
+import { branchAt } from "./chains.js"
+import { door, furnish, lobby, stack, stackFootprint, wall } from "./interiors.js"
+import { residence, residenceSolids } from "./residences.js"
 import { streetProps } from "./street.js"
 import { barriers, columns, retainingWalls, roadSignSolids, spans, stationFixtures } from "./transit.js"
 
@@ -10,6 +13,7 @@ export { isManilaDeck, manilaDeck } from "./transit.js"
 // All the layered floors are thin slabs. Only foundations, walls, furniture
 // and columns belong to roofLevel. A commuter below an arcade stays below it.
 export const manilaSolids: Solid[] = [
+  ...baySolids,
   ...spans,
   ...barriers,
   ...columns,
@@ -17,7 +21,10 @@ export const manilaSolids: Solid[] = [
   ...stationFixtures,
   ...roadSignSolids,
 ]
-for (const b of manilaLots) {
+for (const lot of manilaLots) {
+  const residential = lot.use === "condo"
+  if (residential) residenceSolids(lot, manilaSolids)
+  const b = residential ? residence(lot).hall : lot
   function part(
     x: number,
     z: number,
@@ -33,9 +40,14 @@ for (const b of manilaLots) {
   }
   const w = b.width,
     d = b.depth
-  part(0, 0, w, d, b.podium, b.open ? lobby : -Infinity, 0, true)
-  for (const p of stack(b)) part(p.x, p.z, p.w, p.d, p.end, p.start, p.angle, true)
+  if (!residential) {
+    part(0, 0, w, d, b.podium, b.open ? lobby : -Infinity, 0, true)
+    for (const shaft of stack(b))
+      for (const p of stackFootprint(b, shaft)) part(p.x, p.z, p.w, p.d, p.end, p.start, p.angle, true)
+  }
   if (!b.open) continue
+  if (residential) part(0, -d / 2 + wall / 2, door(b), wall, lobby, 2.7)
+  if (branchAt(b)) part(0, -d / 2 + wall / 2, door(b), wall, lobby, 2.65)
   for (const side of [-1, 1]) {
     part(side * (w - wall) * 0.5, 0, wall, d, lobby)
     for (const face of [-1, 1]) {

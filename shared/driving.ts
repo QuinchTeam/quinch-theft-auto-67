@@ -69,9 +69,15 @@ export function boardingCar<T extends Auto>(
   // mask a reachable car on this road.
   return nearestCar(cars, p, boardingReach, (c) => {
     if (Math.abs(chassisY(c.x, c.z, c.y) - y) > 1.45) return false
+    let step = y
     for (const t of [0.2, 0.4, 0.6, 0.8]) {
-      const x = p.x + (c.x - p.x) * t, z = p.z + (c.z - p.z) * t
-      if (streetDeck(x, z, y) > -Infinity ? !canStep(x, z, y) : !canStand({ x, z })) return false
+      const x = p.x + (c.x - p.x) * t,
+        z = p.z + (c.z - p.z) * t
+      const deck = streetDeck(x, z, step)
+      if (deck > -Infinity ? !canStep(x, z, step) : !canStand({ x, z })) return false
+      // A door across the steep Araw turn can be half a metre higher than
+      // the player's feet. Follow the ramp one stride at a time.
+      if (Math.abs(deck - step) < 0.39) step = deck
     }
     return true
   })

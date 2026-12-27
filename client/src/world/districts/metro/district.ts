@@ -3,7 +3,6 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { Solid } from "../../../../../shared/baguio/city.js"
 import { manilaLots, type Lot } from "../../../../../shared/metro/blocks.js"
-import { avenueX, streetZ } from "../../../../../shared/metro/roads.js"
 import { cables, streetProps, type Prop } from "../../../../../shared/metro/street.js"
 import {
   barriers,
@@ -19,13 +18,16 @@ import {
   type RoadSign,
 } from "../../../../../shared/metro/transit.js"
 import { Geometry } from "../../../rendering/geometry.js"
+import { baySites, drawBaySite, type BaySite } from "./bay.js"
+import { closeGeometry, closeups } from "./closeups.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
 import { manilaMaterial, signs } from "./material.js"
+import { walkSites, drawWalkSite, type WalkSite } from "./sidewalks.js"
+import { junction, junctions, type Junction } from "./signals.js"
 import { droop, prop } from "./streetscape.js"
 import { tower } from "./towers.js"
 import {
   concretePier,
-  junction,
   overhead,
   parapet,
   place,
@@ -41,7 +43,10 @@ export type Tile = {
   z: number
   reach: number
   tall: boolean
+  roof: number
   lots: Lot[]
+  shore: BaySite[]
+  sidewalks: WalkSite[]
   props: Prop[]
   decks: ManilaDeck[]
   cables: [Prop, Prop][]
@@ -50,7 +55,7 @@ export type Tile = {
   supports: Solid[]
   stops: (typeof stations)[number][]
   signs: RoadSign[]
-  lights: [number, number][]
+  lights: Junction[]
 }
 
 // Keep the skyline batched. The render loop visits a few hundred 72 m blocks,
@@ -68,7 +73,10 @@ function cell(p: { x: number; z: number }, size = 0) {
       z: j * 72 + 36,
       reach: 0,
       tall: false,
+      roof: 75,
       lots: [],
+      shore: [],
+      sidewalks: [],
       props: [],
       decks: [],
       cables: [],
@@ -88,8 +96,15 @@ function cell(p: { x: number; z: number }, size = 0) {
 for (const b of manilaLots) {
   const t = cell(b, Math.hypot(b.width, b.depth) * 0.5)
   t.lots.push(b)
+  t.roof = Math.max(t.roof, b.y + b.height + 4)
   if (b.height > 48) t.tall = true
 }
+for (const site of baySites) {
+  const t = cell(site, site.reach)
+  t.shore.push(site)
+  if (site.kind === "gantry" || site.kind === "freighter") t.tall = true
+}
+for (const p of walkSites) cell(p, p.reach).sidewalks.push(p)
 for (const s of spans) {
   const t = cell(s, Math.hypot(s.width, s.depth) * 0.5)
   t.decks.push(s)
@@ -102,13 +117,13 @@ for (const w of retainingWalls) cell(w).walls.push(w)
 for (const c of cables) cell({ x: (c[0].x + c[1].x) * 0.5, z: (c[0].z + c[1].z) * 0.5 }, 17).cables.push(c)
 for (const s of stations) cell(s, 36).stops.push(s)
 for (const s of roadSigns) cell(s, s.width * 0.5).signs.push(s)
-for (const [i, x] of avenueX.entries())
-  for (const [j, z] of streetZ.entries()) cell({ x, z }, 15).lights.push([i, j])
+for (const site of junctions) cell(site, site.reach).lights.push(site)
 
 type ManilaDetail = Detail | "skyline"
 export function manilaGeometry(t: Tile, detail: ManilaDetail) {
   const d = detail === "skyline" ? 0 : detail
   const g = new Geometry()
+  for (const p of t.shore) drawBaySite(g, p, d)
   for (const b of t.lots) place(g, b.x, b.y, b.z, b.angle, (f) => tower(f.g, b, detail))
   for (const s of t.decks) platform(g, s, d)
   for (const p of t.supports) concretePier(g, p, d)
@@ -120,9 +135,10 @@ export function manilaGeometry(t: Tile, detail: ManilaDetail) {
     place(g, p.x, p.y, p.z, p.angle, (f) => prop(f.g, p, d))
   }
   if (d) {
+    for (const walk of t.sidewalks) drawWalkSite(g, walk, d)
     for (const p of t.guards) parapet(g, p, d)
     for (const [a, b] of t.cables) droop(g, a, b, d)
-    for (const [i, j] of t.lights) junction(g, i, j, d)
+    for (const site of t.lights) junction(g, site, d)
   }
   return g
 }
@@ -135,6 +151,14 @@ type Cell = {
 }
 export function streamManila(m: Material, software: boolean) {
   const ranges = lodRanges("bgcDense", software)
+  const trim = closeups(software)
+  function closeMesh(b: Lot, center: number) {
+    const g = closeGeometry(b, center)
+    if (!g.indices.length) return
+    const mesh = g.mesh("Metro Manila / " + b.id + " / level " + center, m)
+    mesh.freezeWorldMatrix()
+    return mesh
+  }
   const active: Cell[] = manilaTiles.map((tile) => ({ tile, level: -1, target: -1, distance: Infinity }))
   let oldX = Infinity,
     oldZ = Infinity,
@@ -148,6 +172,7 @@ export function streamManila(m: Material, software: boolean) {
       oldZ = z
       oldY = y
       toLoad = []
+      const nearby: Lot[][] = []
       for (const item of active) {
         const t = item.tile
         const distance = Math.hypot(x - t.x, z - t.z) - t.reach
@@ -156,7 +181,13 @@ export function streamManila(m: Material, software: boolean) {
         const previous = item.level === "skyline" ? 0 : item.level
         if (distance > far + (previous >= 0 ? 32 : 0)) item.target = -1
         else if (software && distance > (item.level === "skyline" ? 490 : 540)) item.target = "skyline"
-        else item.target = districtDetail(ranges, Math.hypot(Math.max(0, distance), Math.max(0, y - 75)), previous)
+        else
+          item.target = districtDetail(
+            ranges,
+            Math.hypot(Math.max(0, distance), Math.max(0, y - t.roof)),
+            previous,
+          )
+        if (item.target === 2 && t.lots.length) nearby.push(t.lots)
         if (item.target === item.level) continue
         if (item.target === -1) {
           item.mesh?.dispose()
@@ -165,10 +196,12 @@ export function streamManila(m: Material, software: boolean) {
         } else toLoad.push(item)
       }
       toLoad.sort((a, b) => a.distance - b.distance)
+      trim.survey(x, z, y, nearby)
     }
     // Load the player's immediate surroundings at once after a long jump.
     // Distant tiles and ordinary streaming have a bounded per-frame budget.
     const end = performance.now() + (software ? 3 : 5)
+    trim.draw(end, jump, closeMesh)
     while (toLoad.length) {
       const item = toLoad.shift()!
       const t = item.tile

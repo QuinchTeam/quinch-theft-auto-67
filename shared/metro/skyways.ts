@@ -13,15 +13,11 @@ export type Skyway = {
 export const skyways: Skyway[] = []
 // Each slope blends into its apron and crest over a circular-looking easing
 // section. A vehicle has one continuous tangent when it leaves the surface.
-function rise(t: number, length: number, peak: number) {
-  const ease = Math.min(length * 0.31, 68)
+function rise(t: number, length: number, gain: number, toe = Math.min(length * 0.31, 68), crest = toe) {
+  const run = length - (toe + crest) * 0.5
   const distance =
-    t < ease
-      ? (t * t) / (2 * ease)
-      : t > length - ease
-        ? length - ease - (length - t) ** 2 / (2 * ease)
-        : t - ease * 0.5
-  return streetHeight + ((peak - streetHeight) * distance) / (length - ease)
+    t < toe ? (t * t) / (2 * toe) : t > length - crest ? run - (length - t) ** 2 / (2 * crest) : t - toe * 0.5
+  return (gain * distance) / run
 }
 function expressway(
   name: string,
@@ -41,14 +37,14 @@ function expressway(
   const n = Math.ceil(run / 6)
   for (let i = 0; i <= n; i++) {
     const t = (run * i) / n
-    add(start + t, rise(t, run, peak))
+    add(start + t, streetHeight + rise(t, run, peak - streetHeight))
   }
   const flat = end - start - run * 2
   const m = Math.ceil(flat / 22)
   for (let i = 1; i < m; i++) add(start + run + (flat * i) / m, peak)
   for (let i = n; i >= 0; i--) {
     const t = (run * i) / n
-    add(end - t, rise(t, run, peak))
+    add(end - t, streetHeight + rise(t, run, peak - streetHeight))
   }
   const road: Skyway = { name, width, color, points, fork: false }
   skyways.push(road)
@@ -72,6 +68,7 @@ function bend(
   sz: number,
   from: Skyway,
   to: Skyway,
+  width: number,
   color: number,
 ) {
   const points: RoutePoint[] = []
@@ -84,10 +81,29 @@ function bend(
     const z = cz + sz * r * Math.cos(angle)
     // The overlapping quarters share exactly the same elevation so the
     // chassis can cross either seam without striking a second drive surface.
-    const s = Math.min(100, Math.max(0, (t - 0.25) * 200))
-    points.push({ x, z, y: low + rise(s, 100, streetHeight + high - low) - streetHeight })
+    // Of the middle sixteen chords, ease into the climb over one and
+    // round off the crest over nine. At 42 m/s gravity can still follow
+    // the curve, with Araw's peak grade held close to 30 percent.
+    const s = Math.min(16, Math.max(0, i - 8))
+    points.push({ x, z, y: low + rise(s, 16, high - low, 1, 9) })
   }
-  skyways.push({ name, points, width: 8.2, color, fork: [from, to] })
+  skyways.push({ name, points, width, color, fork: [from, to] })
 }
-bend("Araw Interchange", -464, 1186, 134, -1, 1, central, rizal, 0xffde66)
-bend("Luna Interchange", -1024, 1118, 128, -1, -1, kalayaan, bonifacio, 0x57dcea)
+// Araw must clear the Mabuhay curb lane before the first rising slab.
+bend("Araw Interchange", -464, 1186, 134, -1, 1, central, rizal, 8.7, 0xffde66)
+bend("Luna Interchange", -1024, 1118, 128, -1, -1, kalayaan, bonifacio, 9.2, 0x57dcea)
+
+// A wider turn needs the same shoulder on the through road while merging.
+// Taper back to the normal section well before the ramps, where widening
+// the deck would pinch the two surface lanes on Kalayaan.
+export function mergeWidth(road: Skyway, x: number, z: number) {
+  let width = road.width
+  for (const turn of skyways) {
+    if (!turn.fork || turn.width <= width || !turn.fork.includes(road)) continue
+    const join = turn.fork[0] === road ? turn.points[0] : turn.points.at(-1)!
+    const distance = Math.hypot(x - join.x, z - join.z)
+    const taper = Math.max(0, Math.min(1, (200 - distance) / 120))
+    width = Math.max(width, road.width + (turn.width - road.width) * taper)
+  }
+  return width
+}

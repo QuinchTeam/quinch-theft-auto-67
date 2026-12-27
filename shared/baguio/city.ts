@@ -18,7 +18,14 @@ import { furniture } from "./furniture.js"
 import { edges, arrows, directionsSites, roadLights, circle } from "./roadside.js"
 
 export type Property = (typeof properties)[number]
-export type Solid = Rectangle & { y: number; bottom: number; ridge?: number; slope?: number; climb?: boolean }
+export type Solid = Rectangle & {
+  y: number
+  bottom: number
+  ridge?: number
+  slope?: number
+  slab?: number
+  climb?: boolean
+}
 type Origin = Rectangle & { y: number }
 export const citySolids: Solid[] = []
 
@@ -26,6 +33,11 @@ export function surfaceOf(s: Solid, x: number, z: number) {
   if (s.slope) return s.y + s.slope * localPoint(s, x, z).x
   if (!s.ridge) return s.y
   return s.y + s.ridge * Math.max(0, 1 - (Math.abs(localPoint(s, x, z).z) * 2) / s.depth)
+}
+// bottom is the lowest corner of a sloping slab's bounding box. The
+// underside above a walker on the next flight rises along with the top.
+export function soffitOf(s: Solid, x: number, z: number) {
+  return s.slope && s.slab ? Math.max(s.bottom, surfaceOf(s, x, z) - s.slab) : s.bottom
 }
 function part(
   b: Origin,

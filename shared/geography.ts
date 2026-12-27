@@ -57,6 +57,15 @@ function islandRadius(a: number) {
     const west = (1734 + 19 * Math.sin(19 * a) + 11 * Math.cos(33 * a)) / Math.max(0.01, -Math.sin(a))
     const cape = Math.min(north, west, 2520 + 11 * Math.sin(36 * a))
     radius += Math.max(0, cape - radius) * smooth(-1.45, -1.12, a) * (1 - smooth(0.18, 0.33, a))
+    // The tidal arc of Manila Bay and three smaller inlets. Cutting the
+    // mainland on the same radial survey keeps beach scatter, navigation
+    // and the swim limit on the same side of each newly exposed headland.
+    if (a < -0.075 && a > -1.111) {
+      radius -= 101 * (1 - smooth(0, 0.064, Math.abs(a + 1.038)))
+      radius -= 126 * (1 - smooth(0, 0.053, Math.abs(a + 0.824)))
+      radius -= 186 * (1 - smooth(0, 0.135, Math.abs(a + 0.502)))
+      radius -= 97 * (1 - smooth(0, 0.096, Math.abs(a + 0.195)))
+    }
   }
   return radius
 }
@@ -111,7 +120,13 @@ export function pondEdge(x: number, z: number) {
 
 export function bank(x: number, z: number) {
   const river = Math.abs(x - riverX(z)) - riverHalfWidth(z)
-  return Math.min(pondEdge(x, z), river, manilaWaterEdge(x, z))
+  return Math.min(pondEdge(x, z), river, manilaWaterEdge(x, z), harborEdge(x, z))
+}
+
+// Dredge the cargo basin into the west headland. Its two slips reconnect
+// with the open sea inside the island's existing swimming boundary.
+export function harborEdge(x: number, z: number) {
+  return Math.max(x + 1701, Math.abs(z - 1362) - 43)
 }
 
 export function fieldEdge(x: number, z: number) {

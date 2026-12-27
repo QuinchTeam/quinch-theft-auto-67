@@ -4,6 +4,7 @@ import { ArcRotateCamera } from "@babylonjs/core/Cameras/arcRotateCamera.js"
 import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector.js"
 import { Color4 } from "@babylonjs/core/Maths/math.color.js"
 import { CAMP_HEIGHT, elevation, smooth } from "../../shared/terrain.js"
+import { upperSupport } from "../../shared/passages.js"
 import { SPAWN } from "../../shared/world.js"
 import { bodyLength, bodyWidth } from "../../shared/driving.js"
 import type { WorldConnection } from "./network/room.js"
@@ -329,7 +330,15 @@ export function mountScene(
         root.rotation.y = player.yaw
         continue
       }
-      const ground = player.lift ? elevation(player.x, player.z) + player.lift : elevation(x, z)
+      let ground = player.lift ? elevation(player.x, player.z) + player.lift : elevation(x, z)
+      // A remote player's interpolated feet trail the latest server position
+      // on ramps and stairs. Match the nearby tread without changing floors.
+      if (x < 0 && z > 500 && player.lift && !player.jump && !player.climbing) {
+        const last = root.position.y
+        const near = Math.abs(last - ground) < 1.8 ? last + (ground - last) * blend : ground
+        const tread = upperSupport(x, z, near + 0.24)
+        if (Math.abs(tread - near) < 0.64 && Math.abs(tread - ground) < 1.8) ground = tread
+      }
       const water = surfaceHeight(x, z, ground, now)
       const step = avatar.pose(
         now,

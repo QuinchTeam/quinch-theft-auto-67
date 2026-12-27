@@ -1,7 +1,11 @@
 import type { Scene } from "@babylonjs/core/scene.js"
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
-import { manilaLots, manilaTrees } from "../../../../../shared/metro/blocks.js"
+import { baySites } from "../../../../../shared/metro/bay.js"
+import { manilaLots, manilaTrees, type Lot } from "../../../../../shared/metro/blocks.js"
 import { canalWidth, canalZ, culvert, floodway } from "../../../../../shared/metro/estero.js"
+import { gardens, parcelBoundary, parkPath } from "../../../../../shared/metro/gardens.js"
+import { stack, towerCorner } from "../../../../../shared/metro/interiors.js"
+import { residence, stairWidth } from "../../../../../shared/metro/residences.js"
 import {
   avenueX,
   manilaAvenues,
@@ -11,12 +15,22 @@ import {
   parcels,
   plazas,
   streetZ,
+  surveyPoint,
 } from "../../../../../shared/metro/roads.js"
 import { skyways } from "../../../../../shared/metro/skyways.js"
+import { surveyedPath } from "../../../../../shared/metro/survey.js"
 import { lineZ, stations } from "../../../../../shared/metro/transit.js"
 
 type Brush = CanvasRenderingContext2D
 type Mark = { x: number; z: number }
+const atlas = { x: -1792, z: 480, width: 1856, depth: 1536 }
+function fill(c: Brush, points: Mark[], color: string) {
+  c.beginPath()
+  for (const p of points) c.lineTo(p.x, p.z)
+  c.closePath()
+  c.fillStyle = color
+  c.fill()
+}
 function line(c: Brush, points: Mark[], width: number, color: string, offset = 0) {
   c.beginPath()
   for (let i = 0; i < points.length; i++) {
@@ -38,11 +52,52 @@ function box(c: Brush, x: number, z: number, w: number, d: number, color: string
   c.fillRect(x - w / 2, z - d / 2, w, d)
 }
 
+// Draw the actual setbacks in plan. Split towers keep their central gap
+// on the local map, and a mint notch marks the stair side of each condo.
+function roofPlan(c: Brush, b: Lot) {
+  if (b.use === "condo") {
+    const { wings, front, end, well, amenity } = residence(b)
+    for (const p of wings) box(c, p.x, p.z, p.width, p.depth, p.top === b.height ? "#b3bcb1" : "#698187")
+    const shade = { court: "#46727f", trellis: "#588664", solar: "#3c5670", laundry: "#d9cbac" }
+    box(c, amenity.x, amenity.back - amenity.depth / 2, amenity.width, amenity.depth, shade[amenity.kind])
+    box(c, well, (front + end) / 2, stairWidth, end - front, "#74eed5")
+    return
+  }
+  if (b.podium >= b.height) return
+  const tiers = stack(b).sort((a, b) => a.end - b.end)
+  for (const p of tiers) {
+    c.save()
+    c.translate(p.x, p.z)
+    c.rotate(p.angle)
+    c.beginPath()
+    c.roundRect(-p.w / 2, -p.d / 2, p.w, p.d, towerCorner(b, p).radius)
+    const top = p.end >= b.height - 0.01
+    c.fillStyle = b.landmark ? (top ? "#ffd78e" : "#dc8656") : top ? "#adc6ce" : "#7293a3"
+    c.fill()
+    c.lineWidth = top ? 1.45 : 0.8
+    c.strokeStyle = b.landmark ? "#633e42" : "#405870"
+    c.stroke()
+    c.restore()
+  }
+}
+
 function paintCrossings(c: Brush) {
-  for (const [i, x] of avenueX.entries())
-    for (const [j, z] of streetZ.entries()) {
-      const w = manilaAvenues[i].width,
-        d = manilaStreets[j].width
+  for (const [i, u] of avenueX.entries())
+    for (const [j, v] of streetZ.entries()) {
+      // Work in the two street tangents. A skew junction has a longer
+      // crossing than a right angle between the same two streets.
+      const { x, z } = surveyPoint(u, v)
+      const a = surveyPoint(u + 1, v),
+        b = surveyPoint(u, v + 1)
+      const h = Math.atan2(a.z - z, a.x - x),
+        k = Math.atan2(b.z - z, b.x - x)
+      const stretch = 1 / Math.sin(k - h)
+      c.save()
+      c.translate(x, z)
+      c.transform(Math.cos(h), Math.sin(h), Math.cos(k), Math.sin(k), 0, 0)
+      c.translate(-x, -z)
+      const w = manilaAvenues[i].width * stretch,
+        d = manilaStreets[j].width * stretch
       box(c, x, z, w + 0.38, d + 0.38, "#3c414c")
       for (const s of [-1, 1]) {
         if (manilaAvenues[i + s])
@@ -52,6 +107,7 @@ function paintCrossings(c: Brush) {
           for (let n = 1; n < w - 1; n += 1.12)
             box(c, x + n - w * 0.5, z + s * (d * 0.5 + 2.15), 0.7, 3.65, "#c5bba8")
       }
+      c.restore()
     }
 }
 
@@ -87,14 +143,27 @@ function elevated(c: Brush) {
 export function paintManila(c: Brush, map = false) {
   c.save()
   const { west, east, north, south } = manilaBounds
-  c.beginPath()
-  c.roundRect(west, south, east - west, north - south, 23)
-  c.clip()
-  c.fillStyle = map ? "#85868b" : "#767079"
-  c.fillRect(west, south, east - west, north - south)
+  c.lineJoin = "round"
+  const edge = surveyedPath([
+    { x: west, z: south },
+    { x: east, z: south },
+    { x: east, z: north },
+    { x: west, z: north },
+    { x: west, z: south },
+  ])
+  fill(c, edge, map ? "#85868b" : "#817b78")
+  line(c, edge, 2.3, "#968b7d")
+  box(c, -1673, 1362, 54, 126, "#897d72")
   for (const p of parcels) {
-    c.fillStyle = ["#6c6360", "#888078", "#7a787a", "#776f73", "#787375", "#81797c"][p.id % 6]
-    c.fillRect(p.west, p.south, p.east - p.west, p.north - p.south)
+    fill(c, parcelBoundary(p), ["#847c73", "#a0998c", "#8f8d88", "#897d79", "#8f8580", "#948a85"][p.id % 6])
+  }
+  for (const g of gardens) {
+    fill(c, g.outline, map ? "#68a36e" : "#639555")
+    line(c, g.outline, 1, "#aa9c87")
+    for (const path of g.trails) {
+      line(c, path, parkPath + 0.8, "#7c7664")
+      line(c, path, parkPath, map ? "#e5cd96" : "#c4ad8d")
+    }
   }
   for (const p of plazas) {
     box(c, p.x, p.z, p.width, p.depth, map ? "#ba9a86" : "#95887e")
@@ -120,17 +189,21 @@ export function paintManila(c: Brush, map = false) {
     42,
     map ? "#655f68" : "#555863",
   )
-  c.lineCap = "square"
+  c.lineCap = "round"
   for (const r of manilaRoads) {
-    line(c, r.points, r.width + r.walk * 2, "#948c85")
-    line(c, r.points, r.width + 1.3, "#544c52")
+    line(c, r.points, r.width + r.walk * 2, "#a6a095")
+    line(c, r.points, r.width + 1.3, "#5c595b")
   }
   for (const r of manilaRoads) {
     const main = r.style === "avenue" || r.width >= 9
     line(c, r.points, r.width, map ? (main ? "#3a414b" : "#545561") : main ? "#353945" : "#515158")
     if (!main || map) continue
-    c.globalAlpha = 0.72
+    c.globalAlpha = 0.78
     for (const side of [-1, 1]) {
+      // Discoloured gutters and paired wheel tracks follow each lane.
+      line(c, r.points, 0.62, "#272c35", side * (r.width / 2 - 0.7))
+      for (let track = 1.1; track < r.width / 2 - 1.2; track += 1.7)
+        line(c, r.points, 0.64, "#30353e", side * track)
       line(c, r.points, 0.36, "#e6dfc8", side * (r.width * 0.5 - 0.29))
       line(c, r.points, 0.33, "#cf974b", side * 0.36)
       c.setLineDash([4, 5])
@@ -159,9 +232,9 @@ export function paintManila(c: Brush, map = false) {
       box(c, 0.86, -1.33, b.width + 1.4, b.depth + 1, "#3f4248")
       box(c, 0, 0, b.width, b.depth, b.landmark ? "#f5c089" : b.open ? "#d6b593" : "#999da5")
       box(c, 0, 0, b.width * 0.82, b.depth * 0.8, paint)
-      if (b.open) box(c, 0, -0.41 * b.depth, Math.min(5, b.width * 0.4), 2.65, "#f2d49e")
-      if (b.height > 39) box(c, 0, 0, b.width * 0.6, b.depth * 0.54, b.landmark ? "#e49566" : "#83a2ae")
-      if (b.height > 95) box(c, 0, 0, b.width * 0.3, b.depth * 0.27, "#45576c")
+      roofPlan(c, b)
+      if (b.open || b.use === "condo")
+        box(c, 0, -0.5 * b.depth + 1, Math.min(5, b.width * 0.4), 2.65, "#f2d49e")
       c.restore()
     }
     c.setLineDash([4, 6])
@@ -193,6 +266,39 @@ export function paintManila(c: Brush, map = false) {
       c.arc(t.x, t.z, 4, 0, 2 * Math.PI)
       c.fill()
     }
+    for (const s of baySites) {
+      c.save()
+      c.translate(s.x, s.z)
+      c.rotate(s.angle)
+      if (s.kind === "walk" || s.kind === "landing" || s.kind === "quay" || s.kind === "market") {
+        box(c, 0, 0, s.width, s.depth, "#a39c8b")
+        box(c, 0, 0, s.width, s.depth - 2.8, s.kind === "quay" ? "#65686d" : "#d8bd86")
+      } else if (
+        s.kind === "freighter" ||
+        s.kind === "ferry" ||
+        s.kind === "sailboat" ||
+        s.kind === "banca"
+      ) {
+        const w = s.width / 2,
+          d = s.depth / 2
+        fill(
+          c,
+          [
+            { x: -w, z: -d },
+            { x: w * 0.58, z: -d },
+            { x: w, z: 0 },
+            { x: w * 0.58, z: d },
+            { x: -w, z: d },
+          ],
+          "#e5d9bd",
+        )
+        box(c, -w * 0.3, 0, w, d, "#506378")
+      } else if (s.kind === "gantry") {
+        box(c, 0, 0, 11, 11, "#d4582d")
+        box(c, 0, 10, 4, 34, "#f4bd5d")
+      } else if (s.kind === "cargo" || s.kind === "fishmonger") box(c, 0, 0, s.width, s.depth, "#d37c56")
+      c.restore()
+    }
     elevated(c)
   }
   c.restore()
@@ -200,11 +306,11 @@ export function paintManila(c: Brush, map = false) {
 
 export function manilaTexture(scene: Scene) {
   const canvas = document.createElement("canvas")
-  canvas.width = 2400
-  canvas.height = 1776
+  canvas.width = atlas.width * 1.5
+  canvas.height = atlas.depth * 1.5
   const c = canvas.getContext("2d")!
   c.scale(1.5, 1.5)
-  c.translate(1600, -684)
+  c.translate(-atlas.x, -atlas.z)
   paintManila(c)
   const image = c.getImageData(0, 0, canvas.width, canvas.height)
   const texture = RawTexture.CreateRGBATexture(
@@ -222,23 +328,31 @@ export function manilaTexture(scene: Scene) {
 export const manilaShader = `
 uniform sampler2D manilaMap;
 vec3 metropolis(vec3 color,vec2 p,float grain) {
-  vec2 uv=(p-vec2(-1600.,684.))/vec2(1600.,1184.);
+  vec2 uv=(p-vec2(${atlas.x}.,${atlas.z}.))/vec2(${atlas.width}.,${atlas.depth}.);
   if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return color;
   vec4 paving=texture2D(manilaMap,uv,-.86);
   if(paving.a<.012)return color;
+  // Preserve the meadow's pixel clusters inside the planted islands.
+  float lawn=smoothstep(.065,.175,paving.g-max(paving.r,paving.b));
   float near=1.-smoothstep(26.,104.,distance(cameraPosition,vPosition));
   float street=smoothstep(.5,6.7,vPosition.y);
   vec2 grid=p*vec2(.71,.96);
-  float joint=smoothstep(.474,.496,max(abs(fract(grid.x)-.5),abs(fract(grid.y)-.5)));
+  float border=max(abs(fract(grid.x)-.5),abs(fract(grid.y)-.5));
+  float joint=smoothstep(.474,.496,border);
   float slab=smoothstep(.35,.56,paving.r)*(1.-smoothstep(.68,.77,paving.r));
   float chip=noise(p*.23+vec2(.15,1.))*1.2+grain*.28;
-  float crack=1.-smoothstep(.001,.024,abs(noise(p*1.45+noise(p*.25)*2.)-.53));
-  float wet=1.-smoothstep(.36,.47,chip);
-  vec3 glass=mix(vec3(.16,.48,.62),vec3(.67,.145,.326),noise(floor(p*.16)+13.));
+  float crack=1.-smoothstep(.001,.025,abs(noise(p*1.45+noise(p*.25)*2.)-.53));
+  crack*=smoothstep(.34,.78,chip);
+  float wet=(1.-smoothstep(.36,.47,chip))*(1.-smoothstep(.47,.62,paving.r));
+  vec3 glass=mix(vec3(.16,.33,.42),vec3(.42,.27,.30),noise(p*.23+13.));
   vec3 c=mix(vec3(.19,.24,.265),paving.rgb,street);
-  c*=.9+grain*.37+.12*chip+.11*hash(floor(grid))*slab-(.24*joint*slab+.35*crack)*near;
-  c=mix(c,c*.42+glass*.38,wet*near);
+  float rim=smoothstep(.45,.47,border)*(1.-joint);
+  float grit=step(.89,hash(floor(p*9.)))-.11;
+  float paint=smoothstep(.62,.78,paving.r);
+  c*=.9+grain*.37+.12*chip+.11*hash(floor(grid))*slab;
+  c*=1.+near*(grit*.14+(.058*rim-.24*joint)*slab-.49*crack-.28*paint*step(.68,chip));
+  c=mix(c,c*.56+glass*.29,wet*near);
   c+=vec3(.16,.19,.25)*wet*.34*(1.-abs(normalize(cameraPosition-vPosition).y));
-  return mix(color,c,paving.a);
+  return mix(color,mix(c,mix(color,paving.rgb*(.92+grain*.29+.19*chip),.44),lawn),paving.a);
 }
 `

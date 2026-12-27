@@ -9,6 +9,9 @@ import { buildings } from "../shared/terrain.js"
 import { islandMap } from "../client/src/ui/map/minimap.js"
 import { lift, skyDeck } from "../shared/bgc/blocks.js"
 import { upperSquare } from "../shared/metro/transit.js"
+import { manilaLots } from "../shared/metro/blocks.js"
+import { residence, residenceFloor, residenceName } from "../shared/metro/residences.js"
+import { central, rizal } from "../shared/metro/skyways.js"
 import { lotDistance, worldPoint } from "../shared/village.js"
 import { createDatabase } from "../server/database.js"
 import type { SavedPosition } from "../server/store.js"
@@ -269,6 +272,55 @@ test("Metro Manila guide and upper market preserve the saved floor across visits
     await expect(page.locator(".neighborhood")).toHaveText(upperSquare.name)
     await expect(page.locator(".street")).toHaveText("Upper walk")
     await expect(page.locator(".spawn-hint")).toContainText("Hold to set spawn")
+  })
+})
+
+test("Metro Manila keeps a runner on Rizal above Mabuhay and restores the same deck", async ({ page, request }) => {
+  const junction = central.points[0].z
+  const floorY = Math.max(...rizal.points.map((p) => p.y))
+  const start = { x: rizal.points[0].x, z: junction - 20, floorY }
+  await visit(page, request, start, async (saved) => {
+    const deck = page.locator(".neighborhood")
+    await expect(deck).toHaveText(rizal.name)
+    // Wait for a real autosave beyond the far barrier of the lower deck.
+    // This also catches a stop against an invisible wall at the crossing.
+    await page.keyboard.down("Shift")
+    await page.keyboard.down("w")
+    await expect.poll(async () => (await saved()).z, { timeout: 25_000, intervals: [1000, 1500] })
+      .toBeGreaterThan(junction + central.width / 2)
+    await page.keyboard.up("w")
+    await page.keyboard.up("Shift")
+    await expect(deck).toHaveText(rizal.name)
+    await leave(page)
+    await expect.poll(async () => (await saved()).floorY).toBeCloseTo(floorY)
+    await play(page)
+    await expect(deck).toHaveText(rizal.name)
+    await expect(page.locator(".street")).toHaveText("Skyway · 56 m up")
+  })
+})
+
+test("Metro Manila condo stairs lead to a roof terrace that survives rejoining", async ({ page, request }) => {
+  const b = manilaLots.find((lot) => lot.use === "condo" && lot.cos > 0.99999 && lot.height > 50)!
+  const p = residence(b)
+  const floorY = b.y + (p.levels.at(-2)! + b.height) / 2
+  const start = { ...worldPoint(b, p.down, p.turn + 0.62), floorY }
+  await visit(page, request, start, async (saved) => {
+    await expect(page.locator(".neighborhood")).toHaveText(residenceName(b))
+    const level = page.locator(".street")
+    await expect(level).toHaveText(residenceFloor(b, floorY))
+    // This straight stair returns towards the street. Hold through the
+    // turn onto the gallery and stop against the parapet without jumping.
+    await page.keyboard.down("s")
+    await expect(level).toHaveText("Roof terrace")
+    await page.waitForTimeout(800)
+    await page.keyboard.up("s")
+    await leave(page)
+    await expect.poll(async () => (await saved()).floorY).toBeCloseTo(b.y + b.height)
+    const restored = await saved()
+    expect(lotDistance(b, restored.x, restored.z)).toBeLessThan(-0.2)
+    await play(page)
+    await expect(page.locator(".neighborhood")).toHaveText(residenceName(b))
+    await expect(level).toHaveText("Roof terrace")
   })
 })
 

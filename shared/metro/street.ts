@@ -1,11 +1,14 @@
-import { grid } from "../baguio/roads.js"
-import { overlaps, plot, type Rectangle } from "../plots.js"
+import { along, grid } from "../baguio/roads.js"
+import { overlaps, plot, worldPoint, type Rectangle } from "../plots.js"
 import { randomSequence } from "../random.js"
+import { baySites, baySolids } from "./bay.js"
 import { manilaLots, manilaTrees } from "./blocks.js"
 import { crossingAt } from "./crossings.js"
 import { canalZ, streetHeight } from "./estero.js"
-import { inRightOfWay, manilaLanes, manilaRoad, plazas } from "./roads.js"
+import { civicFrontage, gardens, planted } from "./gardens.js"
+import { inRightOfWay, manilaLanes, manilaRoad, manilaRoads, plazas } from "./roads.js"
 import { columns, roadSignSolids, spans, upperSquare } from "./transit.js"
+import { curbHeight, sidewalkHeight } from "./sidewalks.js"
 
 export const sizes = {
   cart: [2.52, 1.35, 1.08],
@@ -53,13 +56,27 @@ for (const s of columns) if (s.bottom === -Infinity) keep(s)
 for (const s of roadSignSolids) if (s.bottom < streetHeight) keep(s)
 for (const s of spans) if (s.kind === "stairs" || (s.kind === "walk" && s.y <= 13)) keep(s)
 for (const tree of manilaTrees) keep(plot(tree.x, tree.z, 2.5, 2.5))
+for (const b of manilaLots) keep({ ...b, depth: b.depth + 2.2 })
 function place(kind: PropKind, x: number, z: number, angle = 0, y = streetHeight) {
   const [w, d, h] = sizes[kind]
   const body = plot(x, z, w, d, angle)
   if (y === streetHeight && registry.near(x, z).some((o) => overlaps(body, o, 0.32))) return
   const key = Math.floor(x * 1e5) + Math.floor(z * 100) * 13007 + Math.floor(y * 10)
   const seed = Math.floor(randomSequence(key)() * 1e9)
-  const prop = { ...body, kind, y, height: h, angle, id: streetProps.length, seed }
+  // Raise the feet only on a full paving slab. Posts and long fences
+  // spanning a curb cut need their footings anchored down at road level.
+  let base = y
+  if (y === streetHeight) {
+    const n = Math.ceil(w / 0.8),
+      m = Math.ceil(d / 0.8)
+    base += curbHeight
+    for (let i = 0; i <= n && base > y; i++)
+      for (let j = 0; j <= m; j++) {
+        const q = worldPoint(body, w * (i / n - 0.5), d * (j / m - 0.5))
+        if (sidewalkHeight(q.x, q.z) < base - 0.0001) base = y
+      }
+  }
+  const prop = { ...body, kind, y: base, height: h, angle, id: streetProps.length, seed }
   streetProps.push(prop)
   if (y === streetHeight) keep(prop)
   return prop
@@ -99,24 +116,27 @@ const frontage: PropKind[] = [
   "fence",
   "sign",
 ]
-for (const l of manilaLanes) {
-  if (l.route.style !== "avenue") continue
-  const vertical = l.dz !== 0
-  const angle = vertical ? Math.PI / 2 : 0
+for (const route of manilaRoads) {
+  if (route.style !== "avenue") continue
+  const path = manilaLanes.filter((l) => l.route === route)
+  const last = path.at(-1)!
+  const length = last.start + last.length
   for (const side of [-1, 1]) {
     let previous: Prop | undefined
+    let index = 0
     // Street stalls crowd the curb, keeping every side street, overpass
     // entrance and all four stair routes to the flood bypass unobstructed.
-    for (let i = 0, t = 9 + random() * 6; t < l.length - 5; t += 8.14 + random() * 3.4, i++) {
-      const kind =
-        i % 3 === 0 ? (side < 0 ? "lamp" : "pole") : frontage[Math.floor(random() * frontage.length)]
+    for (let i = 0, t = 9 + random() * 6; t < length - 5; t += 8.14 + random() * 3.4, i++) {
+      while (index + 1 < path.length && path[index + 1].start <= t) index++
+      const l = path[index]
+      let kind = i % 3 === 0 ? (side < 0 ? "lamp" : "pole") : frontage[Math.floor(random() * frontage.length)]
+      if (i % 3 && civicFrontage(l.x, l.z)) kind = i % 3 === 1 ? "bench" : "planter"
       const gap = l.route.width * 0.5 + Math.max(1.19, sizes[kind][1] * 0.5 + 0.66)
-      const x = vertical ? l.x - side * gap : l.x + t
-      const z = vertical ? l.z + t : l.z + side * gap
+      const { x, z, angle } = along(l, (t - l.start) / l.length, -side * gap)
       if (crossingAt(x, z, 0.6 + Math.hypot(sizes[kind][0], sizes[kind][1]) * 0.5)) continue
       if (Math.abs(z - canalZ) < 40 || Math.abs(z - 1558) < 22 || manilaRoad(x, z).gap < 1.04) continue
       const test = plot(x, z, sizes[kind][0] + 0.72, sizes[kind][1] + 0.41, angle)
-      if (inRightOfWay(test, 0.33, l.route)) continue
+      if (inRightOfWay(test, 0.33)) continue
       const prop = place(kind, x, z, angle + (side === 1 ? 0 : Math.PI))
       if (prop?.kind === "pole") {
         if (previous && Math.hypot(x - previous.x, z - previous.z) < 48) cables.push([previous, prop])
@@ -227,4 +247,26 @@ for (const { x, z, name, width } of plazas) {
       else place("banner", x + side * 33, z)
     }
   }
+}
+
+// Leave the centre of each promenade open to pedestrians. The flower
+// beds and snack stalls occupy the landward band between the spurs.
+for (const s of baySolids) if (s.y >= streetHeight && s.bottom < streetHeight + 2.6) keep(s)
+for (const s of baySites) {
+  if (s.kind !== "walk" || s.variant % 3 !== 1) continue
+  const p = worldPoint(s, 0, -5.79)
+  place(s.variant % 9 === 1 ? "cart" : "planter", p.x, p.z, s.angle + Math.PI)
+}
+for (const garden of gardens) {
+  for (const path of garden.trails)
+    for (let i = 3; i + 1 < path.length; i += 7) {
+      const p = path[i],
+        q = path[i + 1]
+      const a = Math.atan2(q.z - p.z, q.x - p.x)
+      const sign = i % 2 === 0 ? -1 : 1
+      const x = p.x - Math.sin(a) * sign * 3.75,
+        z = p.z + Math.cos(a) * sign * 3.75
+      if (!planted(x, z, 1.12)) continue
+      place(i % 3 === 0 ? "lamp" : "bench", x, z, a + (sign > 0 ? 0 : Math.PI))
+    }
 }

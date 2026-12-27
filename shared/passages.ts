@@ -1,11 +1,12 @@
 import { fishWalk, places, type Place } from "./places.js"
 import { basins, dyePools, raisedPools } from "./basins.js"
 import { plot, lotDistance, type Rectangle } from "./plots.js"
-import { citySolids, surfaceOf, type Solid } from "./baguio/city.js"
+import { citySolids, soffitOf, surfaceOf, type Solid } from "./baguio/city.js"
 import { metroSolids } from "./bgc/city.js"
 import { siteSolids } from "./smokey/sites.js"
 import { crossingSolids } from "./metro/crossings.js"
 import { manilaSolids } from "./metro/city.js"
+import { sidewalkHeight } from "./metro/sidewalks.js"
 
 export type Platform = Rectangle & { y: number }
 export type Structure = Platform & { bottom: number; place: Place }
@@ -218,7 +219,9 @@ export function nearbyStructures(x: number, z: number) {
 
 export function intersectsStructure(x: number, z: number, low: number, high: number, padding: number) {
   return nearbyStructures(x, z).some(
-    (s) => low < surfaceOf(s, x, z) && high > s.bottom && lotDistance(s, x, z) < padding,
+    (s) =>
+      high > s.bottom && lotDistance(s, x, z) < padding &&
+      low < surfaceOf(s, x, z) && high > soffitOf(s, x, z),
   )
 }
 
@@ -228,17 +231,17 @@ export const headroom = 1.82
 export function ceiling(x: number, z: number, feet: number) {
   let limit = Infinity
   for (const s of nearbyStructures(x, z)) {
-    if (s.bottom > -Infinity && feet < surfaceOf(s, x, z) - 0.39 && lotDistance(s, x, z) < 0.24)
-      limit = Math.min(limit, s.bottom)
+    if (s.bottom > -Infinity && lotDistance(s, x, z) < 0.24 && feet < surfaceOf(s, x, z) - 0.39)
+      limit = Math.min(limit, soffitOf(s, x, z))
   }
   return limit
 }
 
 // Descending through a thin floor on a long tick must still land on it.
 export function upperSupport(x: number, z: number, feet: number) {
-  let surface = -Infinity
+  let surface = sidewalkHeight(x, z, feet)
   for (const s of nearbyStructures(x, z)) {
-    if (s.bottom > -Infinity && feet >= surfaceOf(s, x, z) - 0.39 && lotDistance(s, x, z) <= 0)
+    if (s.bottom > -Infinity && feet >= s.bottom - 0.39 && lotDistance(s, x, z) <= 0 && feet >= surfaceOf(s, x, z) - 0.39)
       surface = Math.max(surface, surfaceOf(s, x, z))
   }
   return surface

@@ -5,10 +5,10 @@ import { nearbyLots, parkedAt } from "./village.js"
 import { deckHeight, roofLevel, wallHeight } from "./surfaces.js"
 import { afloat, waterLevel } from "./baguio/water.js"
 import { sealedRim } from "./smokey/sites.js"
+import { PLAYER_LIMIT } from "./world-info.js"
 
-export { trees, WORLD_SIZE }
-export const WORLD_NAME = "Quinchy World"
-export const PLAYER_LIMIT = 10
+export { trees, WORLD_SIZE, PLAYER_LIMIT }
+export { WORLD_NAME } from "./world-info.js"
 export const FIRE_RADIUS = 4
 export const spawns = Array.from({ length: PLAYER_LIMIT }, (_, i) => {
   const angle = -0.5 + (i * 2 * Math.PI) / PLAYER_LIMIT

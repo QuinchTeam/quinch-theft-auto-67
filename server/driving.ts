@@ -3,9 +3,9 @@ import { blocked, blockedByTerrain, canStand, canStep, insideWorld, type Point }
 import { elevation } from "../shared/terrain.js"
 import { afloat, FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
 import { deckHeight, streetDeck } from "../shared/surfaces.js"
-import { surfaceOf } from "../shared/baguio/city.js"
+import { soffitOf, surfaceOf } from "../shared/baguio/city.js"
 import { crossingAt } from "../shared/metro/crossings.js"
-import { isManilaDeck } from "../shared/metro/transit.js"
+import { flyoverAt, isManilaDeck, type ManilaDeck } from "../shared/metro/transit.js"
 import { manilaClearance, manilaLanes, manilaRoad, avenueX, streetZ } from "../shared/metro/roads.js"
 import { lotDistance, overlaps, worldPoint } from "../shared/plots.js"
 import { nearbyStructures } from "../shared/passages.js"
@@ -73,7 +73,12 @@ export function roadClear(p: CarPose, world: WorldState, ignore?: Car, flightY?:
   if (!ignore && y <= waterLevel(p.x, p.z) - FLOAT_DEPTH) return false
   if (!navigable(p.x, p.z, y, flightY !== undefined)) return false
   for (const s of nearbyStructures(p.x, p.z)) {
-    if (s.bottom < y + 1.62 && surfaceOf(s, p.x, p.z) > y + (s.slope ? 0.5 : 0.32) && overlaps(r, s, 0.06)) return false
+    if (
+      soffitOf(s, p.x, p.z) < y + 1.62 &&
+      surfaceOf(s, p.x, p.z) > y + (s.slope ? 0.5 : 0.32) &&
+      overlaps(r, s, 0.06)
+    )
+      return false
   }
   for (const other of world.cars.values()) {
     if (other === ignore || Math.abs(other.x - p.x) > 6 || Math.abs(other.z - p.z) > 6) continue
@@ -197,12 +202,17 @@ function netAxis(axis: unknown) {
 }
 function paved({ x, y, z }: Car) {
   if (crossingAt(x, z) || manilaRoad(x, z, true).gap < 0.6) return true
-  // The curved interchanges span whole blocks. Check the actual deck so
-  // the car below keeps its own surface grip.
+  // The curved interchanges and loading quays extend beyond the mapped
+  // roads. Check the deck height so a car below keeps its own grip.
   if (manilaClearance(x, z) < 0) {
     for (const slab of nearbyStructures(x, z)) {
-      if (isManilaDeck(slab) && slab.kind === "flyover" && lotDistance(slab, x, z) <= 0.002
-        && Math.abs(surfaceOf(slab, x, z) - y) < 0.3) return true
+      if (
+        isManilaDeck(slab) &&
+        (slab.kind === "flyover" || slab.kind === "pier") &&
+        lotDistance(slab, x, z) <= 0.002 &&
+        Math.abs(surfaceOf(slab, x, z) - y) < 0.3
+      )
+        return true
     }
   }
   if (metroRoad(x, z, true).gap < 0.6 || streetDistance(x, z) < 0.6) return true
@@ -248,9 +258,16 @@ export function exitPoint(c: Car, world: WorldState) {
 
 const gravity = 9.81
 
+function contactDeck(c: Car) {
+  if (manilaClearance(c.x, c.z) < 0) return flyoverAt(c.x, c.z, c.y)
+}
+
 // Resolve the slope at the contact patch, not a point far down the hill.
 // Otherwise the car pitches into the descent before it reaches the lip.
-function gradeAt(p: Car) {
+function gradeAt(p: Car, deck: ManilaDeck | undefined) {
+  // The chords overlap by a few centimetres at the outside of a turn.
+  // A height difference across a joint exaggerates the launch velocity.
+  if (deck) return (deck.slope ?? 0) * (deck.cos * Math.sin(p.yaw) + deck.sin * Math.cos(p.yaw))
   const dx = Math.sin(p.yaw) * 0.15
   const dz = Math.cos(p.yaw) * 0.15
   const rise = chassisY(p.x + dx, p.z + dz, p.y) - chassisY(p.x - dx, p.z - dz, p.y)
@@ -259,15 +276,23 @@ function gradeAt(p: Car) {
 
 // A skyway is built from short straight slabs. At a seam the instantaneous
 // grade changes in one tick, even on a gentle bend. Measure curvature over
-// a full slab on either side. Leave the deck when gravity cannot hold the
+// two chords on either side. Leave the deck when gravity cannot hold the
 // car against the crest, or when the surface ahead ends.
-function clearsCrest(c: Car, horizontal: number, vy: number) {
+function clearsCrest(c: Car, horizontal: number, vy: number, deck: ManilaDeck | undefined) {
   if (manilaClearance(c.x, c.z) > 0) return true
-  const span = wheelbase * 2.5
-  const dx = Math.sin(c.yaw) * span, dz = Math.cos(c.yaw) * span
+  const span = wheelbase * (deck ? 4.5 : 2.5)
+  const dx = Math.sin(c.yaw) * span,
+    dz = Math.cos(c.yaw) * span
   const seconds = span / horizontal
-  const before = streetDeck(c.x - dx, c.z - dz, c.y - vy * seconds)
-  const after = streetDeck(c.x + dx, c.z + dz, c.y + vy * seconds)
+  // The rising chord at the toe can sit several metres above the old
+  // tangent. Follow this route during the probe, leaving the physical
+  // step limit unchanged. At the end of a ramp sample the pavement.
+  function probe(x: number, z: number, y: number) {
+    const slab = deck && flyoverAt(x, z, y, Infinity, deck.name)
+    return slab ? surfaceOf(slab, x, z) : chassisY(x, z, y)
+  }
+  const before = probe(c.x - dx, c.z - dz, c.y - vy * seconds)
+  const after = probe(c.x + dx, c.z + dz, c.y + vy * seconds)
   return 2 * c.y - before - after > gravity * seconds ** 2
 }
 
@@ -296,6 +321,7 @@ function driveSegment(c: Car, input: Pedals, dt: number, asphalt: boolean, world
   let next: CarPose
   let horizontal: number
   let vy: number
+  let deck: ManilaDeck | undefined
   if (c.airborne) {
     horizontal = c.speed
     vy = c.vy
@@ -306,7 +332,8 @@ function driveSegment(c: Car, input: Pedals, dt: number, asphalt: boolean, world
     }
   } else {
     c.y = chassisY(c.x, c.z, c.y)
-    const grade = gradeAt(c)
+    deck = contactDeck(c)
+    const grade = gradeAt(c, deck)
     const depth = Math.max(0, waterLevel(c.x, c.z) - c.y)
     if (depth) c.speed /= 1 + depth * dt
     next = driveStep(c, input, dt, grade, asphalt)
@@ -319,7 +346,9 @@ function driveSegment(c: Car, input: Pedals, dt: number, asphalt: boolean, world
   const level = waterLevel(next.x, next.z)
   const ballistic = c.y + vy * dt - 0.5 * gravity * dt * dt
   const gap = ballistic - ground
-  const flying = gap > 0.00001 && (c.airborne || gap > 0.42 || (Math.abs(c.speed) > 5 && clearsCrest(c, horizontal, vy)))
+  const flying =
+    gap > 0.00001 &&
+    (c.airborne || gap > 0.42 || (Math.abs(c.speed) > 5 && clearsCrest(c, horizontal, vy, deck)))
   const y = flying ? ballistic : ground
   if (horizontal && !roadClear(next, world, c, flying ? y : undefined)) {
     if (c.airborne) clearLanding(c, world)
@@ -345,7 +374,7 @@ function driveSegment(c: Car, input: Pedals, dt: number, asphalt: boolean, world
     c.braking = false
   } else if (c.airborne) {
     // Absorb the normal impact. The component along the road carries on.
-    const slope = gradeAt(c)
+    const slope = gradeAt(c, contactDeck(c))
     const tangent = (horizontal + (vy - gravity * dt) * slope) / Math.hypot(1, slope)
     c.speed = horizontal * tangent > 0 ? Math.max(-10, Math.min(topSpeed, tangent)) : 0
     c.vy = 0

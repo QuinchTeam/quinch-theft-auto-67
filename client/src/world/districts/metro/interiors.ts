@@ -1,5 +1,7 @@
 import { door, furnish, lobby, wall, type Item } from "../../../../../shared/metro/interiors.js"
 import type { Lot } from "../../../../../shared/metro/blocks.js"
+import { branchAt } from "../../../../../shared/metro/chains.js"
+import { wallColour } from "./cladding.js"
 import { Frame, concrete, glass, light, metal, plaster, wood } from "../../../rendering/frame.js"
 import type { Geometry } from "../../../rendering/geometry.js"
 import { finish } from "./material.js"
@@ -137,13 +139,28 @@ function item(g: Geometry, b: Lot, o: Item) {
 }
 
 export function lobbyGeometry(g: Geometry, b: Lot, close: boolean) {
+  const branded = branchAt(b)
   const f = new Frame(g),
     w = b.width,
     d = b.depth
   for (const side of [-1, 1]) {
     f.box(side * (w - wall) * 0.5, 0, 0, wall, lobby, d, 0x74717b, finish.plaster)
     for (const face of [-1, 1]) {
+      if (face === -1 && branded) continue
       if (face === 1 && !b.through) continue
+      if (face === -1 && b.use !== "condo") {
+        const fw = new Frame(g, 0, d / 2)
+        const span = (w - door(b)) * 0.5
+        const u = side * (w + door(b)) * 0.25
+        const paint = wallColour(b)
+        const kind = b.use === "office" || b.use === "tower" ? finish.stone : finish.stucco
+        fw.box(u, 0, wall * 0.5, span, 0.711, wall, paint, kind)
+        fw.box(u, 3.021, wall * 0.5, span, lobby - 3.021, wall, paint, kind)
+        for (const s of [-1, 1])
+          fw.box(u + s * (span - 0.315) * 0.5, 0.711, wall * 0.5, 0.315, 2.31, wall, paint, kind)
+        fw.panel(u, 0.71, 0.14, span - 0.625, 2.318, 0x7393a0, finish.display)
+        continue
+      }
       f.box(
         side * (w + door(b)) * 0.25,
         0,
@@ -174,6 +191,7 @@ export function lobbyGeometry(g: Geometry, b: Lot, close: boolean) {
   for (const side of [-1, 1]) {
     f.box(side * (w * 0.5 - 0.34), 0, 0, 0.11, 0.21, d - 0.59, gunmetal, metal)
     f.box(side * w * 0.32, lobby - 0.25, 0, 0.14, 0.063, d * 0.76, lights[(b.paint + 1) % 10], light)
+    if (branded) continue
     const a = new Frame(g, side > 0 ? 3 : 1)
     const h = Math.min(1.9, d * 0.14)
     label(
@@ -186,5 +204,5 @@ export function lobbyGeometry(g: Geometry, b: Lot, close: boolean) {
       h * 0.85,
     )
   }
-  for (const o of furnish(b)) item(g, b, o)
+  if (!branded) for (const o of furnish(b)) item(g, b, o)
 }

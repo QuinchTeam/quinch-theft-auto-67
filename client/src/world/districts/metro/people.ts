@@ -1,4 +1,6 @@
+import { baySites } from "../../../../../shared/metro/bay.js"
 import { manilaLots } from "../../../../../shared/metro/blocks.js"
+import { luntian } from "../../../../../shared/metro/gardens.js"
 import { streetHeight } from "../../../../../shared/metro/estero.js"
 import { plazas } from "../../../../../shared/metro/roads.js"
 import { stations, upperSquare } from "../../../../../shared/metro/transit.js"
@@ -71,5 +73,17 @@ export function commuters() {
     const p = worldPoint(b, 0, -b.depth / 2 - 2.8)
     group(p.x, p.z, b.width * 0.29, 0.81, 5, streetHeight, false, b.angle)
   }
+  // Keep the walkers on short reaches of the Baywalk where the deck is
+  // locally straight. The cargo crew stays out of the port access lane.
+  for (const s of baySites) {
+    if (s.kind === "walk" && [6, 15, 24, 32].includes(s.variant))
+      group(s.x, s.z, s.variant === 32 ? 15 : 27, 0.89, 5, s.y, s.variant % 2 === 1, s.angle)
+    if (s.kind === "market") {
+      const p = worldPoint(s, 0, -4.6)
+      group(p.x, p.z, 29, 1.18, 9, s.y, false, s.angle)
+    }
+  }
+  group(-1728, 1366.5, 18, 0.72, 4)
+  group(luntian.x, luntian.z, 0, 7.35, 6)
   return people
 }

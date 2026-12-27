@@ -1,6 +1,7 @@
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import { availableCar, carPaint, wheelbase, chassisY as ground, type Auto } from "../../../shared/driving.js"
+import { flyoverHeight } from "../../../shared/metro/transit.js"
 import { Geometry, TAU, type XYZ } from "../rendering/geometry.js"
 import { Frame, light, plaster } from "../rendering/frame.js"
 import { board } from "../world/props/signs/bgc.js"
@@ -203,10 +204,12 @@ export function createCars(m: Material) {
         root.rotation.z *= 1 - blend * 0.35
         car.flying = true
       } else if (dx || dz || car.flying || !root.metadata) {
-        const end = ground(p.x + sin * 1.38, p.z + cos * 1.38, c.y),
-          back = ground(p.x - sin * 1.38, p.z - cos * 1.38, c.y)
-        const left = ground(p.x - cos * 0.86, p.z + sin * 0.86, c.y),
-          right = ground(p.x + cos * 0.86, p.z - sin * 0.86, c.y)
+        const last = p.y - 0.042
+        const floor = flyoverHeight(p.x, p.z, last + (c.y - last) * blend) ?? c.y
+        const end = ground(p.x + sin * 1.38, p.z + cos * 1.38, floor),
+          back = ground(p.x - sin * 1.38, p.z - cos * 1.38, floor)
+        const left = ground(p.x - cos * 0.86, p.z + sin * 0.86, floor),
+          right = ground(p.x + cos * 0.86, p.z - sin * 0.86, floor)
         const contact = (end + back + left + right) / 4 + 0.042
         p.y = car.flying ? Math.max(contact, p.y + (contact - p.y) * blend) : contact
         const suspension = root.metadata ? blend : 1

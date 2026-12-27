@@ -297,6 +297,7 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
   const project = (n: number) => 512 + (n * 512) / extent
   let lastLabelSize = 0
   let lastRoute: Point[] | undefined
+  let lastManilaRoute: Point[] | undefined
   const guides = new Map<string, HTMLCanvasElement>()
   let lastPage = 0
   let last = 0
@@ -333,8 +334,8 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
         guides.delete("bgc")
       }
       let guide = guides.get(chartName)
-      if (!guide) {
-        const chart = layer(1024)
+      if (!guide || (chartName === "manila" && route !== lastManilaRoute)) {
+        const chart = guide?.getContext("2d") ?? layer(1024)
         const ratio = terrain.width / (2 * extent)
         chart.drawImage(
           terrain,
@@ -348,21 +349,17 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
           1024,
         )
         if (chartName === "bgc") paintMetroGuide(chart, page)
-        else if (chartName === "manila") paintManilaGuide(chart)
-        else paintGuide(chart)
+        else if (chartName === "manila") {
+          // Draw the route over the roads, beneath the labels and pins.
+          lastManilaRoute = route
+          paintManilaGuide(chart, () => {
+            if (route) paintRoute(chart, route, px, py, true)
+          })
+        } else paintGuide(chart)
         guide = chart.canvas
         guides.set(chartName, guide)
       }
       ctx.drawImage(guide, 0, 0, size, size)
-      if (chartName === "manila" && route) {
-        ctx.save()
-        ctx.beginPath()
-        ctx.rect(0, mapTop, size, mapBottom - mapTop)
-        ctx.clip()
-        ctx.globalAlpha = 0.82
-        paintRoute(ctx, route, px, py, true)
-        ctx.restore()
-      }
     } else if (full) {
       if (lastLabelSize !== labelSize || lastRoute !== route) {
         lastLabelSize = labelSize

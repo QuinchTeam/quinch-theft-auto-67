@@ -6,6 +6,7 @@ import { boardwalk, nearbyStructures, stairs, upperSupport, veranda } from "./pa
 import { crossings, harbor } from "./streets.js"
 import { buildings, elevation } from "./terrain.js"
 import { manilaDeck } from "./metro/transit.js"
+import { sidewalkHeight } from "./metro/sidewalks.js"
 import { crossingAt, linkLevel } from "./metro/crossings.js"
 import {
   landing,
@@ -88,7 +89,7 @@ export function streetDeck(x: number, z: number, feet?: number) {
     const top = linkLevel(link, x)
     return feet === undefined || top <= feet + 0.54 ? top : -Infinity
   }
-  if (x < 0 && z > 675) return manilaDeck(x, z, feet)
+  if (x < 0 && z > 500) return Math.max(manilaDeck(x, z, feet), sidewalkHeight(x, z, feet))
   return -Infinity
 }
 export function footing(x: number, z: number, ground = elevation(x, z), feet?: number) {

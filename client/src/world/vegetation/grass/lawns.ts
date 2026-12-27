@@ -7,6 +7,7 @@ import { metroSolids } from "../../../../../shared/bgc/city.js"
 import { metroClearance, metroLanes, promenade } from "../../../../../shared/bgc/roads.js"
 import { crossingAt } from "../../../../../shared/metro/crossings.js"
 import { manilaWaterEdge } from "../../../../../shared/metro/estero.js"
+import { planted } from "../../../../../shared/metro/gardens.js"
 import { manilaClearance } from "../../../../../shared/metro/roads.js"
 import { grove, nearbyStructures } from "../../../../../shared/passages.js"
 import { projection } from "../../../../../shared/paths.js"
@@ -104,7 +105,13 @@ export function cityTurf(x: number, z: number): Turf | false | undefined {
   if (z < -576) return pantalanTurf(x, z)
   // The bridges run on top of the BGC lawn mask. Clear their full width,
   // including the two pedestrian strips and the longest wind-bent tip.
-  if (crossingAt(x, z, 0.61) || manilaClearance(x, z) <= 0.61 || manilaWaterEdge(x, z) <= 0.61) return false
+  if (crossingAt(x, z, 0.61) || manilaWaterEdge(x, z) <= 0.61) return false
+  if (manilaClearance(x, z) <= 0.61) {
+    if (!planted(x, z)) return false
+    return nearbyStructures(x, z).some((s) => s.bottom < 8.3 && s.y > 7.9 && lotDistance(s, x, z) < margin)
+      ? false
+      : "lawn"
+  }
   if (x < 285 || z > 1810) return
   if (Math.abs(x - lake.x) < lake.rx + 1 && Math.abs(z - lake.z) < lake.rz + 1 && lakeEdge(x, z) < 0.5)
     return false

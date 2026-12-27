@@ -159,7 +159,7 @@ function landHeight(x: number, z: number, shore = inland(x, z)) {
   }
   const planned = metroGrade(x, z, base)
   const grade = ashGrade(x, z, base + (planned - base) * smooth(16, 54, shore) * smooth(0, 22, edge))
-  const district = manilaGrade(x, z, approachGrade(x, z, grade))
+  const district = manilaGrade(x, z, approachGrade(x, z, grade), shore)
   const link = crossingAt(x, z, 18)
   if (!link) return district
   const across = Math.abs(z - link.z) - sideWidth(link)

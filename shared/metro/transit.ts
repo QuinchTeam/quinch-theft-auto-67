@@ -1,6 +1,7 @@
 import { grid } from "../baguio/roads.js"
 import type { Solid } from "../baguio/city.js"
 import { localPoint, lotDistance, plot, worldPoint, type Rectangle } from "../plots.js"
+import { bayDecks } from "./bay.js"
 import {
   canalZ,
   canalWidth,
@@ -11,18 +12,22 @@ import {
   quaySetback,
   streetHeight,
 } from "./estero.js"
-import { avenueX, manilaAvenues, manilaRoad, manilaStreets, streetZ } from "./roads.js"
-import { skyways, type RoutePoint, type Skyway } from "./skyways.js"
+import { avenueX, manilaAvenues } from "./roads.js"
+import { mergeWidth, skyways, type RoutePoint, type Skyway } from "./skyways.js"
+import { buildPortals, exposedEdges } from "./viaducts.js"
 
-type Kind = "flyover" | "quay" | "drain" | "bridge" | "stairs" | "concourse" | "rail" | "platform" | "walk"
+type Kind =
+  "flyover" | "quay" | "drain" | "bridge" | "stairs" | "concourse" | "rail" | "platform" | "walk" | "pier"
 export type ManilaDeck = Solid & {
   kind: Kind
   name: string
   angle: number
   slab: number
   stripe: number
+  edges?: { side: number; u: number; length: number }[]
+  nosings?: number[]
 }
-export type Barrier = Solid & { angle: number; stripe: number }
+export type Barrier = Solid & { angle: number; stripe: number; side: number; kind: Kind }
 export const spans: ManilaDeck[] = []
 export const barriers: Barrier[] = []
 export const columns: Solid[] = []
@@ -40,6 +45,29 @@ export function manilaDeck(x: number, z: number, feet = streetHeight) {
     if (h <= feet + 0.54 && h > top) top = h
   }
   return top
+}
+
+export function flyoverAt(x: number, z: number, nearY: number, closest = 0.001, route?: string) {
+  let deck: ManilaDeck | undefined
+  for (const s of gridiron.near(x, z)) {
+    if (s.kind !== "flyover" || (route && s.name !== route) || lotDistance(s, x, z) > 0.002) continue
+    const y = s.y + (s.slope ?? 0) * localPoint(s, x, z).x
+    const distance = Math.abs(nearY - y)
+    if (distance < closest) {
+      closest = distance
+      deck = s
+    }
+  }
+  return deck
+}
+
+// Rendering interpolates x and z between network samples. A descending GT
+// can still be several metres behind the reported position. Find its own
+// plane here before probing the four wheels. This never grants a step up in
+// the simulation, and a traveler in the street below keeps that floor.
+export function flyoverHeight(x: number, z: number, nearY: number) {
+  const s = flyoverAt(x, z, nearY, 1.2)
+  if (s) return s.y + (s.slope ?? 0) * localPoint(s, x, z).x
 }
 
 function rect(
@@ -74,15 +102,19 @@ function rect(
   return section
 }
 
-function guard(s: ManilaDeck, side: number) {
-  const p = worldPoint(s, 0, side * (s.depth * 0.5 - 0.15))
+function guard(s: ManilaDeck, side: number, u = 0, width = s.width) {
+  const p = worldPoint(s, u, side * (s.depth * 0.5 - 0.15))
+  const top = s.y + (s.slope ?? 0) * u
   barriers.push({
-    ...plot(p.x, p.z, s.width, 0.3, s.angle),
+    ...plot(p.x, p.z, width, 0.3, s.angle),
     angle: s.angle,
-    y: s.y + 0.94,
-    bottom: s.y - Math.abs(s.slope ?? 0) * s.width * 0.5 - 0.08,
+    y: top + 0.94,
+    bottom: top - Math.abs(s.slope ?? 0) * width * 0.5 - 0.08,
+    slab: 1.02,
     slope: s.slope,
     stripe: s.stripe,
+    kind: s.kind,
+    side,
   })
 }
 function leg(x: number, z: number, top: number, width = 1.2, depth = 1.2) {
@@ -118,12 +150,14 @@ function segment(
 const traffic: { deck: ManilaDeck; road: Skyway }[] = []
 for (const road of skyways) {
   for (let i = 1; i < road.points.length; i++) {
+    const a = road.points[i - 1],
+      b = road.points[i]
     const deck = segment(
       road.name,
       "flyover",
-      road.points[i - 1],
-      road.points[i],
-      road.width,
+      a,
+      b,
+      mergeWidth(road, (a.x + b.x) / 2, (a.z + b.z) / 2),
       1.05,
       road.color,
       road.fork ? 0.25 : 0.006,
@@ -132,51 +166,26 @@ for (const road of skyways) {
   }
 }
 for (const { deck: s, road } of traffic) {
-  for (const side of [-1, 1]) {
-    const p = worldPoint(s, 0, side * s.depth * 0.5)
-    const merge = traffic.some(
+  const neighbors = traffic
+    .filter(
       ({ deck: o, road: r }) =>
-        r !== road &&
         (r.fork ? r.fork.includes(road) : road.fork && road.fork.includes(r)) &&
-        Math.abs(s.y - o.y) < 1.6 &&
+        Math.abs(s.y - o.y) < 2 &&
         Math.abs(s.x - o.x) < 40 &&
-        Math.abs(s.z - o.z) < 40 &&
-        lotDistance(o, p.x, p.z) < 1.8,
+        Math.abs(s.z - o.z) < 40,
     )
-    if (!merge && s.y > streetHeight + 0.18) guard(s, side)
+    .map(({ deck }) => deck)
+  s.edges = []
+  for (const side of [-1, 1]) {
+    for (const [a, b] of exposedEdges(s, side, neighbors)) {
+      const u = (a + b) * 0.5
+      s.edges.push({ side, u, length: b - a })
+      if (s.y > streetHeight + 0.18) guard(s, side, u, b - a)
+    }
   }
 }
-// Build pairs of roadside columns and a portal beam instead of putting solid
-// pylons in the traffic lane below the expressway.
-export const gantries: { x: number; z: number; angle: number; width: number; y: number; stripe: number }[] =
-  []
-for (const road of skyways) {
-  if (road.fork) continue
-  const first = road.points[0],
-    last = road.points.at(-1)!
-  const ns = first.x === last.x
-  const arterial = ns ? manilaAvenues[avenueX.indexOf(first.x)] : manilaStreets[streetZ.indexOf(first.z)]
-  const half = arterial.width * 0.5 + 0.85
-  const axis = (p: RoutePoint) => (ns ? p.z : p.x)
-  for (let s = axis(first) + 54; s < axis(last) - 39; s += 49) {
-    const j = road.points.findIndex((p) => axis(p) >= s)
-    const a = road.points[j - 1],
-      b = road.points[j]
-    const x = ns ? a.x : s,
-      z = ns ? s : a.z
-    const y = a.y + ((b.y - a.y) * (s - axis(a))) / (axis(b) - axis(a)) - 1.02
-    if (y < 13 || Math.abs(z - canalZ) < 35 || Math.abs(z - 1558) < 26) continue
-    if ((ns ? streetZ : avenueX).some((v) => Math.abs(s - v) < 22)) continue
-    const ends = [-1, 1].map((side) => ({ x: x + (ns ? side * half : 0), z: z + (ns ? 0 : side * half) }))
-    if (ends.some((p) => manilaRoad(p.x, p.z).gap < 0.63)) continue
-    if (traffic.some(({ deck, road }) => road.fork && ends.some((p) => lotDistance(deck, p.x, p.z) < 2)))
-      continue
-    for (const p of ends) leg(p.x, p.z, y - 1)
-    const angle = ns ? 0 : Math.PI / 2
-    gantries.push({ x, z, angle, width: half * 2 + 1.2, y, stripe: road.color })
-    columns.push({ ...plot(x, z, half * 2 + 1.2, 1.45, angle), y, bottom: y - 1 })
-  }
-}
+export const gantries = buildPortals(traffic)
+for (const p of gantries) columns.push(...p.members)
 
 export type RoadSign = Rectangle & {
   name: string
@@ -184,6 +193,7 @@ export type RoadSign = Rectangle & {
   y: number
   stripe: number
   gateway: boolean
+  exit?: { name: string; side: number }
 }
 export const roadSigns: RoadSign[] = []
 export const roadSignSolids: Solid[] = []
@@ -196,8 +206,9 @@ function overhead(
   width: number,
   stripe: number,
   gateway = false,
+  exit?: RoadSign["exit"],
 ) {
-  const panel = { ...plot(x, z, width, gateway ? 1.7 : 0.59, angle), name, angle, y, stripe, gateway }
+  const panel = { ...plot(x, z, width, gateway ? 1.7 : 0.59, angle), name, angle, y, stripe, gateway, exit }
   const h = gateway ? 9.2 : 5.8
   for (const s of [-1, 1]) {
     const p = worldPoint(panel, s * width * 0.5, 0)
@@ -209,7 +220,38 @@ function overhead(
 }
 overhead("METRO MANILA", -74, streetHeight, 1320, Math.PI / 2, 38.64, 0x68ffdc, true)
 for (const road of skyways) {
-  if (road.fork) continue
+  if (road.fork) {
+    // Place the posts directly over the two guard rails at the turn apex.
+    const i = Math.floor(road.points.length / 2)
+    const a = road.points[i - 1],
+      p = road.points[i],
+      b = road.points[i + 1]
+    const cross = Math.atan2(b.z - a.z, b.x - a.x) + Math.PI / 2
+    const name = road.name.split(" ")[0].toUpperCase()
+    overhead(name, p.x, p.y, p.z, cross, road.width - 0.28, road.color)
+    // A driver sees the exit arrow before the fork. The back of the
+    // same gantry warns oncoming traffic about merging vehicles.
+    for (const [j, through] of road.fork.entries()) {
+      const start = j ? road.points.at(-1)! : road.points[0]
+      const dest = j ? road.points[0] : road.points.at(-1)!
+      const alongX = through.points[0].z === through.points[1].z
+      const dx = alongX ? Math.sign(start.x - dest.x) : 0
+      const dz = alongX ? 0 : Math.sign(start.z - dest.z)
+      const side = Math.sign((start.x - dest.x) * dz + (dest.z - start.z) * dx)
+      overhead(
+        "EXIT",
+        start.x + dx * 36,
+        start.y,
+        start.z + dz * 36,
+        Math.atan2(dx, -dz),
+        mergeWidth(through, start.x, start.z) - 0.28,
+        road.color,
+        false,
+        { name, side },
+      )
+    }
+    continue
+  }
   const ns = road.points[0].x === road.points[1].x
   for (const end of [false, true]) {
     const approach = end ? road.points.slice().reverse() : road.points
@@ -403,6 +445,16 @@ export const stations = [
   { x: -117, name: "Baybay" },
 ].map((s) => ({ ...s, z: lineZ + 8.5, y: trackY + 1.08 }))
 export const stationFixtures: Solid[] = []
+// Support the return railing on an outboard steel nosing. The last
+// 24 cm of usable tread stay clear for a player turning on the landing.
+function endRail(s: ManilaDeck, side: number) {
+  s.nosings ??= []
+  s.nosings.push(side)
+  const lip = worldPoint(s, side * (s.width / 2 + 0.28), 0)
+  stationFixtures.push({ ...plot(lip.x, lip.z, 0.56, s.depth, s.angle), bottom: s.y - 0.36, y: s.y })
+  const angle = s.angle - Math.PI / 2
+  guard({ ...s, ...plot(s.x, s.z, s.depth, s.width + 1.12, angle), angle }, side)
+}
 for (let i = 0; i < 49; i++) {
   const x = -1491 + (i + 0.5) * 29
   rect("Linya Dos", "rail", x, trackY, lineZ, 29, 9.3, 0, 0, 0.86, 0xffb832)
@@ -426,6 +478,8 @@ for (const stop of stations) {
     for (let i = -3; i <= 3; i++) if (i) fixture(i * 10.13, 10.4, 0.39, 0.4, 0, 4.95)
     for (let i = -2; i <= 2; i++) if (i) fixture(i * 12.5, 11.12, 4.41, 0.82, 0, 0.51)
     for (const direction of [-1, 1]) {
+      endRail(s, direction)
+      guard(s, side, direction * 18.55, 30.9)
       const edge = stop.x + direction * 32
       // Climb from either sidewalk without having to cross the tracks.
       stairs(
@@ -439,7 +493,8 @@ for (const stop of stations) {
         4,
       )
     }
-    rect(stop.name, "walk", stop.x, stop.y, lineZ + side * 15.4, 6, 5.25)
+    const landing = rect(stop.name, "walk", stop.x, stop.y, lineZ + side * 15.4, 6, 5.25)
+    guard(landing, side)
   }
 }
 
@@ -447,11 +502,28 @@ for (const stop of stations) {
 // much taller towers. Two separate staircases approach from opposite ends.
 export const upperSquare = { name: "Hagdan Plaza", x: -804.5, z: 1381, y: 26.4 }
 const sq = upperSquare
-for (let i = -1; i <= 1; i++) rect(sq.name, "concourse", sq.x + 29 * i, sq.y, sq.z, 29, 60, 0, 0, 1.15)
+for (let i = -1; i <= 1; i++) {
+  const plaza = rect(sq.name, "concourse", sq.x + 29 * i, sq.y, sq.z, 29, 60, 0, 0, 1.15)
+  for (const side of [-1, 1]) {
+    // The two stairs arrive at diagonally opposite corners. Leave
+    // those landings and the cross-block walk open between the rails.
+    const cut = i === side ? 8.6 : 0
+    guard(plaza, side, (-side * cut) / 2, plaza.width - cut)
+    if (i !== 0)
+      guard(
+        { ...plaza, ...plot(plaza.x, plaza.z, plaza.depth, plaza.width, -Math.PI / 2), angle: -Math.PI / 2 },
+        i,
+        side * 17.3,
+        25.4,
+      )
+  }
+}
 for (const sign of [-1, 1]) {
   const z = sq.z + sign * 33
   stairs("Hagdan", sq.x - sign * 44, z, sq.x + sign * 35, z, streetHeight, sq.y, 6.2)
-  rect(sq.name, "walk", sq.x + sign * 39.25, sq.y, z, 8.5, 6.3)
+  const landing = rect(sq.name, "walk", sq.x + sign * 39.25, sq.y, z, 8.5, 6.3)
+  guard(landing, sign)
+  endRail(landing, sign)
   for (let i = -2; i <= 2; i++) leg(sq.x + i * 19, sq.z + sign * 22, sq.y - 1.15, 1.85, 1.85)
   const to = sign < 0 ? -905 : -706
   const a = sq.x + sign * 43.5
@@ -472,10 +544,17 @@ for (const { x, z, width } of footbridges) {
   const y = streetHeight + 6.1,
     reach = width * 0.5 + 3
   const walk = rect("Tawiran", "walk", x, y, z, 2 * reach + 3.81, 4.6, Math.PI / 2)
+  stationFixtures.push({ ...plot(x, z, 4.93, walk.width), bottom: y + 2.73, y: y + 2.881 })
   for (const s of [-1, 1]) {
     stairs("Tawiran", x + s * 22, z + s * reach, x + s * 2.3, z + s * reach, streetHeight, y, 3.8)
     leg(x, z + s * reach, y - 0.72, 0.78, 0.78)
-    // The rail stops short of the stair landing.
-    guard({ ...walk, width: walk.width - 7.8 }, s)
+    // Leave a gap only where the stairs meet the walkway.
+    guard(walk, s, s * 1.95, walk.width - 3.9)
+    endRail(walk, s)
   }
 }
+
+// Populate the complete deck index even for callers that only need
+// street heights and never load the city's collision or render modules.
+for (const { name, site: s, thickness } of bayDecks)
+  rect(name, "pier", s.x, s.y, s.z, s.width, s.depth, s.angle, 0, thickness)

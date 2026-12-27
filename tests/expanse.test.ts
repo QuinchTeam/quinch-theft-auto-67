@@ -40,7 +40,8 @@ test("both city peninsulas span 3.62 by 3.14 km with room for the offshore swim"
     south = Math.min(south, dz * radius)
   }
   assert.ok(Math.abs(east - west - 3622) < 1)
-  assert.ok(Math.abs(north - south - 3138) < 1)
+  // The coves of Manila Bay cut back the former northernmost headland.
+  assert.ok(Math.abs(north - south - 3136) < 1)
 })
 
 test("over 8 km of marked trails stay clear and shallow enough to walk on either side", () => {

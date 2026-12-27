@@ -80,7 +80,7 @@ function bodywork(f: Frame, p: Prop, d: Detail) {
         f.oval([i * 0.97, 2.64, -half - 0.07], [0.127, 0.063, 0.07], 0xffb548, 5, light)
   }
 }
-function seller(f: Frame, seed: number) {
+export function seller(f: Frame, seed: number) {
   const x = ((seed % 5) - 2) * 0.21
   const skin = [0xb97354, 0xb77a58, 0xdd9569, 0x9c5a4b][seed % 4]
   const coat = umbrellas[(seed + 3) % 6]

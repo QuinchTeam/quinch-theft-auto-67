@@ -1,9 +1,11 @@
 import { businesses, landmarks } from "../../../../../shared/metro/blocks.js"
+import { condoNames } from "../../../../../shared/metro/residences.js"
 import { manilaAvenues, manilaDistricts, manilaStreets, plazas } from "../../../../../shared/metro/roads.js"
 import { skyways } from "../../../../../shared/metro/skyways.js"
 import { stations } from "../../../../../shared/metro/transit.js"
 import type { Frame } from "../../../rendering/frame.js"
 import { sign } from "../../props/signs/panel.js"
+import { mural, pictures } from "./murals.js"
 
 export const lights = [
   0xff417c, 0x38ffce, 0xffbb48, 0xc8a5ff, 0x5cdaf8, 0xff6b40, 0xe8ec71, 0x62ef95, 0xff76c7, 0x83b7ff,
@@ -33,7 +35,18 @@ const inks = [
   "#142344",
 ]
 type Graphic =
-  "bowl" | "store" | "machine" | "tower" | "logo" | "direction" | "eye" | "orbit" | "dial" | "sun"
+  | "bowl"
+  | "store"
+  | "machine"
+  | "tower"
+  | "logo"
+  | "direction"
+  | "eye"
+  | "orbit"
+  | "dial"
+  | "sun"
+  | "fish"
+  | "coffee"
 type Board = { title: string; legend: string; paint: number; graphic: Graphic }
 export const boards: Board[] = []
 const index = new Map<string, number>()
@@ -99,8 +112,61 @@ for (const [t, l, g, p] of [
   ["HINAY", "SLOW    •    ROADWORK", "direction", 2],
   ["NASAAN KA?", "SIGNAL LOST", "eye", 0],
   ["HULING BIYAHE", "BAYBAY    •    PIER SIYETE", "direction", 1],
+  ["MANILA BAY", "SA TABING DAGAT", "sun", 1],
+  ["BAYWALK", "BAYBAYIN  •  PROMENADE", "sun", 4],
+  ["PIER 06", "NORTH HARBOR", "machine", 2],
+  ["DAUNGAN", "HARBOR   •   CARGO", "machine", 5],
+  ["FERRY", "PANTALAN   /   PIER 06", "direction", 2],
+  ["KAPITAN", "SHIPPING CO.", "logo", 5],
+  ["PASYALAN", "OPEN FROM 5 AM", "sun", 1],
+  ["LUNTIAN PARK", "HARDIN NG BAYAN", "sun", 4],
+  ["SAKAY", "FERRY TICKETS", "direction", 2],
+  ["KALASAG", "COLD STORAGE", "machine", 5],
+  ["MAYNILA", "MARAMING SALAMAT", "sun", 1],
+  ["06", "CONTROL TOWER", "tower", 2],
+  ["PORT AUTHORITY", "PIER 06    /    MAYNILA", "logo", 5],
+  ["SARIWANG ISDA", "BAGONG HULI  •  04:00", "fish", 4],
+  ["BANGUS", "MULA SA PALAISDAAN", "fish", 1],
+  ["LUTONG DAGAT", "IHAW-IHAW SA BAYBAY", "bowl", 5],
+  ["BANCA", "SAKAY NA    /    PIER", "direction", 2],
+  ["KAPENG BARAKO", "BATANGAS    •    MAINÍT", "coffee", 2],
 ] as const)
   add(t, l, g, p)
+
+// Block names, warning plates and unit numbers need their own contrast at
+// street level. Keep the same UV slots as the larger illuminated adverts.
+const lettering: Record<string, [string, string]> = {
+  "7-Eleven": ["#f6f0d6", "#006346"],
+  Jollibee: ["#ce1725", "#fffcee"],
+  "24 HOURS": ["#006647", "#fffcea"],
+  Chickenjoy: ["#bd1924", "#ffe497"],
+  Coffee: ["#512c26", "#ffc68e"],
+  Ice: ["#164868", "#e4f7ff"],
+  "Rice Meals": ["#195442", "#fff6b7"],
+  Merienda: ["#d95720", "#fff2cd"],
+  "Cold Drinks": ["#125d68", "#c0faec"],
+  "Salamat!": ["#ab2e2b", "#fff1db"],
+  Palabok: ["#f5ad33", "#812820"],
+  Yumburger: ["#b71b31", "#ffe48c"],
+  "Pick Up": ["#6c2334", "#ffe7b3"],
+  "Order Here": ["#db3623", "#fff6d6"],
+  EXIT: ["#006348", "#fffde5"],
+  STAIRS: ["#006348", "#fffde5"],
+  "SLOW 40": ["#f39723", "#271b26"],
+  ARAW: ["#006149", "#fffee2"],
+  LUNA: ["#006149", "#fffee2"],
+  MERGE: ["#f19722", "#1f1825"],
+  "WALANG TAWIRAN": ["#ad1836", "#fffde6"],
+  "ROOF DECK": ["#253749", "#d4eee2"],
+  LOBBY: ["#243347", "#f3d9a8"],
+  "BAWAL MAGKALAT": ["#f0dbaf", "#af2e27"],
+  "MATAAS NA BOLTAHE": ["#efb63c", "#201e19"],
+  TUBIG: ["#165ca3", "#f3ecdb"],
+}
+for (let i = 0; i < 10; i++) lettering[i] = ["#164362", "#f5f2dd"]
+for (const [i, name] of condoNames.entries()) lettering[name] = [i % 2 ? "#542437" : "#1f3347", "#fff4d8"]
+for (const title of Object.keys(lettering)) add(title, "", "store", 0)
+for (const name of pictures) add(name, "", "store", 0)
 
 export const signColumns = 8,
   signRows = Math.ceil(boards.length / signColumns)
@@ -141,7 +207,35 @@ function symbol(c: Brush, graphic: Graphic, ink: string, accent: string) {
     if (fill) c.fill()
     else c.stroke()
   }
-  if (graphic === "bowl") {
+  if (graphic === "fish") {
+    c.rotate(-0.24)
+    c.beginPath()
+    c.moveTo(-32, 0)
+    c.quadraticCurveTo(-11, -26, 17, -2)
+    c.lineTo(31, -15)
+    c.lineTo(28, 0)
+    c.lineTo(31, 15)
+    c.lineTo(17, 2)
+    c.quadraticCurveTo(-11, 26, -32, 0)
+    c.fill()
+    c.fillStyle = ink
+    circle(-21, -2, 2.7, true)
+    c.fillRect(-14, -9, 2.6, 18)
+    c.fillStyle = accent
+    circle(-27, -20, 3.2)
+    circle(-19, -26, 1.6)
+  } else if (graphic === "coffee") {
+    circle(14, 6, 10)
+    c.fillRect(-21, -6, 36, 21)
+    c.fillRect(-17, 14, 28, 5)
+    c.fillRect(-26, 22, 47, 3)
+    for (let i = -1; i <= 1; i++) {
+      c.beginPath()
+      c.moveTo(i * 10 - 3, -10)
+      c.bezierCurveTo(i * 10 + 5, -16, i * 10 - 10, -21, i * 10 - 3, -27)
+      c.stroke()
+    }
+  } else if (graphic === "bowl") {
     c.beginPath()
     c.arc(0, 0, 26, 0, Math.PI)
     c.fill()
@@ -220,6 +314,41 @@ export function signAtlas() {
   for (const [i, b] of boards.entries()) {
     c.save()
     c.translate((i % signColumns) * w, Math.floor(i / signColumns) * h)
+    const painting = pictures.indexOf(b.title)
+    if (painting >= 0) {
+      c.beginPath()
+      c.rect(0, 0, w, h)
+      c.clip()
+      mural(c, painting)
+      c.restore()
+      continue
+    }
+    if (Object.hasOwn(lettering, b.title)) {
+      const [panel, text] = lettering[b.title]
+      const number = b.title.length === 1
+      c.fillStyle = panel
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = c.strokeStyle = text
+      c.textBaseline = "middle"
+      c.textAlign = "center"
+      c.lineWidth = 2
+      if (number) c.scale(2.5, 1)
+      if (b.title === "7-Eleven") {
+        c.fillStyle = "#d93220"
+        c.font = "900 85px Arial, sans-serif"
+        c.fillText("7", 35, 55)
+        c.fillStyle = text
+        c.font = "900 49px Arial, sans-serif"
+        c.fillText("-ELEVEN", 151, 52, 184)
+      } else {
+        const food = b.title === "Jollibee" || b.title === "Chickenjoy" || b.title === "Coffee"
+        if (!number && !food) c.strokeRect(7, 7, w - 14, h - 14)
+        c.font = "900 " + (number ? 93 : food ? 71 : 58) + "px Arial, sans-serif"
+        c.fillText(b.title, number ? w / 5 : w / 2, 53, w - 31)
+      }
+      c.restore()
+      continue
+    }
     const ad = posters.some((p) => p[0] === b.title)
     const accent = palette[b.paint],
       ink = inks[b.paint]

@@ -1,14 +1,23 @@
 import { bends, grid, oval, type Lane, type Pair, type Route } from "../baguio/roads.js"
-import { smooth } from "../geography.js"
+import { harborEdge, inland, smooth } from "../geography.js"
 import { projection, segments } from "../paths.js"
 import { overlaps, plot, type Rectangle } from "../plots.js"
 import { randomSequence } from "../random.js"
 import { canalZ, canalWidth, manilaWaterEdge, quayGrade, streetHeight } from "./estero.js"
+import { bayShore, surveyPoint, surveyedPath, urbanClearance } from "./survey.js"
+
+export { surveyPoint }
 
 export const manilaBounds = { west: -1572, east: -24, south: 704, north: 1848 }
 export const manilaCenter = { x: -732, z: 1320 }
 export const avenueX = [-1544, -1426, -1280, -1152, -1024, -878, -732, -598, -464, -310, -178, -52]
 export const streetZ = [730, 852, 990, 1088, 1212, 1320, 1434, 1558, 1650, 1732, 1822]
+export function straightJunction(i: number, j: number) {
+  const x = avenueX[i],
+    z = streetZ[j]
+  const p = surveyPoint(x, z)
+  return x === p.x && z === p.z
+}
 export const manilaDistricts = [
   { name: "Daungang Bakal", x: -1382, z: 869 },
   { name: "Looban", x: -968, z: 883 },
@@ -25,18 +34,24 @@ export const manilaDistricts = [
   { name: "Estero de Salamin", x: -556, z: canalZ },
 ]
 export function manilaClearance(x: number, z: number) {
-  const { east, west, north, south } = manilaBounds
-  return Math.max(west - x, x - east, south - z, z - north)
+  return urbanClearance(x, z)
 }
 
-export function manilaGrade(x: number, z: number, base: number) {
+export function manilaGrade(x: number, z: number, base: number, shore?: number) {
   const away = manilaClearance(x, z)
   if (away > 58) return base
   const edge = manilaWaterEdge(x, z)
   if (edge <= 0) return base
   const target = quayGrade(edge)
-  if (away <= 0) return target
-  return target + (base - target) * smooth(0, 58, away)
+  let coast = Math.min(shore ?? inland(x, z), harborEdge(x, z))
+  // Bring the approach flush with the retaining wall before it falls
+  // beneath the timber deck. Fade the revetment into beach at both ends.
+  if (x > -1480 && x < -888 && z > 1720) {
+    const edge = smooth(0, 20, Math.min(x + 1480, -888 - x))
+    coast += Math.max(0, (bayShore(x) - z) * 2.8 - coast) * edge
+  }
+  if (away <= 0 && coast >= 17) return target
+  return base + (target - base) * (1 - smooth(0, 58, away)) * smooth(0, 17, coast)
 }
 
 export const manilaRoads: Route[] = []
@@ -47,7 +62,7 @@ function way(
   points: Route["points"],
   style: Route["style"] = "avenue",
 ) {
-  const lane = { name, width, walk, points, style }
+  const lane = { name, width, walk, points: surveyedPath(points), style }
   manilaRoads.push(lane)
   return lane
 }
@@ -188,8 +203,7 @@ for (let col = 0; col < avenueX.length - 1; col++) {
         col,
         row,
         name,
-        x: (west + east) / 2,
-        z: (south + north) / 2,
+        ...surveyPoint((west + east) / 2, (south + north) / 2),
         width: east - west,
         depth: north - south,
       })
@@ -279,8 +293,8 @@ for (let col = 0; col < avenueX.length - 1; col++) {
     }
   }
 }
-// Older roads survived the postwar grid. The lot survey cuts back both
-// sides of these diagonals, including every short segment of the curves.
+// The old streets follow the edge of the fruit market and factory yards.
+// Each chord of a bend reserves a frontage on both sides of the road.
 export const diagonals: Route[] = []
 function diagonal(name: string, width: number, ...points: Pair[]) {
   const curve = bends(points.map(([x, z]) => [x, z, streetHeight]))
@@ -288,59 +302,65 @@ function diagonal(name: string, width: number, ...points: Pair[]) {
 }
 diagonal(
   "Daang Pandayan",
-  10.5,
-  [-1426, 730],
-  [-1378, 802],
-  [-1280, 852],
-  [-1220, 920],
-  [-1152, 990],
+  14.8,
+  [-1544, 852],
+  [-1422, 857],
+  [-1393, 792],
+  [-1279, 784],
+  [-1205, 858],
+  [-1237, 987],
+  [-1182, 1042],
   [-1024, 1088],
 )
 diagonal(
   "Lumang Bayan",
-  11.2,
+  13.2,
   [-464, 730],
-  [-536, 765],
-  [-598, 852],
-  [-687, 906],
+  [-562, 774],
+  [-663, 780],
+  [-730, 854],
+  [-678, 946],
   [-732, 990],
   [-799, 1015],
   [-878, 1088],
 )
 diagonal(
   "Balumbon Road",
-  9.8,
+  12.4,
   [-1544, 1822],
-  [-1426, 1732],
-  [-1375, 1671],
+  [-1394, 1778],
+  [-1334, 1738],
+  [-1353, 1670],
   [-1280, 1650],
   [-1152, 1558],
   [-1108, 1504],
   [-1024, 1434],
 )
-diagonal("Roxas Extension", 10.8, [-52, 1822], [-112, 1749], [-178, 1732], [-236, 1668], [-310, 1650])
+diagonal("Roxas Extension", 11.8, [-52, 1822], [-102, 1765], [-142, 1732], [-255, 1725], [-310, 1650])
 diagonal(
   "Manggahan",
-  10.2,
+  13.6,
   [-1544, 990],
-  [-1480, 1033],
-  [-1426, 1088],
-  [-1280, 990],
-  [-1114, 846],
-  [-1024, 852],
-  [-878, 730],
+  [-1463, 1048],
+  [-1342, 1064],
+  [-1196, 986],
+  [-1121, 872],
+  [-1037, 916],
+  [-936, 928],
+  [-878, 852],
 )
 diagonal(
   "Magtanggol",
-  9.3,
+  10.8,
   [-878, 1822],
   [-819, 1764],
   [-732, 1732],
-  [-598, 1822],
+  [-641, 1814],
+  [-557, 1813],
   [-504, 1721],
   [-464, 1732],
 )
-diagonal("San Andres", 9.8, [-310, 990], [-216, 1033], [-160, 983], [-135, 895], [-52, 852])
+diagonal("San Andres", 12.8, [-310, 990], [-225, 1040], [-151, 1005], [-172, 912], [-125, 873], [-52, 852])
 
 // Seven different approaches meet around an impound yard and a billboard.
 export const junction = plazas.find((p) => p.name === "Junction")!
@@ -362,6 +382,51 @@ for (const [i, [x, z]] of spokes.entries()) {
   const end = { x: cx + (x - cx) * d, z: cz + (z - cz) * d }
   diagonals.push(way("Labasan " + (i + 1), 9.8, 2, [{ x, z }, end], "street"))
 }
+const portRoad: Route = {
+  name: "Muelle del Sur",
+  style: "street",
+  width: 14,
+  walk: 3.6,
+  points: [
+    { x: -1638, z: 1362 },
+    { x: -1678, z: 1362 },
+  ],
+}
+manilaRoads.push(portRoad)
+for (const side of [-1, 1])
+  manilaRoads.push({
+    name: side < 0 ? "Muelle Uno" : "Muelle Dos",
+    style: "street",
+    width: 7.6,
+    walk: 1.58,
+    points: bends([
+      [-1656, 1362, 8],
+      [-1656, 1362 + side * 33, 8],
+      [-1657, 1362 + side * 45, 8],
+      [-1669, 1362 + side * 45, 8],
+      [-1676, 1362 + side * 45, 8],
+    ]),
+  })
+// A small two-way loop reaches the fish port beyond Kalakal. The outer
+// leg runs along the tide line, clear of the market's timber apron.
+export const fishRoad: Route = {
+  name: "Calle Bangus",
+  style: "street",
+  width: 8.5,
+  walk: 2.05,
+  points: bends([
+    [-1426, surveyPoint(-1426, 1822).z, 8],
+    [-1426, 1916, 8],
+    [-1449, 1933, 8],
+    [-1444, 1961, 8],
+    [-1415, 1956, 8],
+    [-1368, 1950, 8],
+    [-1352, 1942, 8],
+    [-1332, 1914, 8],
+    [-1332, surveyPoint(-1332, 1822).z, 8],
+  ]),
+}
+manilaRoads.push(fishRoad)
 export const manilaLanes: Lane[] = manilaRoads.flatMap((route) => {
   let start = 0
   return segments([route.points]).map((s, index) => {
@@ -386,6 +451,9 @@ for (const lane of manilaLanes) {
 const oldRoutes = new Set(diagonals)
 export function inRightOfWay(p: Rectangle, gap: number, except?: Route) {
   return strips.near(p.x, p.z).some(({ lane, shape }) => lane.route !== except && overlaps(p, shape, gap))
+}
+export function inRoadReservation(p: Rectangle) {
+  return strips.near(p.x, p.z).some(({ lane, shape }) => overlaps(p, shape, lane.route.walk + 0.4))
 }
 export function inDiagonal(p: Rectangle) {
   return strips

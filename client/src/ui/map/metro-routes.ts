@@ -1,8 +1,17 @@
 import { avenues, highStreet, streets } from "../../../../shared/bgc/roads.js"
 import { manilaTrail } from "../../../../shared/geography.js"
 import { crossingAt, eastEnd, riverLinks, westEnd } from "../../../../shared/metro/crossings.js"
-import { avenueX, manilaCenter, manilaClearance, streetZ } from "../../../../shared/metro/roads.js"
+import {
+  avenueX,
+  fishRoad,
+  manilaCenter,
+  manilaClearance,
+  manilaRoads,
+  streetZ,
+  surveyPoint,
+} from "../../../../shared/metro/roads.js"
 import { skyways, type Skyway } from "../../../../shared/metro/skyways.js"
+import { streetCoordinates, surveyedPath } from "../../../../shared/metro/survey.js"
 import { pathDistance, segments } from "../../../../shared/paths.js"
 import { elevation } from "../../../../shared/terrain.js"
 import type { Point } from "../../../../shared/world.js"
@@ -44,7 +53,61 @@ function gridPath(start: Point, end: Point, xs: number[], zs: number[]) {
 // on through streets until the final turn onto the selected approach.
 const throughX = avenueX.filter((x) => !skyways.some((r) => r.points.every((p) => p.x === x)))
 const throughZ = streetZ.filter((z) => !skyways.some((r) => r.points.every((p) => p.z === z)))
-const westGrid = (a: Point, b: Point) => gridPath(a, b, throughX, throughZ)
+function approach(p: Point) {
+  // The closest junction can lie underneath the incline. Enter or leave
+  // from the outer side, even where the perimeter road sweeps out to sea.
+  for (const road of skyways) {
+    if (road.fork) continue
+    const first = road.points[0],
+      last = road.points.at(-1)!
+    const start = p.x === first.x && p.z === first.z
+    if (start || (p.x === last.x && p.z === last.z))
+      return first.x === last.x
+        ? { x: p.x, z: start ? throughZ[0] : throughZ.at(-1)! }
+        : { x: start ? throughX[0] : throughX.at(-1)!, z: p.z }
+  }
+  return streetCoordinates(p)
+}
+const port = manilaRoads.find((r) => r.name === "Muelle del Sur")!.points[0]
+const portEntry = streetCoordinates(port)
+const portArms = manilaRoads.filter((r) => r.name === "Muelle Uno" || r.name === "Muelle Dos")
+function closestVertex(road: Point[], p: Point) {
+  const gap = (b: Point) => Math.hypot(p.x - b.x, p.z - b.z)
+  return road.indexOf(road.reduce((a, b) => (gap(a) < gap(b) ? a : b)))
+}
+
+function frontage(p: Point) {
+  // The side quays meet the main pier at a shared T junction. Each road
+  // continues straight along its deck after the last bend on dry land.
+  if (p.x < port.x) {
+    for (const { points } of portArms) {
+      const end = points.at(-1)!
+      if (p.x <= end.x && Math.abs(p.z - end.z) < 8)
+        return { entry: portEntry, spur: [...points, { x: p.x, z: end.z }] }
+      if (p.x <= end.x || Math.abs(p.z - port.z) > Math.abs(end.z - port.z) + 8) continue
+      const i = closestVertex(points, p)
+      const d = Math.hypot(p.x - points[i].x, p.z - points[i].z)
+      if (d < 8 && d < Math.abs(p.z - port.z)) return { entry: portEntry, spur: points.slice(0, i + 1) }
+    }
+    if (Math.abs(p.z - port.z) < 10) return { entry: portEntry, spur: [{ x: p.x, z: port.z }] }
+  }
+  if (p.x > -1468 && p.x < -1310 && p.z > surveyPoint(p.x, 1822).z + 10) {
+    const road = fishRoad.points
+    const index = closestVertex(road, p)
+    const side = index < road.length / 2 ? road.slice(0, index + 1) : road.slice(index).reverse()
+    return { entry: streetCoordinates(side[0]), spur: side.slice(1) }
+  }
+  return { entry: approach(p), spur: [] }
+}
+// Plan in the original block coordinates, then follow every bend of the
+// surveyed streets. Drawing a chord across the bay would enter the water.
+const westGrid = (a: Point, b: Point) => {
+  const start = frontage(a),
+    end = frontage(b)
+  if (start.entry === portEntry && end.entry === portEntry) return [...start.spur.reverse(), ...end.spur]
+  const path = surveyedPath(gridPath(start.entry, end.entry, throughX, throughZ))
+  return [...start.spur.reverse(), ...path, ...end.spur]
+}
 const links = riverLinks.map((b) => b.z)
 const islandApproach = (point: Point) => [...manilaTrail, ...westGrid(northGate, point).slice(1)]
 const fromCamp = new Map<string, Point[]>()
