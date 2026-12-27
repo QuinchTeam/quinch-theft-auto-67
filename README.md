@@ -4,6 +4,8 @@
 
 <p align="center">An ai-slop open-world game.</p>
 
+<p align="center"><a href="https://quinch-theft-auto-67.quinchy.dev">Play online</a> · <a href="docs/hosting.md">Hosting guide</a></p>
+
 ## Run locally
 
 Use Node.js 22.13+ and pnpm 10.29.3. Start Docker first.
