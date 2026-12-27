@@ -1,0 +1,214 @@
+import { pathDistance, segments, type Segment } from "./paths.js"
+import { haulRoad, summit, summitGate } from "./smokey/route.js"
+
+// Metres, with mean sea level at zero. Scale radius by sqrt(3) for three times the area.
+// Enlarge the original coastline tenfold on both axes. Keep the swimmer's range in metres.
+export const WORLD_SCALE = 10
+export const CAMP_HEIGHT = 24
+export const SWIM_LIMIT = 17
+export const ORIGINAL_RADIUS = 128 * WORLD_SCALE
+export const LAND_RADIUS = 256 * WORLD_SCALE
+export const WORLD_SIZE = LAND_RADIUS
+export const TOWER = { x: -162, z: 225, radius: 4.3, height: 48 }
+export const POND = { x: -333, z: 72, rx: 94, rz: 68 }
+export const MILL = { x: -521, z: -281, radius: 4.8, height: 15 }
+export const BEACON = { x: -1080, z: 160, radius: 5.5, height: 20 }
+export const SUMMIT = summit
+export const ARCH = { x: 546, z: -967, height: 9.8 }
+export const FORDS = [125, -546]
+
+export const archPiers = [-14, 14].map((dx) => ({ x: ARCH.x + dx, z: ARCH.z, radius: 6, top: 24 }))
+export const monuments = [{ ...MILL, top: 16 }, { ...BEACON, top: 32 }, ...archPiers]
+
+export function smooth(low: number, high: number, value: number) {
+  const t = Math.min(1, Math.max(0, (value - low) / (high - low)))
+  return t * t * (3 - 2 * t)
+}
+
+// Signed radial distance to the ocean. Rivers do not move the swimming boundary.
+export function inland(x: number, z: number) {
+  const a = Math.atan2(x, z)
+  const coast =
+    61 +
+    6 * Math.sin(a * 3) -
+    3 * Math.cos(a * 5) +
+    2.1 * Math.sin(a * 8) -
+    1.5 * Math.cos(a * 11) -
+    21 * Math.max(0, Math.cos(a - 0.06)) ** 10
+  // Keep the entire south coast, the river mouths and the western trails in place.
+  const old = coast * Math.sqrt(3) * WORLD_SCALE
+  const east = a - Math.PI / 2
+  const headland = 1830 + 32 * Math.sin(east * 13) - 14 * Math.cos(east * 23)
+  const shoulder = east < 0 ? smooth(0.383, 0.75, -east) : smooth(0.285, 0.62, east)
+  let radius = old + (headland - old) * (1 - shoulder)
+  // Fold the northern beach around a low peninsula. Keep a single shoreline
+  // along each ray, including the two coves beside the mouth of the river.
+  if (a > 0.015 && a < 1.39) {
+    const north = (1890 + 17 * Math.cos(24 * a) - 9 * Math.sin(47 * a)) / Math.cos(a)
+    const shore = (1818 + 21 * Math.sin(19 * a) + 13 * Math.cos(34 * a)) / Math.sin(a)
+    const cape = Math.min(north, shore, 2510 + 11 * Math.sin(37 * a))
+    radius += Math.max(0, cape - radius) * smooth(0.015, 0.17, a) * (1 - smooth(1.09, 1.39, a))
+  }
+  return radius - Math.hypot(x, z)
+}
+
+export function riverX(z: number) {
+  return 250 + 71 * Math.sin(0.0051 * z) + 36 * Math.sin(0.0114 * z + 0.8) + 12 * Math.sin(0.024 * z + 2)
+}
+
+export function pondEdge(x: number, z: number) {
+  const u = (x - POND.x) / POND.rx,
+    v = (z - POND.z) / POND.rz
+  return (Math.hypot(u, v) - 1) * POND.rz + 4 * Math.sin(u * 4 + v * 3) + 2 * Math.cos(u * 9 - v * 4)
+}
+
+export function bank(x: number, z: number) {
+  const river = Math.abs(x - riverX(z)) - 16 - 3 * Math.sin(z * 0.024) - 2 * Math.cos(z * 0.063)
+  return Math.min(pondEdge(x, z), river)
+}
+
+export function fieldEdge(x: number, z: number) {
+  return Math.max(Math.abs(x - MILL.x) - 69, Math.abs(z - MILL.z) - 47)
+}
+
+// Round the bends while keeping road ends, fords and entrances in place.
+function trail(...points: [number, number][]) {
+  let line = points.map(([x, z]) => ({ x, z }))
+  for (let pass = 0; pass < 2; pass++) {
+    const result = [line[0]]
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1],
+        b = line[i]
+      for (const t of [0.25, 0.75]) result.push({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t })
+    }
+    result.push(line.at(-1)!)
+    line = result
+  }
+  return line
+}
+
+function entry(point: { x: number; z: number }): [number, number] {
+  return [point.x, point.z]
+}
+const [north, south] = FORDS
+const westShore: [number, number] = [-378, -2]
+const crossroads: [number, number] = [-112, -96]
+export const villageEntry = { x: 51, z: -596 }
+const farm: [number, number] = [MILL.x, MILL.z + 9]
+const lighthouse: [number, number] = [BEACON.x + 9, BEACON.z]
+const farBank: [number, number] = [riverX(south) + 65, south]
+const stoneGate: [number, number] = [ARCH.x, ARCH.z + 44]
+export const trailWidth = 4.4
+export const northTrail = trail(
+  [3, 2],
+  [68, 62],
+  [122, 54],
+  [195, 96],
+  [riverX(north) - 55, north],
+  [riverX(north) + 55, north],
+  [396, 209],
+  [485, 277],
+  [540, 352],
+  [577, 367],
+)
+// Both approaches meet below the fence. Only the last stretch reaches the gate.
+export const tipAccess = trail(
+  entry(northTrail.at(-1)!),
+  [648, 392],
+  [706, 405],
+  [746, 405],
+  [778, 397],
+  [801, 393],
+)
+export const gateTrail = trail([577, 367], entry(summitGate))
+export const trails = [
+  trail([-3, 2], [-29, 30], [-40, 69], [-112, 102], [-118, 155], [-162, 182], [-162, 219]),
+  trail([-162, 203], [-221, 204], [-271, 178], [-386, 168], [-454, 100], [-438, 24], westShore),
+  trail([-3, -2], [-23, -44], [-86, -56], crossroads),
+  trail(crossroads, [-220, -33], [-253, -8], [-308, -21], westShore),
+  trail(westShore, [-500, 38], [-655, 4], [-735, 93], [-924, 82], [-993, 173], lighthouse),
+  trail(crossroads, [-250, -189], [-320, -262], [-404, -248], [-453, -283], farm),
+  trail(
+    farm,
+    [-627, -238],
+    [-689, -282],
+    [-772, -248],
+    [-883, -271],
+    [-981, -164],
+    [-976, -62],
+    [-1034, 52],
+    lighthouse,
+  ),
+  trail([0, 4], [3, 51], [-32, 137], [24, 219], [17, 338], [-55, 429], [-33, 543], [0, 607]),
+  northTrail,
+  tipAccess,
+  gateTrail,
+  haulRoad,
+  trail([0, -3], [23, -85], [-20, -290], [85, -383], [73, -469]).concat(
+    trail(
+      [73, -469],
+      [139, -546],
+      [riverX(south) - 48, south],
+      farBank,
+      [433, -610],
+      [404, -739],
+      [451, -751],
+      [484, -779],
+      [540, -844],
+      stoneGate,
+      [ARCH.x, ARCH.z - 31],
+    ).slice(1),
+  ),
+  trail([73, -469], [44, -521], entry(villageEntry)),
+  trail(
+    farm,
+    [-539, -232],
+    [-602, -239],
+    [-652, -345],
+    [-616, -481],
+    [-437, -542],
+    [-352, -465],
+    [-188, -525],
+    [-102, -465],
+    [73, -469],
+  ),
+  trail(
+    [706, 405],
+    [832, 557],
+    [1155, 554],
+    [1405, 467],
+    [1598, 346],
+    [1586, 142],
+    [1630, -52],
+    [1582, -293],
+    [1505, -443],
+    [1276, -532],
+    [998, -552],
+    [786, -550],
+    [653, -588],
+    [584, -620],
+    [650, -761],
+    stoneGate,
+  ),
+]
+
+// Index segments once. Grass generation and collision placement sample the same narrow clearings.
+const paths = new Map<number, Segment[]>()
+const cell = 64
+const key = (i: number, j: number) => i + j * 128
+for (const s of segments(trails)) {
+  const i = Math.floor((Math.min(s.x, s.x + s.dx) - 12) / cell)
+  const j = Math.floor((Math.min(s.z, s.z + s.dz) - 12) / cell)
+  for (let u = i; u * cell <= Math.max(s.x, s.x + s.dx) + 12; u++) {
+    for (let v = j; v * cell <= Math.max(s.z, s.z + s.dz) + 12; v++) {
+      const k = key(u, v)
+      if (!paths.has(k)) paths.set(k, [])
+      paths.get(k)!.push(s)
+    }
+  }
+}
+
+export function trailDistance(x: number, z: number) {
+  const lines = paths.get(key(Math.floor(x / cell), Math.floor(z / cell)))
+  return lines ? pathDistance(lines, x, z) - trailWidth / 2 : Infinity
+}

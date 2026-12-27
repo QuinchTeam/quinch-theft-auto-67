@@ -1,0 +1,8 @@
+node_modules
+dist
+.env*
+supabase/.*
+test-results
+*.local
+playwright-report
+*.log

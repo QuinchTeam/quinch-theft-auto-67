@@ -1,0 +1,491 @@
+import { ARCH, BEACON, MILL, POND, SUMMIT, TOWER, trails, trailWidth } from "../../shared/geography.js"
+import { elevation, inland, randomSequence, trees } from "../../shared/terrain.js"
+import { cityCenter, cityPins, destinations, districtMap, paintBaguio, paintGuide } from "./baguio-map.js"
+import { court, lots, walks, walkWidth } from "../../shared/village.js"
+import { harbor, roads as villageRoads } from "../../shared/streets.js"
+import type { Point } from "../../shared/world.js"
+import { places } from "../../shared/places.js"
+import { paintPantalan } from "./pantalan-map.js"
+import { paintMetro } from "./island/bgc/paving.js"
+import { metroDestinations, metroPins, metroView, paintMetroGuide } from "./bgc-map.js"
+import { mountainStops, paintSmokey, mountainPins } from "./smokey-map.js"
+import { centre as metroCenter } from "../../shared/bgc/roads.js"
+import { summitGate } from "../../shared/smokey/route.js"
+import type { WorldConnection } from "./App.js"
+import { paintRoute, routeFor } from "./route-guide.js"
+
+const ink = "#123634",
+  paper = "#fff2c5"
+const localRadius = 116
+export const islandMap = { x: 340, z: 390, radius: 1630 }
+const centre = islandMap
+const extent = islandMap.radius
+const sites = [
+  {
+    point: { x: 0, z: 0 },
+    name: "Camp",
+    path: "M0 -11Q1 -6 6 -3Q12 4 4 9L1 10Q5 5 0 2Q-4 6 -2 10Q-12 7 -7 -4L-4 -1Q-1 -4 0 -11Z",
+  },
+  {
+    point: TOWER,
+    name: "Watchtower",
+    path: "M-9 -9H-5V-5H-2V-9H2V-5H5V-9H9V-2L7 0V9H2V4Q0 1 -2 4V9H-7V0L-9 -2Z",
+  },
+  {
+    point: MILL,
+    name: "Windmill",
+    path: "M-10 -6L-6 -10L1 -1L7 -10L10 -6L1 1L10 7L6 10L0 2L-7 10L-10 6L-1 0Z",
+    left: true,
+  },
+  {
+    point: BEACON,
+    name: "Lighthouse",
+    lift: 7,
+    path: "M-6 10L-4 -2H4L6 10ZM-5 -4V-7H5V-4ZM-7 -8L0 -12L7 -8ZM-7 -6L-12 -9V-3ZM7 -6L12 -9V-3Z",
+  },
+  {
+    point: SUMMIT,
+    name: "Smokey Mountain",
+    left: true,
+    path: "M-11 8L-2 -10L2 -3L5 -7L12 8ZM-5 -1L-2 -3L1 -1L-2 -7Z",
+  },
+  { point: metroCenter, name: "BGC", path: "M-11 10V-3H-6V10ZM-4 10V-8H-1V-12H2V-8H5V10ZM7 10V-6H11V10Z" },
+  {
+    point: cityCenter,
+    name: "Baguio",
+    path: "M-8 -1L-3 -10L2 -1H0L5 6H-1V11H-5V6H-11L-6 -1ZM3 -3L7 -10L12 0H9L13 6H7Z",
+    left: true,
+  },
+  { point: ARCH, name: "Sea Arch", path: "M-11 8L-9 -5L-5 -9H5L9 -5L11 8H5V1Q0 -8 -5 1V8Z" },
+  {
+    point: POND,
+    name: "Lily Pond",
+    lift: -4,
+    path: "M-12 -1Q-5 -1 -2 5Q-6 -2 0 -10Q6 -2 2 5Q5 -1 12 -1Q10 8 0 8Q-10 8 -12 -1",
+    left: true,
+  },
+  {
+    point: places.plaza,
+    name: "Pantalan",
+    path: "M-11 -1L0 -10L11 -1H8V9H2V3H-2V9H-8V-1Z",
+    left: true,
+  },
+  { point: harbor, name: "Fish Port", path: "M-11 1H11L6 8H-6ZM-1 -10H1V0H-1ZM2 -9L9 -1H2ZM-2 -7V-1H-8Z" },
+]
+const nearbySites = [
+  ...sites.filter((site) => !["Pantalan", "Baguio", "BGC", "Smokey Mountain"].includes(site.name)),
+  ...mountainPins,
+  ...metroPins,
+  ...cityPins,
+  { point: court, name: "Court", path: "M-10 -7H10V7H-10ZM-8 -5V5H-1V-5ZM1 -5V5H8V-5Z" },
+  { point: places.market, name: "Palengke", path: "M-8 -9H8L11 -2H-11ZM-9 0H-5V6H5V0H9V10H-9Z" },
+  { point: places.lantern, name: "Parol", path: "M0 -12L3 -4H12L5 2L7 11L0 6L-7 11L-5 2L-12 -4H-3Z" },
+  {
+    point: places.terminal,
+    name: "Rotonda",
+    path: "M0 -11A11 11 0 1 1 0 11A11 11 0 1 1 0 -11M-1 -8H1V-1H8V1H-1Z",
+  },
+  { point: places.school, name: "Paaralan", path: "M-12 -5L0 -10L12 -5L0 1ZM-7 0L0 3L7 0V6L0 9L-7 6Z" },
+  { point: places.shipyard, name: "Gawaan", path: "M-11 1H11L6 8H-6ZM-1 -10H1V0H-1ZM2 -9L9 -1H2Z" },
+  { point: places.kiln, name: "Hurno", path: "M-9 -9H9V-6L6 -5Q14 0 6 10H-6Q-14 0 -6 -5L-9 -6Z" },
+  { point: places.veranda, name: "Azotea", path: "M-11 7V-1L-6 -6H6L11 -1V7H6V1Q0 -5 -6 1V7Z" },
+  ...lots
+    .filter((b) => b.kind === "chapel" || b.kind === "inn")
+    .map((b) => ({
+      point: b,
+      name: b.kind,
+      path:
+        b.kind === "chapel"
+          ? "M-2 -11H2V-6H7V-2H2V9H-2V-2H-7V-6H-2Z"
+          : "M-11 -7H-8V1H-2V-5H8L11 -2V8H8V5H-8V8H-11ZM-7 -4H-3V0H-7Z",
+    })),
+]
+
+export const carPin = "Nearest available car"
+export const islandDestinations = [
+  { name: "Camp", x: 0, z: -3 },
+  { name: "Camp Drive", x: 38, z: -30 },
+  { name: "South ford", x: 329, z: -548 },
+  { name: "Pantalan", x: 483, z: -595 },
+  { name: "Baguio", x: 1220, z: -52 },
+  { name: "Ridge Road", x: 1220, z: 475 },
+  { name: "BGC", ...metroCenter },
+]
+const placesByName = new Map<string, Point>([
+  ...destinations,
+  ...metroDestinations,
+  ...[...islandDestinations, ...mountainStops].map((p) => [p.name, p] as const),
+])
+export function pickIsland(u: number, v: number) {
+  const x = centre.x + (u - 0.5) * 2 * extent,
+    z = centre.z + (0.5 - v) * 2 * extent
+  const site = sites.find((p) => Math.hypot(x - p.point.x, z - p.point.z) < 84)
+  if (site && placesByName.has(site.name)) return site.name
+  if (Math.hypot(x - summitGate.x, z - summitGate.z) < 72) return "Smokey Mountain"
+  if (Math.abs(x - metroCenter.x) < 614 && Math.abs(z - metroCenter.z) < 453) return "BGC"
+  return ""
+}
+function layer(size: number) {
+  const image = document.createElement("canvas")
+  image.width = image.height = size
+  return image.getContext("2d")!
+}
+
+// North is +Z. Paint once from the same height field used by the server.
+function relief() {
+  const size = 810,
+    step = (2 * extent) / size
+  const brush = layer(size),
+    image = brush.createImageData(size, size)
+  const random = randomSequence(238),
+    above = new Float32Array(size)
+  for (let j = 0; j < size; j++) {
+    let previous = 0
+    for (let i = 0; i < size; i++) {
+      const x = centre.x + (i + 0.5 - size / 2) * step,
+        z = centre.z + (size / 2 - j - 0.5) * step
+      const coast = inland(x, z),
+        h = elevation(x, z, coast)
+      const base =
+        h <= 0
+          ? coast > 0
+            ? [50, 146, 154]
+            : coast > -12
+              ? [119, 216, 197]
+              : coast > -28
+                ? [53, 165, 169]
+                : coast > -60
+                  ? [35, 119, 139]
+                  : [23, 86, 111]
+          : (x - SUMMIT.x) ** 2 + (z - SUMMIT.z) ** 2 < 183 ** 2
+            ? h > 248
+              ? [215, 230, 231]
+              : h > 171
+                ? [144, 138, 126]
+                : [126, 107, 86]
+            : coast < 15
+              ? [248, 215, 149]
+              : h < 48
+                ? [119 + h * 0.88, 166 + h * 0.39, 86 + h * 0.55]
+                : h < 94
+                  ? [161 + (h - 48) * 0.62, 185 - (h - 48) * 0.45, 112 + (h - 48) * 0.38]
+                  : h < 128
+                    ? [188, 169, 138]
+                    : [225, 236, 225]
+      const slope = (h - 0.5 * (previous + above[i])) / step
+      const line =
+        h > 10 &&
+        (Math.floor(h / 14) !== Math.floor(previous / 14) || Math.floor(h / 14) !== Math.floor(above[i] / 14))
+      const shade = h > 0 ? Math.max(-43, Math.min(43, slope * 68)) - (line ? 16 : 0) : 0
+      const k = (j * size + i) * 4,
+        tint = shade + random() * 10 - 5
+      for (let channel = 0; channel < 3; channel++) image.data[k + channel] = base[channel] + tint
+      image.data[k + 3] = 255
+      previous = above[i] = h
+    }
+  }
+  brush.putImageData(image, 0, 0)
+  return brush.canvas
+}
+
+function roads(ctx: CanvasRenderingContext2D, paths: Point[][], width: number, fill: string) {
+  ctx.beginPath()
+  for (const [a, ...b] of paths) {
+    ctx.moveTo(a.x, a.z)
+    for (const p of b) ctx.lineTo(p.x, p.z)
+  }
+  ctx.strokeStyle = "#795632ba"
+  ctx.lineWidth = width + 1.6
+  ctx.stroke()
+  ctx.strokeStyle = fill
+  ctx.lineWidth = width
+  ctx.stroke()
+}
+
+function landscape() {
+  const size = 3072,
+    brush = layer(size)
+  brush.drawImage(relief(), 0, 0, size, size)
+  brush.translate(size / 2, size / 2)
+  brush.scale(size / (2 * extent), -size / (2 * extent))
+  brush.translate(-centre.x, -centre.z)
+  brush.lineJoin = brush.lineCap = "round"
+  brush.fillStyle = "#e8bd57"
+  brush.fillRect(MILL.x - 69, MILL.z - 47, 138, 94)
+  for (const [x, z] of trees) {
+    brush.fillStyle = "#236143bb"
+    brush.beginPath()
+    brush.arc(x, z, 4.2, 0, 2 * Math.PI)
+    brush.fill()
+    brush.fillStyle = "#69a34c"
+    brush.fillRect(x - 2.1, z + 0.1, 2.9, 2.5)
+  }
+  roads(brush, trails, trailWidth, "#ffe1a0")
+  roads(brush, walks, walkWidth, "#eacf91")
+  for (const s of villageRoads)
+    roads(brush, [[s, { x: s.x + s.dx, z: s.z + s.dz }]], s.width, s.type === "alley" ? "#e2c698" : "#ffeac8")
+  brush.fillStyle = "#528984"
+  brush.fillRect(court.x - 7, court.z - 12, 14, 24)
+  brush.fillStyle = "#af7742"
+  brush.fillRect(harbor.x - 3.6, harbor.z - 12, 7.2, 23)
+  brush.fillRect(harbor.x - 15, harbor.z - 15, 30, 7)
+  paintPantalan(brush)
+  paintBaguio(brush)
+  paintMetro(brush, true)
+  paintSmokey(brush)
+  return brush.canvas
+}
+
+function symbol(
+  ctx: CanvasRenderingContext2D,
+  site: (typeof sites)[number],
+  x: number,
+  y: number,
+  labelSize = 0,
+) {
+  ctx.save()
+  ctx.translate(x, y)
+  if (labelSize) ctx.scale(labelSize / 23, labelSize / 23)
+  ctx.lineJoin = "round"
+  ctx.beginPath()
+  ctx.arc(0, 0, 16, 0, Math.PI * 2)
+  ctx.fillStyle = ink
+  ctx.fill()
+  ctx.strokeStyle = paper
+  ctx.lineWidth = 2.5
+  ctx.stroke()
+  ctx.fillStyle = site.name === "Camp" ? "#ffae4a" : paper
+  ctx.fill(new Path2D(site.path), "evenodd")
+  if (labelSize) {
+    ctx.lineWidth = 6
+    ctx.font = "bold 23px Georgia,serif"
+    ctx.textAlign = site.left ? "right" : "left"
+    const dx = site.left ? -24 : 24
+    ctx.strokeStyle = ink
+    const dy = 7 - (site.lift ?? 0)
+    ctx.strokeText(site.name, dx, dy)
+    ctx.fillStyle = paper
+    ctx.fillText(site.name, dx, dy)
+  }
+  ctx.restore()
+}
+
+export function createMap(canvas: HTMLCanvasElement, room: WorldConnection) {
+  const ctx = canvas.getContext("2d")!
+  const terrain = landscape(),
+    atlas = layer(1024)
+  const project = (n: number) => 512 + (n * 512) / extent
+  let lastLabelSize = 0
+  let lastRoute: Point[] | undefined
+  const guides = new Map<string, HTMLCanvasElement>()
+  let lastPage = 0
+  let last = 0
+  return (facingYaw: number, now: number) => {
+    if (now - last < 0.046) return
+    const players = room.state.players,
+      me = players.get(room.sessionId)
+    if (!me) return
+    last = now
+    const chartName = canvas.dataset.map
+    const district = chartName === "baguio" || chartName === "bgc"
+    const view = chartName === "bgc" ? metroView : districtMap
+    const full = district || canvas.dataset.map === "island"
+    const focus = district ? view : full ? centre : me
+    const size = canvas.width,
+      radius = district ? view.radius : full ? extent : me.car ? 185 : localRadius
+    const scale = size / (2 * radius)
+    const px = (x: number) => size / 2 + (x - focus.x) * scale
+    const py = (z: number) => size / 2 - (z - focus.z) * scale
+    const selected = canvas.dataset.destination ?? ""
+    const route = routeFor(selected, me)
+    // Keep off-map pins clear of the stamp book and numbered shop index.
+    const mapTop = chartName === "bgc" ? 101 : 0
+    const mapBottom = chartName === "bgc" ? 812 : size
+    const edgeRatio = (dx: number, dy: number, pad: number) => {
+      const spaceY = dy < 0 ? size / 2 - mapTop : mapBottom - size / 2
+      return Math.min(1, (size / 2 - pad) / Math.abs(dx), (spaceY - pad) / Math.abs(dy))
+    }
+    const labelSize = full ? Math.min(36, Math.max(23, Math.round((12 * size) / canvas.clientWidth))) : 0
+    if (district) {
+      const page = Number(canvas.dataset.stamps) || 0
+      if (lastPage !== page) {
+        lastPage = page
+        guides.delete("bgc")
+      }
+      let guide = guides.get(chartName)
+      if (!guide) {
+        const chart = layer(1024)
+        const ratio = terrain.width / (2 * extent)
+        chart.drawImage(
+          terrain,
+          (focus.x - centre.x + extent - radius) * ratio,
+          (extent + centre.z - focus.z - radius) * ratio,
+          2 * radius * ratio,
+          2 * radius * ratio,
+          0,
+          0,
+          1024,
+          1024,
+        )
+        if (chartName === "bgc") paintMetroGuide(chart, page)
+        else paintGuide(chart)
+        guide = chart.canvas
+        guides.set(chartName, guide)
+      }
+      ctx.drawImage(guide, 0, 0, size, size)
+    } else if (full) {
+      if (lastLabelSize !== labelSize || lastRoute !== route) {
+        lastLabelSize = labelSize
+        lastRoute = route
+        atlas.drawImage(terrain, 0, 0, 1024, 1024)
+        if (route) paintRoute(atlas, route, px, py, true)
+        // Draw the camp and the broken watchtower as inked map symbols.
+        for (const site of sites)
+          symbol(atlas, site, project(site.point.x - centre.x), project(centre.z - site.point.z), labelSize)
+      }
+      ctx.drawImage(atlas.canvas, 0, 0, size, size)
+    } else {
+      const ratio = terrain.width / (2 * extent)
+      ctx.fillStyle = "#17566f"
+      ctx.fillRect(0, 0, size, size)
+      ctx.drawImage(
+        terrain,
+        (me.x - centre.x + extent - radius) * ratio,
+        (extent + centre.z - me.z - radius) * ratio,
+        2 * radius * ratio,
+        2 * radius * ratio,
+        0,
+        0,
+        size,
+        size,
+      )
+      if (route) paintRoute(ctx, route, px, py, false)
+      for (const site of nearbySites) {
+        const x = px(site.point.x),
+          y = py(site.point.z)
+        if (x > -16 && y > -16 && x < size + 16 && y < size + 16) symbol(ctx, site, x, y)
+      }
+    }
+
+    let destination = placesByName.get(selected)
+    let nearest = Infinity
+    if (!full || selected === carPin) {
+      for (const car of room.state.cars.values()) {
+        if (car.driver) continue
+        const d = Math.hypot(car.x - me.x, car.z - me.z)
+        if (selected === carPin && d < nearest) {
+          destination = car
+          nearest = d
+        }
+        if (full || d > radius * 1.42) continue
+        const x = px(car.x),
+          y = py(car.z)
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.fillStyle = "#7dffe9"
+        ctx.strokeStyle = "#083836"
+        ctx.lineWidth = 2.4
+        ctx.beginPath()
+        ctx.arc(0, 0, 9, 0, 2 * Math.PI)
+        ctx.fill()
+        ctx.stroke()
+        ctx.beginPath()
+        ctx.arc(-2.6, 0, 2.56, 0, 2 * Math.PI)
+        ctx.moveTo(0.5, 0)
+        ctx.lineTo(6, 0)
+        ctx.lineTo(6, 3.1)
+        ctx.stroke()
+        ctx.restore()
+      }
+    }
+    if (destination) {
+      const dx = px(destination.x) - size / 2,
+        dy = py(destination.z) - size / 2
+      const ratio = edgeRatio(dx, dy, full ? 28 : 16)
+      const x = size / 2 + ratio * dx,
+        y = size / 2 + ratio * dy
+      const distance = Math.round(Math.hypot(destination.x - me.x, destination.z - me.z))
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(x, y, full ? 20 : 11, 0, Math.PI * 2)
+      ctx.strokeStyle = ink
+      ctx.lineWidth = full ? 11 : 8
+      ctx.stroke()
+      ctx.lineWidth = full ? 5 : 4
+      ctx.strokeStyle = "#62ffde"
+      ctx.stroke()
+      if (!full) {
+        const label = distance + " m"
+        const tx = Math.max(42, Math.min(x, size - 42)),
+          ty = y < 46 ? y + 39 : y - 19
+        ctx.textAlign = "center"
+        ctx.font = "bold 20px sans-serif"
+        ctx.lineWidth = 5
+        ctx.strokeStyle = ink
+        ctx.strokeText(label, tx, ty)
+        ctx.fillStyle = "#b0ffee"
+        ctx.fillText(label, tx, ty)
+      }
+      ctx.restore()
+    }
+
+    const metres = district ? 200 : full ? 500 : 50
+    const bottom = size - 18
+    ctx.save()
+    ctx.beginPath()
+    ctx.moveTo(18, bottom - 8)
+    ctx.lineTo(18, bottom)
+    ctx.lineTo(18 + metres * scale, bottom)
+    ctx.lineTo(18 + metres * scale, bottom - 8)
+    ctx.lineJoin = "round"
+    ctx.lineWidth = 6
+    ctx.strokeStyle = ink
+    ctx.stroke()
+    ctx.lineWidth = 2.5
+    ctx.strokeStyle = paper
+    ctx.stroke()
+    ctx.font = `bold ${full ? labelSize - 2 : 17}px sans-serif`
+    ctx.lineWidth = 4
+    ctx.strokeStyle = ink
+    ctx.fillStyle = paper
+    ctx.strokeText(metres + " m", 18, bottom - 14)
+    ctx.fillText(metres + " m", 18, bottom - 14)
+    ctx.restore()
+    for (const [id, friend] of players) {
+      if (id === room.sessionId) continue
+      const dx = px(friend.x) - size / 2,
+        dy = py(friend.z) - size / 2
+      const ratio = edgeRatio(dx, dy, full ? 11 : 9)
+      ctx.beginPath()
+      ctx.arc(size / 2 + ratio * dx, size / 2 + ratio * dy, full ? 8 : 6, 0, Math.PI * 2)
+      ctx.strokeStyle = "#1c3444"
+      ctx.lineWidth = 3
+      ctx.stroke()
+      ctx.fillStyle = "#fff0a3"
+      ctx.fill()
+    }
+    ctx.save()
+    const dx = px(me.x) - size / 2,
+      dy = py(me.z) - size / 2
+    const inset = edgeRatio(dx, dy, full ? 25 : 20)
+    ctx.translate(size / 2 + inset * dx, size / 2 + inset * dy)
+    ctx.rotate(facingYaw)
+    if (full) ctx.scale(1.19, 1.19)
+    ctx.beginPath()
+    ctx.moveTo(0, -15)
+    ctx.lineTo(10, 10)
+    ctx.lineTo(0, 6)
+    ctx.lineTo(-10, 10)
+    ctx.closePath()
+    ctx.lineJoin = "round"
+    ctx.lineWidth = 8
+    ctx.strokeStyle = "#153031"
+    ctx.stroke()
+    ctx.lineWidth = 3.5
+    ctx.strokeStyle = "#fff5ce"
+    ctx.stroke()
+    ctx.fillStyle = "#fa5535"
+    ctx.fill()
+    ctx.restore()
+  }
+}

@@ -1,0 +1,213 @@
+import { fishWalk, places, type Place } from "./places.js"
+import { plot, lotDistance, type Rectangle } from "./plots.js"
+import { citySolids, surfaceOf, type Solid } from "./baguio/city.js"
+import { metroSolids } from "./bgc/city.js"
+import { siteSolids } from "./smokey/sites.js"
+
+export type Platform = Rectangle & { y: number }
+export type Structure = Platform & { bottom: number; place: Place }
+
+// A solid has foundations. A suspended floor can have two different travelers
+// at the same x/z. The quay and steps have no usable space underneath.
+export const boardwalk = fishWalk.slice(1).map(([x, z], i) => {
+  const [ax, az] = fishWalk[i]
+  return {
+    ...plot((ax + x) / 2, (az + z) / 2, Math.hypot(x - ax, z - az) + 1.3, 2.9, Math.atan2(z - az, x - ax)),
+    y: 2.47,
+  }
+})
+
+export const veranda = {
+  ...plot(435, -909.3, 75.4, 3.4),
+  y: places.veranda.y + 4.32,
+}
+export const stairs: Platform[] = []
+for (const side of [-1, 1]) {
+  for (let i = 0; i < 24; i++) {
+    stairs.push({
+      ...plot(veranda.x + side * (veranda.width / 2 + (23.5 - i) * 0.42), veranda.z, 0.42, veranda.depth),
+      y: places.veranda.y + (i + 1) * 0.18,
+    })
+  }
+}
+
+const cells = new Map<number, Solid[]>()
+const key = (x: number, z: number) => Math.floor(x / 16) + Math.floor(z / 16) * 256
+export const structures: Structure[] = []
+function structure(
+  place: Place,
+  x: number,
+  z: number,
+  width: number,
+  depth: number,
+  top: number,
+  bottom = -Infinity,
+  angle = 0,
+) {
+  const p = places[place]
+  const body = { ...plot(p.x + x, p.z + z, width, depth, angle), y: p.y + top, bottom: p.y + bottom, place }
+  structures.push(body)
+  register(body)
+  return body
+}
+function register(body: Solid) {
+  const { width, depth } = body
+  const r = Math.hypot(width, depth) / 2 + 3
+  for (let i = Math.floor((body.x - r) / 16); i <= Math.floor((body.x + r) / 16); i++)
+    for (let j = Math.floor((body.z - r) / 16); j <= Math.floor((body.z + r) / 16); j++) {
+      const k = i + j * 256
+      if (!cells.has(k)) cells.set(k, [])
+      cells.get(k)!.push(body)
+    }
+}
+for (const body of citySolids) register(body)
+for (const body of metroSolids) register(body)
+for (const body of siteSolids) register(body)
+
+structure("veranda", 0, -4.3, veranda.width, veranda.depth, 4.32, 4.02)
+structure("veranda", 0, -5.915, veranda.width, 0.14, 5.44, 4.32)
+structure("veranda", 0, -2.664, 6.6, 0.14, 5.44, 4.32)
+export const arcadePosts = [-37.49, -29.1, -20.5, -11.9, -3.3, 3.3, 11.9, 20.5, 29.1, 37.49]
+for (const x of arcadePosts) structure("veranda", x, -5.73, 0.24, 0.24, 4.02)
+
+export const halls = [-17, 17]
+export const stalls: { x: number; z: number; hall: number; side: number; index: number }[] = []
+for (const hall of halls) {
+  structure("market", 0, hall, 19.6, 29, 6.25, 5.54)
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const x = side * 5.97,
+        z = hall + (i - 2) * 5.42
+      stalls.push({ x, z, hall, side, index: i })
+      structure("market", x, z, 4.85, 5.2, 1.12)
+      structure("market", side * 8.44, z, 0.24, 5.28, 5.54)
+    }
+  }
+}
+structure("market", 0, 0, 9, 5.2, 5.13, 4.94)
+structure("school", 0, 5, 30, 9, 5.04)
+structure("school", 0, -1.3, 31, 3.7, 4.5, 4.24)
+structure("ice", 0, 1.8, 17, 15.8, 9.1)
+for (const x of [5.34, 7.55]) structure("ice", x, -7.29, 1.84, 1.84, 7.1)
+for (let i = 0; i < 3; i++) structure("ice", -5.726 + i * 1.266, -8.777, 1.21, 2.21, 0.34 + (4 - i) * 0.457)
+structure("kiln", 5, 7, 21, 6.6, 4.1)
+structure("kiln", 12, 7, 4.5, 4.5, 13.2)
+// There is no room to stand between the jar display and its low roof.
+structure("kiln", -12, -11, 10, 3.5, 4.15)
+structure("kiln", -12, -11, 10.92, 4.13, 4.15, 4)
+structure("kiln", -12, -8.79, 5.81, 0.1, 4.82, 3.49)
+for (const x of [-5.43, -0.57]) structure("lantern", x, 5.74, 0.23, 0.25, 9.52)
+structure("lantern", -3, 5.5, 9.56, 0.29, 11.06, 2.9)
+structure("lantern", -3, 5.42, 4.55, 0.61, 2.91)
+structure("shipyard", 1, 0, 5, 18, 3.05)
+structure("wreck", 0, -1, 11.6, 11, 7.1)
+structure("wreck", 0, 6.7, 6.2, 5, 7.1)
+structure("wreck", 0, -2.787, 6.52, 4.58, 10.55)
+structure("wreck", -8.7, 11, 4.26, 0.2, 2.44)
+export const dyeFrames = Array.from({ length: 8 }, (_, j) => {
+  const z = (j - 3.5) * 3.3
+  const x = 0.956 - (z * 11) / 35
+  // Keep the first vat west of the fork into Sinulid.
+  const side = j !== 0 && j % 2 === 0 ? 1 : -1
+  const vat = x + side * 3.133
+  structure("dyers", vat, z, 1.63, 1.63, 1.35)
+  return { x, z, side, vat }
+})
+structure("dyers", -6.38, -3.44, 2.61, 1.56, 1.12)
+structure("dyers", 6.837, 5, 2.61, 1.56, 1.12)
+structure("spring", 4, 4, 4.5, 4.4, 12)
+structure("plaza", -14, 11, 5.8, 5.8, 1)
+structure("plaza", 0, 0, 9.7, 9.7, 6.5, 4.39)
+for (let i = 0; i < 8; i++) {
+  const a = ((i + 0.5) * Math.PI) / 4
+  structure("plaza", 4.798 * Math.sin(a), 4.798 * Math.cos(a), 0.34, 0.34, 4.39)
+}
+export const grove = {
+  plaza: [
+    [-20, -14, 10],
+    [-9, -16, 8],
+    [20, 12, 11],
+    [21, -13, 8],
+    [-22, 14, 9],
+    [10, 16, 9],
+  ],
+  spring: [
+    [-17, 13, 8],
+    [15, 15, 11],
+    [18, -10, 8],
+    [-10, -17, 6],
+    [5, -15, 8],
+    [-6, 17, 8],
+    [-20, -16, 10],
+  ],
+  garden: [
+    [15, -9, 6.6],
+    [-15, 10, 7.5],
+  ],
+} as const
+for (const place of ["plaza", "spring", "garden"] as const) {
+  for (const [x, z, h] of grove[place]) structure(place, x, z, 0.67, 0.67, h * 0.63)
+}
+structure("terminal", 8, 0, 3.1, 3.1, 12.1)
+structure("terminal", -7.426, 0, 8.98, 4.51, 4.27, 3.86)
+for (const x of [-10.46, -4.38]) structure("terminal", x, 0, 0.39, 0.39, 3.86)
+for (let i = -3; i <= 3; i++) structure("school", i * 4.95, -2.89, 0.22, 0.24, 4.24)
+export const dryingRacks = [
+  [-13, 6],
+  [-13, 0],
+  [-13, -6],
+  [-3, -6],
+  [7, -6],
+  [10, 2],
+  [10, 8],
+]
+for (const [x, z] of dryingRacks) structure("racks", x, z, 7.8, 2.25, 1.02)
+export const beds = [
+  [-11, 6],
+  [-10, -7],
+  [9, -8],
+  [9, 6],
+]
+for (const [x, z] of beds) structure("garden", x, z, 7, 3.8, 0.78)
+export const gardenWalls = [
+  [0, 22, 51, 0.64],
+  [25.2, 0, 0.64, 44],
+  [0, -22, 51, 0.64],
+  [-25.2, 15, 0.64, 14],
+  [-25.2, -10.3, 0.64, 23.4],
+  [-16, -10, 0.62, 13],
+] as const
+for (const [x, z, w, d] of gardenWalls) structure("spring", x, z, w, d, 3.3)
+
+const none: Solid[] = []
+export function nearbyStructures(x: number, z: number) {
+  return cells.get(key(x, z)) ?? none
+}
+
+export function intersectsStructure(x: number, z: number, low: number, high: number, padding: number) {
+  return nearbyStructures(x, z).some(
+    (s) => low < surfaceOf(s, x, z) && high > s.bottom && lotDistance(s, x, z) < padding,
+  )
+}
+
+export const headroom = 1.82
+
+// A wall grip or a jump can rise in place, without ever taking a horizontal step.
+export function ceiling(x: number, z: number, feet: number) {
+  let limit = Infinity
+  for (const s of nearbyStructures(x, z)) {
+    if (s.bottom > -Infinity && feet < surfaceOf(s, x, z) - 0.39 && lotDistance(s, x, z) < 0.24)
+      limit = Math.min(limit, s.bottom)
+  }
+  return limit
+}
+
+// Descending through a thin floor on a long tick must still land on it.
+export function upperSupport(x: number, z: number, feet: number) {
+  let surface = -Infinity
+  for (const s of nearbyStructures(x, z)) {
+    if (s.bottom > -Infinity && feet >= surfaceOf(s, x, z) - 0.39 && lotDistance(s, x, z) <= 0)
+      surface = Math.max(surface, surfaceOf(s, x, z))
+  }
+  return surface
+}

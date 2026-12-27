@@ -1,0 +1,218 @@
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
+import type { Material } from "@babylonjs/core/Materials/material.js"
+import { carPaint, wheelbase, chassisY as ground, type Auto } from "../../../shared/driving.js"
+import { Geometry, TAU, type XYZ } from "./geometry.js"
+import { Frame, light, plaster } from "./architecture.js"
+import { board } from "./bgc/signs.js"
+import { ink, marble } from "./bgc/towers.js"
+
+const tyre = 0x141e29,
+  chrome = 0xb8c6cc,
+  glazing = 0x193649,
+  finish = 33
+
+// Sections run from tail to nose. The waist, shoulder, belt line and glass
+// have independent widths so the wheel arches and fenders keep their profile.
+function body(g: Geometry, tint: number) {
+  const f = new Frame(g)
+  const profiles = [
+    [-2.28, 0.74, 0.73, 0.88],
+    [-2.04, 0.92, 0.88, 0.96],
+    [-1.53, 0.986, 1, 1.01],
+    [-0.88, 0.962, 0.94, 1.03],
+    [0.05, 0.945, 0.9, 0.97],
+    [1.36, 0.975, 0.98, 0.88],
+    [1.86, 0.923, 0.86, 0.81],
+    [2.27, 0.79, 0.73, 0.68],
+  ]
+  const section = ([z, a, b, h]: number[]): XYZ[] => [
+    [-a * 0.93, 0.26, z],
+    [-a, 0.57, z],
+    [-b * 0.93, h - 0.088, z],
+    [-b * 0.75, h, z],
+    [b * 0.75, h, z],
+    [b * 0.93, h - 0.088, z],
+    [a, 0.57, z],
+    [a * 0.93, 0.26, z],
+  ]
+  for (let j = 1; j < profiles.length; j++) {
+    const a = section(profiles[j - 1]),
+      b = section(profiles[j])
+    for (let i = 0; i < 7; i++) {
+      const dx = a[i + 1][0] - a[i][0],
+        dy = a[i + 1][1] - a[i][1]
+      f.face([a[i], a[i + 1], b[i + 1], b[i]], [-dy, dx, a[i][1] - b[i][1]], tint, finish)
+    }
+  }
+  f.box(0, 0.185, 0, 1.67, 0.21, 4.45, tyre, plaster)
+  f.box(0, 0.256, -2.21, 1.59, 0.58, 0.166, tint, finish)
+  f.box(0, 0.244, 2.18, 1.59, 0.398, 0.202, tint, finish)
+  f.box(0, 0.276, 2.302, 1.34, 0.231, 0.053, ink, plaster)
+  f.box(0, 0.309, -2.315, 1.56, 0.245, 0.04, ink, plaster)
+  f.box(0, 0.644, -2.315, 1.45, 0.083, 0.062, 0x882b2d)
+  board(f, "Drive", 0, 0.351, -2.352, 0.585, 0.172)
+  f.box(0, 0.48, 2.33, 0.42, 0.115, 0.025, marble, plaster)
+  f.box(0, 0.918, -2.01, 1.73, 0.062, 0.247, ink, plaster)
+  for (const s of [-1, 1]) {
+    f.box(s * 0.59, 0.546, 2.291, 0.386, 0.134, 0.031, 0xf8f9ec, light)
+    f.box(s * 0.58, 0.636, -2.345, 0.447, 0.129, 0.047, 0xa32632)
+    f.box(s * 0.784, 0.345, 2.29, 0.13, 0.1, 0.039, 0xffb244, light)
+    f.box(s * 0.66, 0.194, -2.345, 0.213, 0.141, 0.084, chrome)
+    f.box(s * 0.931, 0.266, 0, 0.077, 0.113, 2.28, ink, plaster)
+    f.box(s * 0.935, 0.722, -0.42, 0.028, 0.053, 0.32, chrome)
+    f.box(s * 1.039, 1.026, 0.61, 0.254, 0.146, 0.223, tint, finish)
+    f.box(s * 1.052, 1.047, 0.484, 0.192, 0.102, 0.023, glazing)
+    f.beam([s * 0.71, 0.924, 0.57], [s * 1.03, 1.054, 0.62], 0.043, ink)
+  }
+  // Shallow windshield and fastback.
+  const shell = [
+    [-1.71, 0.966, 0.788],
+    [-0.91, 1.434, 0.68],
+    [-0.54, 1.503, 0.688],
+    [0.314, 1.49, 0.68],
+    [1.18, 0.897, 0.824],
+  ]
+  for (let i = 1; i < shell.length; i++) {
+    const [za, ya, wa] = shell[i - 1],
+      [zb, yb, wb] = shell[i]
+    f.face(
+      [
+        [-wa, ya, za],
+        [wa, ya, za],
+        [wb, yb, zb],
+        [-wb, yb, zb],
+      ],
+      [0, zb - za, ya - yb],
+      i === 2 || i === 3 ? tint : glazing,
+      i === 2 || i === 3 ? finish : 23,
+    )
+    for (const s of [-1, 1]) {
+      f.face(
+        [
+          [s * wa, ya, za],
+          [s * wb, yb, zb],
+          [s * 0.835, 0.876, zb],
+          [s * 0.835, 0.876, za],
+        ],
+        [s, 0.28, 0],
+        glazing,
+        23,
+      )
+      g.tube([s * wa, ya, za], [s * wb, yb, zb], 0.054, 0.054, tint, 6, finish, finish)
+    }
+  }
+  for (const s of [-1, 1]) {
+    f.beam([s * 0.667, 1.486, -0.43], [s * 0.856, 0.92, -0.32], 0.072, ink)
+    f.beam([s * 0.83, 0.969, -1.42], [s * 0.848, 0.94, 0.89], 0.045, chrome)
+  }
+  f.box(0, 0.94, -1.72, 0.73, 0.069, 0.061, 0xb43231)
+}
+function wheel(side: number) {
+  const g = new Geometry()
+  const axis = (u: number): XYZ => [side * u, 0, 0]
+  g.tube(axis(-0.138), axis(0.125), 0.367, 0.367, tyre, 18)
+  g.oval(axis(0.118), [0.044, 0.363, 0.363], tyre, 18)
+  g.oval(axis(0.154), [0.031, 0.261, 0.261], chrome, 14)
+  g.oval(axis(0.178), [0.024, 0.222, 0.222], ink, 14)
+  for (let i = 0; i < 6; i++) {
+    const a = (i * TAU) / 6
+    g.tube(axis(0.202), [side * 0.203, Math.sin(a) * 0.241, Math.cos(a) * 0.241], 0.041, 0.024, chrome, 5)
+  }
+  g.oval(axis(0.226), [0.024, 0.062, 0.062], 0xd5ab59, 8)
+  return g
+}
+function marker() {
+  const g = new Geometry(),
+    f = new Frame(g),
+    aqua = 0x53ffde
+  for (let i = 0; i < 18; i++) {
+    const point = (n: number): XYZ => [
+      -0.32 + 0.21 * Math.cos((n * TAU) / 18),
+      0.03 + 0.21 * Math.sin((n * TAU) / 18),
+      0,
+    ]
+    g.tube(point(i), point(i + 1), 0.067, 0.067, aqua, 6, light, light)
+  }
+  f.box(0.155, -0.017, 0, 0.577, 0.12, 0.132, aqua, light)
+  for (const x of [0.184, 0.387]) f.box(x, -0.17, 0, 0.113, 0.23, 0.132, aqua, light)
+  f.box(0, -0.525, 0, 0.33, 0.33, 0.12, ink, plaster)
+  for (const s of [-1, 1]) g.tube([s * 0.188, -0.343, 0], [0, -0.561, 0], 0.049, 0.043, aqua, 6, light, light)
+  return g
+}
+function carModel(car: Auto, m: Material) {
+  const root = new TransformNode("Quinchy GT", m.getScene())
+  const g = new Geometry()
+  body(g, carPaint[car.paint])
+  g.mesh("Enamel body", m, root)
+  const brakes = new Geometry()
+  const tail = new Frame(brakes)
+  for (const s of [-1, 1]) tail.box(s * 0.58, 0.641, -2.38, 0.42, 0.128, 0.041, 0xff3933, light)
+  tail.box(0, 0.955, -1.748, 0.78, 0.098, 0.094, 0xfe3b26, light)
+  const brake = brakes.mesh("Brake lights", m, root)
+  const wheels = []
+  for (const side of [-1, 1])
+    for (const front of [false, true]) {
+      const mesh = wheel(side).mesh("Wheel", m, root)
+      mesh.position.set(side * 0.852, 0.372, ((front ? 1 : -1) * wheelbase) / 2)
+      wheels.push({ mesh, front })
+    }
+  const key = marker().mesh("Key", m, root)
+  const shadow = new Geometry()
+  shadow.oval([0, 0.026, 0], [1.256, 0.028, 2.38], 0x27353a, 14)
+  shadow.mesh("Chassis shade", m, root)
+  root.position.set(car.x, ground(car.x, car.z), car.z)
+  root.rotation.y = car.yaw
+  return { root, wheels, brake, key }
+}
+export function createCars(m: Material) {
+  const scene = m.getScene()
+  const active = new Map<string, ReturnType<typeof carModel>>()
+  return (x: number, z: number, cars: ReadonlyMap<string, Auto>, t: number, blend: number) => {
+    const eye = scene.activeCamera?.position
+    for (const [key, c] of cars) {
+      const distance = Math.hypot(c.x - x, c.z - z)
+      let car = active.get(key)
+      if (distance > (car ? 248 : 214)) {
+        if (car) {
+          car.root.dispose()
+          active.delete(key)
+        }
+        continue
+      }
+      if (!car) {
+        car = carModel(c, m)
+        active.set(key, car)
+      }
+      const { root, brake, wheels } = car
+      const p = root.position
+      const dx = c.x - p.x,
+        dz = c.z - p.z
+      p.x += dx * blend
+      p.z += dz * blend
+      root.rotation.y +=
+        Math.atan2(Math.sin(c.yaw - root.rotation.y), Math.cos(c.yaw - root.rotation.y)) * blend
+      const sin = Math.sin(root.rotation.y),
+        cos = Math.cos(root.rotation.y)
+      if (dx || dz || !root.metadata) {
+        const end = ground(p.x + sin * 1.38, p.z + cos * 1.38),
+          back = ground(p.x - sin * 1.38, p.z - cos * 1.38)
+        const left = ground(p.x - cos * 0.86, p.z + sin * 0.86),
+          right = ground(p.x + cos * 0.86, p.z - sin * 0.86)
+        p.y = (end + back + left + right) / 4 + 0.042
+        root.rotation.x = Math.atan2(back - end, 2.76)
+        root.rotation.z = Math.atan2(right - left, 1.72)
+        root.metadata = true
+      }
+      brake.setEnabled(c.braking)
+      car.key.setEnabled(!c.driver && distance < 94)
+      car.key.position.y = 2.68 + 0.11 * Math.sin(t * 3 + c.paint)
+      // A driver standing beside the door should still see a whole key.
+      car.key.rotation.y = Math.atan2((eye?.x ?? x) - p.x, (eye?.z ?? z) - p.z) - root.rotation.y
+      for (const { mesh, front } of wheels) {
+        mesh.rotation.x += ((dx * sin + dz * cos) * blend) / 0.367
+        if (front) mesh.rotation.y = c.steer
+      }
+    }
+    return active
+  }
+}

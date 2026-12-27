@@ -1,0 +1,49 @@
+{
+  "name": "quinch-theft-auto-67",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.29.3",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "db:start": "node --env-file-if-exists=.env scripts/local-db.mjs",
+    "db:stop": "supabase stop",
+    "dev": "concurrently -k -n server,web \"pnpm dev:server\" \"pnpm dev:web\"",
+    "dev:server": "node --env-file-if-exists=.env --import tsx --watch server/index.ts",
+    "dev:web": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "pnpm typecheck && vite build && tsc -p tsconfig.server.json",
+    "start": "node --env-file-if-exists=.env dist/server/index.js",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@colyseus/core": "~0.18.30",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/ws-transport": "~0.18.5",
+    "@supabase/supabase-js": "^2.121.0",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@colyseus/sdk": "~0.18.10",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/cinzel": "^5.3.1",
+    "@playwright/test": "^1.66.1",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "supabase": "^3.8.0",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.6"
+  }
+}

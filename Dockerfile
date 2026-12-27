@@ -1,0 +1,20 @@
+FROM node:22-bookworm-slim AS build
+WORKDIR /app
+RUN npm install --global pnpm@10.29.3
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY tsconfig*.json vite.config.ts ./
+COPY server ./server
+COPY shared ./shared
+COPY client ./client
+RUN pnpm build && pnpm prune --prod
+
+FROM node:22-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=2567
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/dist ./dist
+USER node
+EXPOSE 2567
+CMD ["node", "dist/server/index.js"]

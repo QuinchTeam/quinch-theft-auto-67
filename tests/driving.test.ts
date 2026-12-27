@@ -1,0 +1,309 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { populate, roadClear, exitPoint } from "../server/driving.js"
+import { Simulation } from "../server/simulation.js"
+import { Car, Player, WorldState } from "../server/state.js"
+import {
+  centre,
+  atDistance,
+  metroLanes,
+  descentLanes,
+  campLanes,
+  pathLength,
+  promenade,
+} from "../shared/bgc/roads.js"
+import { climb, lanes, session, rotunda } from "../shared/baguio/roads.js"
+import { roads } from "../shared/streets.js"
+import { randomSequence } from "../shared/random.js"
+import { projection, segments } from "../shared/paths.js"
+import { routeFor } from "../client/src/route-guide.js"
+import { summit, summitDistance, summitGate } from "../shared/smokey/route.js"
+
+import { tipAccess } from "../shared/geography.js"
+import { worldPoint, overlaps } from "../shared/plots.js"
+import { canStand } from "../shared/world.js"
+import {
+  boardingCar,
+  carBody,
+  carPaint,
+  driveStep,
+  freeRoll,
+  footBrake,
+  insideCar,
+  topSpeed,
+  bodyLength,
+  bodyWidth,
+} from "../shared/driving.js"
+
+function vehicle(x = 959, z = 915, yaw = 0) {
+  return new Car({ x, z, yaw, speed: 0, steer: 0, braking: false, paint: 0, driver: "", exiting: false })
+}
+function setup() {
+  const w = new WorldState(),
+    c = vehicle()
+  w.cars.set("blue", c)
+  const sim = new Simulation(w.players, () => {}, undefined, w)
+  function player(id: string, x = c.x - 1.95, z = c.z) {
+    const p = new Player({
+      name: id,
+      x,
+      z,
+      weapon: 0,
+      stance: "stand",
+      sprint: false,
+      climbing: false,
+      jump: 0,
+      lift: 0,
+      yaw: 0,
+      pitch: 0,
+      aiming: false,
+    })
+    w.players.set(id, p)
+    return p
+  }
+  const p = player("driver")
+  const send = (action: string, fields = {}) => sim.input("driver", { action, ...fields })
+  const roll = (count: number, z = 0, x = 0, brake = false) => {
+    for (let i = 0; i < count; i++) {
+      send("move", { wall: { x, z }, brake })
+      sim.step(50)
+    }
+  }
+  return { w, c, sim, p, player, send, roll }
+}
+
+test("Every parked GT fits a motor road, outside structures, sidewalks, pedestrian paths and other pickups", () => {
+  const streets = [
+    ...[...lanes, ...metroLanes]
+      .filter((l) => l.route.walk > 0 && l.route !== promenade)
+      .map((l) => ({ ...l, width: l.route.width })),
+    ...roads.filter((r) => !r.pedestrian),
+  ]
+  const positions = new Set<number>()
+  for (let j = 0; j < 6; j++) {
+    const w = new WorldState()
+    populate(w, randomSequence(91 + j))
+    const all = [...w.cars.values()]
+    assert.ok(all.length >= 45)
+    assert.ok(all.some((p) => p.z < -575))
+    assert.ok(all.some((p) => p.z > 950))
+    assert.ok(all.some((p) => Math.abs(p.x - 1220) < 9 && p.z < 250 && p.z > -320))
+    assert.ok(all.some((p) => Math.hypot(p.x, p.z) < 74))
+    assert.ok(new Set(all.map((c) => c.paint)).size >= 4)
+    positions.add(all[0].x)
+    for (const [i, c] of all.entries()) {
+      assert.ok(roadClear(c, w, c))
+      assert.ok(exitPoint(c, w))
+      assert.ok(carPaint[c.paint] && c.speed === 0 && !c.driver)
+      for (let k = 0; k < i; k++) assert.ok(Math.hypot(c.x - all[k].x, c.z - all[k].z) >= 34)
+      for (const a of [-1, 1])
+        for (const b of [-1, 1]) {
+          const q = worldPoint(carBody(c), (a * bodyWidth) / 2, (b * bodyLength) / 2)
+          assert.ok(
+            streets.some((l) => {
+              const t = projection(l, q.x, q.z)
+              return Math.hypot(q.x - l.x - l.dx * t, q.z - l.z - l.dz * t) <= l.width * 0.5 + 0.05
+            }),
+            "off asphalt at " + q.x + "," + q.z,
+          )
+        }
+    }
+  }
+  assert.equal(positions.size, 6)
+})
+
+test("A full chassis clears Camp Drive, Kennon, Victory Circle, the north route through Baguio and Skyline Parkway", () => {
+  const w = new WorldState()
+  for (const route of [campLanes, climb, descentLanes]) {
+    for (const side of [-1, 0, 1]) {
+      for (let n = 4; n <= pathLength(route) - 4; n += 2.7) {
+        const q = atDistance(route, n, side * (route[0].route.width / 2 - 2.25))
+        assert.ok(
+          roadClear({ ...q, yaw: Math.PI / 2 - q.angle }, w),
+          route[0].route.name + " at " + n + " side " + side,
+        )
+      }
+    }
+  }
+  for (const l of lanes) {
+    if (
+      !(
+        l.route === session ||
+        l.route === rotunda ||
+        (l.route.name === "Magsaysay Avenue" && l.x === 1220 && l.dx === 0) ||
+        (l.route.name === "Ridge Road" && l.x > 1210)
+      )
+    )
+      continue
+    for (let s = 0; s <= l.length; s += 1.6) {
+      const q = atDistance([l], s + l.start)
+      assert.ok(roadClear({ ...q, yaw: Math.PI / 2 - q.angle }, w), l.route.name + " at " + q.x + "," + q.z)
+    }
+  }
+})
+
+test("The highlighted Camp routes fit the GT through the north ford and breach, or south to the Parkway", () => {
+  const camp = { x: 0, z: 0 }
+  const w = new WorldState()
+  populate(w, randomSequence(122))
+  for (const [key, c] of w.cars.entries()) if (Math.hypot(c.x, c.z) < 80) w.cars.delete(key)
+  for (const name of ["Summit tower", "BGC"]) {
+    const route = routeFor(name, camp)!
+    if (name === "Summit tower") assert.ok(route.some((q) => q.x === summitGate.x && q.z === summitGate.z))
+    for (const s of segments([route])) {
+      const n = Math.ceil(Math.sqrt(s.length2) / 2)
+      for (let i = 0; i < n; i++) {
+        const x = s.x + (s.dx * i) / n,
+          z = s.z + (s.dz * i) / n
+        if (summitDistance(x, z) < 13) continue
+        assert.ok(roadClear({ x, z, yaw: Math.atan2(s.dx, s.dz) }, w), name + " blocked at " + x + ", " + z)
+      }
+    }
+  }
+})
+test("BGC connects to the one Smokey Mountain gate via Magsaysay and the western service road", () => {
+  const route = routeFor("Summit tower", centre)!
+  assert.deepEqual(routeFor("BGC", summit), route.toReversed())
+  assert.deepEqual(routeFor("Smokey Mountain", centre)?.at(-1), summitGate)
+  assert.deepEqual(routeFor("Baguio", summit), routeFor("Summit tower", { x: 1220, z: -52 })?.toReversed())
+  assert.ok(route.some((p) => p.x === tipAccess.at(-1)!.x && p.z === tipAccess.at(-1)!.z))
+  assert.ok(
+    route.every((p) => p.z > 300),
+    "the drive must not detour through Camp",
+  )
+  const world = new WorldState()
+  for (const s of segments([route])) {
+    const n = Math.ceil(Math.sqrt(s.length2) / 2)
+    for (let i = 0; i < n; i++) {
+      const x = s.x + (s.dx * i) / n,
+        z = s.z + (s.dz * i) / n
+      if (summitDistance(x, z) < 13) continue
+      assert.ok(
+        roadClear({ x, z, yaw: Math.atan2(s.dx, s.dz) }, world),
+        "service route blocked at " + x + ", " + z,
+      )
+    }
+  }
+})
+test("F claims one nearby car once, respects boarding height and releases a safe seat on disconnect", () => {
+  const { w, c, p, player, sim, send, roll } = setup()
+  const second = player("visitor", c.x + 2)
+  p.lift = 3
+  assert.equal(boardingCar(w.cars.values(), p), undefined)
+  p.lift = 0
+  p.jump = 0.7
+  send("ride")
+  assert.ok(!p.car)
+  p.jump = 0
+  send("ride")
+  assert.equal(c.driver, "driver")
+  assert.equal(p.car, "blue")
+  sim.input("visitor", { action: "ride" })
+  assert.ok(!second.car)
+  send("jump")
+  send("equip", { weapon: 1 })
+  assert.equal(p.jump, 0)
+  assert.equal(p.weapon, 0)
+  roll(18, 1)
+  assert.ok(c.speed > 3)
+  assert.equal(p.x, c.x)
+  assert.equal(p.z, c.z)
+  sim.remove("driver")
+  assert.equal(p.car, "")
+  assert.equal(c.speed, 0)
+  assert.equal(c.driver, "")
+  assert.ok(!insideCar(p, c) && canStand(p))
+})
+
+test("W accelerates, released pedals coast, S brakes through zero and reverses, B stops under throttle", () => {
+  const { c, send, roll, p } = setup()
+  send("ride")
+  roll(20, 1)
+  const a = c.speed
+  assert.ok(a > 5 && a < 9)
+  roll(20, 1)
+  const fast = c.speed
+  assert.ok(fast > a)
+  roll(15)
+  assert.ok(c.speed < fast && c.speed > fast * 0.87)
+  roll(12, -1)
+  assert.ok(c.braking && c.speed > 0 && c.speed < fast * 0.73)
+  roll(42, -1)
+  assert.ok(c.speed < 0 && c.speed >= -10)
+  roll(30, -1, 0, true)
+  assert.equal(c.speed, 0)
+  const stopped = c.z
+  roll(45, 1, 0, true)
+  assert.equal(c.z, stopped)
+  roll(20, 1)
+  send("ride")
+  assert.ok(c.exiting && p.car)
+  roll(35)
+  assert.ok(!p.car && !c.driver && c.speed === 0)
+  assert.ok(canStand(p) && !insideCar(p, c))
+})
+
+test("Steering follows signed speed. Drag and slope change coasting distance", () => {
+  const c = vehicle()
+  c.speed = 15
+  assert.ok(driveStep(c, { ...freeRoll, steer: 1 }, 0.05, 0, true).x > c.x)
+  c.speed = -5
+  assert.ok(driveStep(c, { ...freeRoll, steer: 1 }, 0.05, 0, true).yaw < 0)
+  const coast = (rise: number, paved = true) => {
+    const v = vehicle()
+    v.speed = 20
+    for (let i = 0; i < 60; i++) driveStep(v, freeRoll, 0.05, rise, paved)
+    return v.speed
+  }
+  assert.ok(coast(0.1) < coast(0) && coast(0) < coast(-0.1))
+  assert.ok(coast(0, false) < coast(0))
+  const fast = vehicle()
+  for (let i = 0; i < 500; i++) driveStep(fast, { ...freeRoll, throttle: 1 }, 0.05, 0, true)
+  assert.ok(fast.speed > 35 && fast.speed <= topSpeed)
+  const before = fast.speed
+  driveStep(fast, footBrake, 0.05, -0.11, true)
+  assert.ok(fast.speed < before)
+})
+
+test("Swept collision stops a high-speed car at an occupied lane, a person or a wall, without damage", () => {
+  for (const obstruction of ["gt", "walker", "building"]) {
+    const { w, c, sim, player, send, roll } = setup()
+    send("ride")
+    const stopped = vehicle(c.x, c.z + 8)
+    if (obstruction === "gt") w.cars.set("parked", stopped)
+    if (obstruction === "walker") player("crossing", c.x, c.z + 8)
+    if (obstruction === "building") {
+      c.yaw = Math.PI / 2
+      c.x = 979
+      c.z = 939
+    }
+    const before = c.x
+    c.speed = topSpeed
+    for (let j = 0; j < 15 && c.speed; j++) sim.step(100)
+    assert.equal(c.speed, 0, obstruction)
+    assert.ok(c.braking)
+    if (obstruction === "gt") assert.ok(!overlaps(carBody(stopped), carBody(c)))
+    if (obstruction === "walker") assert.ok(c.z <= stopped.z - 2.31)
+    if (obstruction === "building") assert.ok(c.x > before && c.x < 994)
+    roll(14, -1)
+    assert.ok(c.speed < 0, obstruction + " must allow backing away")
+    assert.equal(c.driver, "driver")
+  }
+})
+
+test("Parked vehicles block footsteps and malformed inputs cannot poison steering or velocity", () => {
+  const { p, c, send, sim } = setup()
+  for (let i = 0; i < 36; i++) {
+    send("move", { x: 1, z: 0 })
+    sim.step(50)
+  }
+  assert.ok(p.x < c.x && !insideCar(p, c))
+  send("ride")
+  send("move", { wall: { x: NaN, z: Infinity } })
+  sim.step(50)
+  assert.equal(c.speed, 0)
+  assert.equal(c.steer, 0)
+  send("move", { wall: { x: 57, z: 96 } })
+  sim.step(50)
+  assert.ok(c.speed > 0 && c.speed < 0.5 && c.steer < 0.57)
+})

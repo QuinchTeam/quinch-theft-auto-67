@@ -1,0 +1,399 @@
+import { afloat, waterLevel } from "../shared/baguio/water.js"
+import {
+  CUT_COUNT,
+  PUNCH_COUNT,
+  rushes,
+  speedFactor,
+  strikeTiming,
+  DRAW_MS,
+  GRAVITY,
+  HOLD_MS,
+  type Effect,
+  type Stance,
+  type Strike,
+} from "../shared/actions.js"
+import { elevation } from "../shared/terrain.js"
+import { ceiling, headroom } from "../shared/passages.js"
+import { advanceStrike, advanceArrow, fireArrow, type Arrow, type Swing } from "./combat.js"
+import { climbTarget, hangDepth } from "../shared/climbing.js"
+import { climbPose, climbStep, type Climb } from "./climbing.js"
+import { feet, move, push, readDirection, settle } from "./movement.js"
+import type { Player, WorldState } from "./state.js"
+import { Fleet } from "./driving.js"
+import { SkyLift } from "./elevator.js"
+import { insideCar } from "../shared/driving.js"
+
+function controls() {
+  return {
+    direction: { x: 0, z: 0 },
+    viewYaw: 0,
+    stance: "stand" as Stance,
+    sprint: false,
+    until: 0,
+    vy: 0,
+    climb: null as Climb | null,
+    grabUntil: 0,
+    pressed: -1,
+    ready: 0,
+    repeat: false,
+    buffered: null as { kind: Strike; yaw: number; expires: number } | null,
+    swing: null as Swing | null,
+    cuts: 0,
+    punches: 0,
+    velocity: { x: 0, z: 0 },
+    movingTime: 0,
+    sprintLeap: false,
+    rush: null as { kind: keyof typeof rushes; yaw: number; elapsed: number } | null,
+  }
+}
+type Input = ReturnType<typeof controls>
+
+function readView(p: Player, c: Input, data: Record<string, unknown>) {
+  if (typeof data.yaw === "number" && Number.isFinite(data.yaw)) c.viewYaw = data.yaw % (2 * Math.PI)
+  if (typeof data.pitch === "number" && Number.isFinite(data.pitch))
+    p.pitch = Math.max(-1.55, Math.min(1.55, data.pitch))
+}
+
+// Every stance keeps the last movement heading through stops, knockback
+// and free camera orbits. A wall grab supplies its own facing.
+function faceMovement(p: Player, c: Input) {
+  const { x, z } = c.direction
+  if (x || z) p.yaw = Math.atan2(x, z)
+}
+
+function placeClimber(p: Player, climb: Climb) {
+  const pose = climbPose(climb)
+  p.x = pose.x
+  p.z = pose.z
+  p.yaw = pose.yaw
+  p.lift = pose.y - elevation(p.x, p.z)
+}
+
+function attach(p: Player, c: Input) {
+  const current = afloat(p.x, p.z, feet(p))
+  const target = climbTarget(p.x, p.z, current, c.viewYaw, !!(p.jump || c.vy))
+  if (!target) return false
+  const height = target.hang ? target.y - hangDepth : current
+  c.climb = { grip: target.grip, height, pull: 0 }
+  c.grabUntil = c.vy = c.movingTime = p.jump = 0
+  c.direction = { x: 0, z: 0 }
+  c.velocity = { x: 0, z: 0 }
+  c.sprintLeap = false
+  c.stance = p.stance = "stand"
+  c.pressed = -1
+  c.buffered = c.swing = null
+  c.sprint = p.sprint = p.aiming = false
+  placeClimber(p, c.climb)
+  p.climbing = true
+  return true
+}
+
+function release(p: Player, c: Input, y: number, drop: boolean) {
+  c.climb = null
+  c.direction = { x: 0, z: 0 }
+  p.climbing = false
+  settle(p, y, drop)
+}
+
+export class Simulation {
+  private time = 0
+  private serial = 0
+  private inputs = new Map<string, Input>()
+  private arrows: Arrow[] = []
+  private fleet?: Fleet
+  private elevator?: SkyLift
+  constructor(
+    private players: Map<string, Player>,
+    private emit: (event: Effect) => void,
+    // Read button edges between 50 ms ticks. Tests can drive the same clock with step().
+    private buttonTime: () => number = () => this.time,
+    private world?: WorldState,
+  ) {
+    if (world) {
+      this.fleet = new Fleet(world)
+      this.elevator = new SkyLift(world)
+    }
+  }
+
+  remove(id: string) {
+    const p = this.players.get(id)
+    if (p?.car) this.fleet?.release(id, p, true)
+    this.elevator?.remove(id)
+    this.inputs.delete(id)
+    this.arrows = this.arrows.filter((a) => a.owner !== id)
+  }
+
+  input(id: string, message: unknown) {
+    const p = this.players.get(id)
+    if (!p || !message || typeof message !== "object") return
+    const data = message as Record<string, unknown>
+    if (p.car) {
+      this.fleet?.input(id, p, data)
+      return
+    }
+    if (p.ridingLift) return
+    let c = this.inputs.get(id)
+    if (!c) {
+      c = controls()
+      this.inputs.set(id, c)
+    }
+    if (c.climb) {
+      if (data.action === "climb") return release(p, c, feet(p), true)
+      if (data.action !== "move" && data.action !== "equip" && data.action !== "stop") return
+    } else readView(p, c, data)
+    switch (data.action) {
+      case "ride":
+      case "use": {
+        if (c.rush || c.vy || p.jump || p.climbing) return
+        if (data.action === "ride") this.fleet?.enter(id, p)
+        else this.elevator?.use(id, p)
+        if (p.car || p.ridingLift) this.inputs.set(id, controls())
+        break
+      }
+      case "climb": {
+        // The client releases its attack button on F, even if no wall is in reach.
+        p.aiming = false
+        c.pressed = -1
+        if (c.rush) break
+        if (attach(p, c)) {
+          c.direction = readDirection(data.wall) ?? c.direction
+          c.until = this.time + 450
+        } else if (p.jump || c.vy) {
+          // Accept an early press during a fast leap, but only grab once in reach.
+          c.grabUntil = this.time + 180
+        }
+        break
+      }
+      case "equip":
+        if (data.weapon !== 0 && data.weapon !== 1 && data.weapon !== 2) return
+        p.weapon = data.weapon
+        p.aiming = false
+        c.pressed = -1
+        c.buffered = null
+        c.swing = null
+        c.rush = null
+        break
+      case "jump": {
+        if (p.jump !== 0 || c.vy !== 0 || feet(p) <= waterLevel(p.x, p.z) - 0.8) break
+        const sprint = c.sprint && c.stance === "stand" && !!(c.direction.x || c.direction.z)
+        c.sprintLeap = sprint
+        c.vy = sprint ? 8.35 : 7.5
+        if (sprint) {
+          c.velocity.x = c.direction.x * speedFactor("stand", true) * 1.06
+          c.velocity.z = c.direction.z * speedFactor("stand", true) * 1.06
+        }
+        break
+      }
+      case "down":
+        if (data.weapon !== p.weapon || c.pressed >= 0) return
+        // A turn and a tap can both arrive before the next simulation step.
+        faceMovement(p, c)
+        c.pressed = this.buttonTime()
+        c.repeat = false
+        p.aiming = p.weapon === 1
+        c.until = this.time + 450
+        if (p.weapon === 0) this.queue(c, "punch", p.yaw)
+        if (p.weapon === 2 && c.sprintLeap) {
+          this.queue(c, "airDash", p.yaw)
+          c.repeat = true
+        }
+        break
+      case "up": {
+        if (c.pressed < 0 || data.weapon !== p.weapon) return
+        faceMovement(p, c)
+        // Measure at release. The next simulation tick must not turn a tap into a charge.
+        const held = this.buttonTime() - c.pressed
+        if (p.weapon === 1 && this.time <= c.until) {
+          const shot = fireArrow(String(++this.serial), id, p, c.stance, held >= DRAW_MS)
+          this.arrows.push({ ...shot, age: 0, struck: new Set() })
+          this.emit(shot)
+          if (shot.charged) {
+            c.rush = { kind: "recoil", yaw: p.yaw, elapsed: 0 }
+            c.velocity = { x: 0, z: 0 }
+          }
+        }
+        if (p.weapon === 2 && !c.repeat && this.time <= c.until)
+          this.queue(c, held < HOLD_MS ? "cut" : this.heavy(p, c), p.yaw)
+        p.aiming = false
+        c.pressed = -1
+        break
+      }
+      case "stop":
+        c.grabUntil = 0
+        c.pressed = -1
+        c.buffered = null
+        c.direction = { x: 0, z: 0 }
+        c.velocity = { x: 0, z: 0 }
+        c.movingTime = 0
+        c.sprint = p.aiming = p.sprint = false
+        c.swing = null
+        c.rush = null
+        break
+      case "move": {
+        const direction = readDirection(c.climb ? (data.wall ?? message) : message)
+        if (!direction) return
+        c.direction = direction
+        c.until = this.time + 450
+        if (c.climb) break
+        c.stance = data.stance === "crouch" || data.stance === "crawl" ? data.stance : "stand"
+        c.sprint = data.sprint === true
+        break
+      }
+    }
+  }
+
+  private queue(c: Input, kind: Strike, yaw: number) {
+    // Buffer a single quick follow-up through the last part of a swing.
+    c.buffered = { kind, yaw, expires: this.time + 270 }
+  }
+
+  private heavy(p: Player, c: Input) {
+    if (c.sprintLeap) return "airDash"
+    return p.sprint && c.stance === "stand" ? "dash" : "spin"
+  }
+
+  private displace = (id: string, target: Player, x: number, z: number) => {
+    if (target.car || target.ridingLift) return
+    push(target, x, z)
+    // A player can be knocked off a saved rooftop before their first input.
+    if (target.jump && !this.inputs.has(id)) this.inputs.set(id, controls())
+  }
+
+  private combat(id: string, p: Player, c: Input) {
+    if (c.swing && !c.rush) {
+      const active = advanceStrike(c.swing, this.time, p, this.players, this.emit, this.displace)
+      if (!active) c.swing = null
+    }
+    if (this.time < c.ready || c.rush) return
+    if (c.buffered && this.time > c.buffered.expires) c.buffered = null
+    if (!c.buffered && c.pressed >= 0 && this.buttonTime() - c.pressed >= HOLD_MS) {
+      if (p.weapon === 2) this.queue(c, this.heavy(p, c), p.yaw)
+      else if (p.weapon === 0) this.queue(c, "punch", p.yaw)
+    }
+    if (!c.buffered) return
+    const { kind, yaw } = c.buffered
+    c.buffered = null
+    const variant = kind === "cut" ? c.cuts++ % CUT_COUNT : kind === "punch" ? c.punches++ % PUNCH_COUNT : 0
+    const dash = kind === "dash" || kind === "airDash"
+    c.repeat = kind === "spin" || dash
+    c.ready = this.time + (dash ? 1050 : strikeTiming(kind, variant).seconds * 1000 - 35)
+    const event = { kind, id, yaw, variant }
+    this.emit(event)
+    c.swing = { ...event, struck: new Set(), start: this.time, last: 0 }
+    if (dash) c.rush = { kind, yaw, elapsed: 0 }
+  }
+
+  private rush(p: Player, c: Input, dt: number) {
+    const rush = c.rush!
+    const { windup, duration, distance } = rushes[rush.kind]
+    const progress = (seconds: number) => {
+      const t = Math.min(1, Math.max(0, (seconds - windup) / duration))
+      // Recoil kicks immediately, while a sword lunge accelerates out of the crouch.
+      return rush.kind === "recoil" ? t * (2 - t) : t * t * (3 - 2 * t)
+    }
+    const from = progress(rush.elapsed)
+    rush.elapsed += dt
+    const to = progress(rush.elapsed)
+    const length = (to - from) * distance
+    if (length === 0) return
+    const steps = Math.ceil(Math.abs(length) / 0.65)
+    const dx = (Math.sin(rush.yaw) * length) / steps
+    const dz = (Math.cos(rush.yaw) * length) / steps
+    // Sweep the reach of the blade before advancing past a nearby target.
+    for (let i = 0; i <= steps; i++) {
+      if (i) push(p, dx, dz)
+      if (c.swing) advanceStrike(c.swing, this.time, p, this.players, this.emit, this.displace)
+    }
+    if (to === 1) {
+      c.rush = null
+      c.swing = null
+    }
+  }
+
+  private travel(p: Player, c: Input, dt: number) {
+    const moving = !!(c.direction.x || c.direction.z)
+    c.movingTime = moving ? c.movingTime + dt : 0
+    // Walk into a jog, accelerate into a sprint and keep momentum through takeoff.
+    const pace =
+      speedFactor(c.stance, c.sprint) *
+      (c.stance === "stand" && !c.sprint
+        ? 0.6 + 0.4 * Math.min(1, Math.max(0, c.movingTime - 0.34) / 0.64)
+        : 1)
+    const response = p.jump > 0 ? (moving ? 1.65 : 0.34) : moving ? 14 : 24
+    const blend = 1 - Math.exp(-response * dt)
+    const v = c.velocity
+    v.x += (c.direction.x * pace - v.x) * blend
+    v.z += (c.direction.z * pace - v.z) * blend
+    if (Math.hypot(v.x, v.z) < 0.008) {
+      v.x = v.z = 0
+      return
+    }
+    return move(p, v, dt * 1000, "stand", false, p.lift || p.jump ? feet(p) : undefined)
+  }
+
+  step(elapsed: number) {
+    const dt = Math.max(0, Math.min(100, elapsed)) / 1000
+    this.time += dt * 1000
+    this.fleet?.step(dt)
+    this.elevator?.step(dt)
+    for (const [id, c] of this.inputs) {
+      const p = this.players.get(id)
+      if (!p || p.car || p.ridingLift) continue
+      if (this.time > c.until) {
+        c.direction = { x: 0, z: 0 }
+        if (!p.jump) c.velocity = { x: 0, z: 0 }
+        c.movingTime = 0
+        c.sprint = p.aiming = false
+        c.buffered = null
+        c.pressed = -1
+      }
+      if (c.climb) {
+        if (!c.direction.x && !c.direction.z) continue
+        const done = climbStep(c.climb, c.direction, dt)
+        placeClimber(p, c.climb)
+        if (done) release(p, c, feet(p), false)
+        continue
+      }
+      p.stance = c.stance
+      p.sprint = c.sprint && !!(c.direction.x || c.direction.z)
+      faceMovement(p, c)
+      const airborne = !!(p.jump || c.vy)
+      const startY = feet(p)
+      const startX = p.x,
+        startZ = p.z
+      let y = airborne ? startY + c.vy * dt - (GRAVITY * dt * dt) / 2 : startY
+      if (y > startY) {
+        const highest = ceiling(p.x, p.z, startY) - headroom
+        if (y > highest) {
+          y = Math.max(startY, highest)
+          c.vy = 0
+        }
+      }
+      if (airborne) p.jump = Math.max(0, p.jump + y - startY)
+      this.combat(id, p, c)
+      if (c.rush) this.rush(p, c, dt)
+      else {
+        const support = this.travel(p, c, dt)
+        if (!airborne && support !== undefined) y = support
+      }
+      settle(p, y, airborne, startY)
+      if (this.world && p.lift + p.jump < 1.48) {
+        for (const car of this.world.cars.values()) {
+          if (Math.abs(car.x - p.x) > 4 || Math.abs(car.z - p.z) > 4) continue
+          if (insideCar(p, car) && !insideCar({ x: startX, z: startZ }, car)) {
+            p.x = startX
+            p.z = startZ
+            settle(p, startY, airborne, startY)
+            break
+          }
+        }
+      }
+      c.vy = p.jump > 0 ? c.vy - GRAVITY * dt : 0
+      if (!p.jump) c.sprintLeap = false
+      if (!p.jump || this.time > c.grabUntil) c.grabUntil = 0
+      else if (c.grabUntil && !c.rush) attach(p, c)
+    }
+
+    this.arrows = this.arrows.filter((a) => advanceArrow(a, dt, this.players, this.emit, this.displace))
+  }
+}
