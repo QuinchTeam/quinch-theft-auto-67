@@ -88,6 +88,28 @@ async function leave(page: Page) {
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible()
 }
 
+test("the first click punches and the sword slashes without pointer lock", async ({ page, request }) => {
+  // The browser can deny the initial request after sign-in and scene loading.
+  await page.addInitScript(() => {
+    Element.prototype.requestPointerLock = async () => { throw new DOMException("No gesture", "NotAllowedError") }
+  })
+  const effects: string[] = []
+  page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
+    // Check the server's combat effects, not just the local weapon selection.
+    if (!payload.includes("effect")) return
+    for (const kind of ["punch", "cut"]) if (payload.includes(kind)) effects.push(kind)
+  }))
+  await visit(page, request, { x: 0, z: -3 }, async () => {
+    await expect(page.locator(".location span")).toHaveText(/[1-9]\d* online/)
+    const world = page.getByLabel("Shared 3D world")
+    await world.click()
+    await expect.poll(() => effects, { timeout: 5000 }).toEqual(["punch"])
+    await page.keyboard.press("2")
+    await world.click()
+    await expect.poll(() => effects, { timeout: 5000 }).toEqual(["punch", "cut"])
+  })
+})
+
 test("Bonifacio guide, shared sky lift, rooftop save and return ride", async ({ page, request }) => {
   test.setTimeout(165_000)
   await visit(page, request, { x: lift.x, z: lift.landZ }, async (saved) => {

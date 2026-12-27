@@ -65,6 +65,8 @@ export function mountScene(
 ) {
   const engine = new Engine(canvas, useAntialiasing())
   const scene = new Scene(engine)
+  // Canceling pointerdown suppresses the mousedown used for attacks before pointer lock.
+  scene.preventDefaultOnPointerDown = false
   scene.clearColor = new Color4(0.57, 0.79, 0.92, 1)
   const camera = new ArcRotateCamera(
     "follow",
