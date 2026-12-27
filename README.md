@@ -2,7 +2,7 @@
   <img src="client/public/quinch-theft-auto-67.webp" alt="Quinch Theft Auto 67" width="260">
 </p>
 
-<p align="center">An open-world game vibecoded from pure&nbsp;AI&nbsp;slop.</p>
+<p align="center">An ai-slop open-world game.</p>
 
 ## Run locally
 
