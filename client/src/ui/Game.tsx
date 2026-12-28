@@ -31,7 +31,8 @@ import { prompt } from "../input/interaction.js"
 import { defaultCharacter, type Character } from "../../../shared/characters.js"
 import type { Player } from "../../../server/state.js"
 import type { WorldConnection } from "../network/room.js"
-import { mountScene } from "../scene.js"
+import { mountScene, type WorldScene } from "../scene.js"
+import type { LoadingStage } from "./WorldLoading.js"
 import { bindGame, type ChatMode, type GameOverlay } from "../input/bindings.js"
 import type { WheelState } from "../input/weapon-wheel.js"
 import { Chat } from "./Chat.js"
@@ -114,7 +115,15 @@ function climbPrompt(me?: Player) {
   return me.jump ? "Grab" : "Climb"
 }
 
-export default function Game({ room, account }: { room: WorldConnection; account?: string }) {
+type Props = {
+  room: WorldConnection
+  account?: string
+  loading: boolean
+  onStage: (stage?: LoadingStage) => void
+  onError: (message: string) => void
+}
+
+export default function Game({ room, account, loading, onStage, onError }: Props) {
   const [stamps, setStamps] = useState(() => {
     try {
       return account ? Number(readPlayerSetting(account, "stamps")) & fullPage : 0
@@ -209,7 +218,9 @@ export default function Game({ room, account }: { room: WorldConnection; account
     }
   }, [room, account])
   useEffect(() => {
-    let world: ReturnType<typeof mountScene> | undefined
+    const lifetime = new AbortController()
+    const { signal } = lifetime
+    let world: WorldScene | undefined
     let showRunning = false
     function update() {
       const state = room.state
@@ -272,14 +283,22 @@ export default function Game({ room, account }: { room: WorldConnection; account
     update()
     room.onStateChange(update)
     const removeNotice = room.onMessage("notice", (message: string) => setNotice(message))
-    try {
-      world = mountScene(
+    async function progress(stage: LoadingStage) {
+      onStage(stage)
+      // Yield through paint so the label changes before the next CPU-heavy builder.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)))
+      signal.throwIfAborted()
+    }
+    async function start() {
+      world = await mountScene(
         canvas.current!,
         room,
-        createMap(map.current!, room, sightings),
+        () => createMap(map.current!, room, sightings),
         labels.current!,
+        { signal, progress },
         sightings,
       )
+      if (signal.aborted) return
       controls.current = bindGame(
         canvas.current!,
         room,
@@ -293,20 +312,24 @@ export default function Game({ room, account }: { room: WorldConnection; account
         setChat,
         setWheel,
       )
-    } catch (error) {
-      console.error(error)
-      setNotice("The 3D scene couldn't start. Check WebGL support and reload.")
-      setOverlay("menu")
+      onStage()
     }
+    void start().catch((error) => {
+      if (signal.aborted) return
+      lifetime.abort()
+      console.error(error)
+      onError("The 3D scene couldn't start. Check WebGL support and reload.")
+      void room.leave()
+    })
     return () => {
       document.removeEventListener("fullscreenchange", sync)
       room.onStateChange.remove(update)
       removeNotice()
       controls.current?.dispose()
       controls.current = null
-      world?.dispose()
+      lifetime.abort()
     }
-  }, [room])
+  }, [room, onStage, onError])
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -326,7 +349,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
   }
 
   return (
-    <section className={overlay ? "game paused" : chat ? "game chat-active" : "game"} aria-label={WORLD_NAME}>
+    <section className={overlay ? "game paused" : chat ? "game chat-active" : "game"} aria-label={WORLD_NAME} inert={loading}>
       <canvas ref={canvas} className="world-view" tabIndex={-1} aria-label="Shared 3D world" />
       <div className="player-names" ref={labels} />
       <Chat room={room} mode={chat} write={writeChat} close={closeChat} />

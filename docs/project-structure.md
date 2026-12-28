@@ -26,6 +26,7 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Geometry, lighting, materials, pixel scale and level of detail (LOD) | [rendering](../client/src/rendering/) |
 | People, vehicles, movement and effects | [characters](../client/src/characters/), [vehicles](../client/src/vehicles/), [animation](../client/src/animation/), [effects](../client/src/effects/) |
 | Camera, controls and local settings | [camera](../client/src/camera/), [input](../client/src/input/), [preferences](../client/src/preferences/) |
+| Joining the world and drawing the first frame | [entry](../client/src/App.tsx), [loading steps](../client/src/ui/WorldLoading.tsx), [scene](../client/src/scene.ts), [terrain worker](../client/src/world/terrain/survey.worker.ts) |
 | Menus, HUD and maps | [ui](../client/src/ui/), [ui/map](../client/src/ui/map/) |
 | Static menu art served at `/assets/ui/` | [client/public/assets/ui](../client/public/assets/ui/) |
 | Account and room connections | [network](../client/src/network/) |
@@ -35,6 +36,12 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Health, respawns, recall and rankings | [battle rules](battle.md), [server](../server/battle.ts), [shared values](../shared/battle.ts), [beacon effects](../client/src/effects/beacon.ts), [HUD](../client/src/ui/BattleHud.tsx) |
 | World data, collision shapes and rules used by both sides | [shared](../shared/) |
 | Authoritative simulation, saves and hosting | [server](../server/), [cloudflare](../cloudflare/) |
+
+## Loading the world
+
+Keep the title visible until the renderer draws a frame with the local player. [Game](../client/src/ui/Game.tsx) lets the browser paint each loading step before the next batch of work. The HUD and controls become active after that first frame.
+
+The [terrain grid](../client/src/world/terrain/grid.ts) uses any completed worker samples for the starting position. It fills missing tiles locally with the [same survey](../client/src/world/terrain/survey.ts). Check both paths with `pnpm test:e2e -g "world entry|entry works"`.
 
 ## Adding a model
 

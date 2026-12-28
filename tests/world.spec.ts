@@ -105,6 +105,12 @@ async function visit(
   }
 }
 
+async function expectWorld(page: Page) {
+  // The canvas exists behind the loading screen while the first scene is built.
+  const game = page.getByRole("region", { name: "Quinchy World" })
+  await expect(game.getByLabel("Shared 3D world")).toBeVisible({ timeout: 45_000 })
+}
+
 async function play(page: Page) {
   // Headless Chromium can warp the mouse when the game takes pointer lock.
   // Start at its resting point so movement tests face the intended street.
@@ -112,6 +118,7 @@ async function play(page: Page) {
   await expect(button).toBeEnabled()
   await page.mouse.move(0, 0)
   await button.press("Enter")
+  await expectWorld(page)
 }
 
 async function leave(page: Page) {
@@ -128,6 +135,56 @@ async function equip(page: Page, name: (typeof weaponNames)[number]) {
   await expect(wheel).toBeHidden()
   await expect(page.locator(".weapon-chip")).toContainText(name)
 }
+
+test("world entry keeps the HUD hidden and controls inactive through the first 3D draw", async ({ page, request }) => {
+  await page.addInitScript(() => {
+    const gl = WebGL2RenderingContext.prototype
+    const draw = gl.drawElements
+    gl.drawElements = function (...args) {
+      if (this.canvas instanceof HTMLCanvasElement && this.canvas.matches(".world-view")) {
+        const game = this.canvas.closest<HTMLElement>(".game")!
+        const loading = document.querySelector<HTMLElement>(".world-loading")
+        document.documentElement.dataset.firstDraw =
+          game.inert && getComputedStyle(game).visibility === "hidden" && loading?.offsetWidth ? "loading" : "exposed"
+        gl.drawElements = draw
+      }
+      draw.apply(this, args)
+    }
+  })
+  const sent: string[] = []
+  page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
+    if (payload.includes("ready")) sent.push("ready")
+    if (payload.includes("input")) sent.push("input")
+  }))
+  await visit(page, request, { x: 0, z: -3 }, async () => {
+    await expect(page.locator("html")).toHaveAttribute("data-first-draw", "loading")
+    await expect(page.locator(".world-loading")).toHaveCount(0)
+    await expect(page.locator(".location span")).toHaveText("1 online")
+    await expect.poll(() => sent[0]).toBe("ready")
+    await leave(page)
+  })
+})
+
+test("entry works without workers and a WebGL failure returns to the title", async ({ page, request }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "Worker", { value: undefined }))
+  await visit(page, request, { x: 0, z: -3 }, async () => {
+    await leave(page)
+    await page.evaluate(() => {
+      const canvas = HTMLCanvasElement.prototype
+      canvas.getContext = new Proxy(canvas.getContext, {
+        apply(target, element, args) {
+          if (element.matches(".world-view") && args[0].includes("webgl")) return null
+          return Reflect.apply(target, element, args)
+        },
+      })
+    })
+    const play = page.getByRole("button", { name: "Play", exact: true })
+    await play.click()
+    await expect(page.getByRole("status")).toContainText("The 3D scene couldn't start")
+    await expect(page.locator(".world-loading, .world-view")).toHaveCount(0)
+    await expect(play).toBeEnabled()
+  })
+})
 
 test("the first click punches and the sword slashes without pointer lock", async ({ page, request }) => {
   // The browser can deny the initial request after sign-in and scene loading.
@@ -794,7 +851,7 @@ test("friends join the same island, share the fire and resume after sign-in", as
     const { user } = await (await registered).json()
     expect(user.email).toBe(email.toLowerCase())
     created.push(user.id)
-    await expect(page.getByRole("region", { name: "Quinchy World" })).toBeVisible()
+    await expectWorld(page)
     await expect(page.locator(".location span")).toHaveText(/[1-9]\d* online/)
     await expect(page.getByLabel("Nearby streets, players and landmarks")).toBeVisible()
     await expect(page.getByRole("button", { name: "Leave world" })).toHaveCount(0)
@@ -932,6 +989,7 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await first.getByLabel("Email address").fill(email)
     await first.getByPlaceholder("Enter your password").fill(password)
     await first.getByRole("button", { name: "Play", exact: true }).click()
+    await expectWorld(first)
     await expect(first.getByText("2 online")).toBeVisible()
     await expect(fire).toBeHidden()
     await expect(first.getByRole("alert")).toHaveCount(0)

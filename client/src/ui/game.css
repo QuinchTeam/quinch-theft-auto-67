@@ -5,6 +5,9 @@
   background: #14232b;
   user-select: none;
 }
+.game[inert] {
+  visibility: hidden;
+}
 .game:not(.paused, .chat-active),
 .game:not(.paused, .chat-active) * {
   cursor: none;

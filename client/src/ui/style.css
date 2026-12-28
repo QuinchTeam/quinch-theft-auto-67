@@ -143,7 +143,72 @@ footer {
 .status i { display: block; width: 7px; height: 7px; border-radius: 100%; background: var(--gold) }
 .status .live { background: #86e4a3; box-shadow: 0 0 10px #60e89891 }
 small { font-size: 12px; text-shadow: 0 1px 3px #000; letter-spacing: .06em }
-.loading { font-size: 22px; font-weight: 800; text-align: center; background: #020b10de; padding: 20px }
+.world-loading h2 {
+  margin: 0 0 20px;
+  font-size: clamp(21px, 1.55vw, 28px);
+  font-weight: 850;
+  letter-spacing: -.035em;
+}
+.loading-step {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  color: #dee7e7;
+  font-size: 14px;
+  font-weight: 650;
+}
+.loading-step span + span {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.loading-track {
+  position: relative;
+  overflow: hidden;
+  height: 8px;
+  margin: 11px 2px 23px;
+  background: #32404a;
+  transform: skewX(-15deg);
+}
+.loading-track div {
+  height: 100%;
+  background: linear-gradient(105deg, #ffd434, #ff8c1d);
+  transform-origin: left;
+  transition: transform .25s ease-out;
+}
+.loading-track::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 30%, #fff4bfaa, transparent 70%);
+  animation: loading-sweep 1.45s ease-in-out infinite;
+}
+@keyframes loading-sweep {
+  from { transform: translateX(-75%) }
+  to { transform: translateX(75%) }
+}
+.loading-tip, .loading-help { color: #bdcbcf; font-size: 13px; font-weight: 550 }
+.loading-help a {
+  padding-block: 12px;
+  color: var(--accent);
+  font-weight: 750;
+  text-underline-offset: 3px;
+}
+.loading-tip kbd {
+  margin-inline: 2px;
+  padding: 1px 5px;
+  border: 1px solid #bde4ed66;
+  border-radius: 3px;
+  color: #fbf7eb;
+  font: inherit;
+  font-weight: 800;
+}
+.touch-tip { display: none }
+@media (pointer: coarse) {
+  .loading-tip { display: none }
+  .touch-tip { display: block }
+}
 
 @media (max-height: 870px) {
   .entrance { padding: 20px 0 60px }
@@ -209,4 +274,5 @@ small { font-size: 12px; text-shadow: 0 1px 3px #000; letter-spacing: .06em }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important }
+  .loading-track::after { animation: none; content: none }
 }

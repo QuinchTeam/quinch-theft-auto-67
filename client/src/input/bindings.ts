@@ -1,5 +1,5 @@
 import type { WorldConnection } from "../network/room.js"
-import type { mountScene } from "../scene.js"
+import type { WorldScene } from "../scene.js"
 import { BOMB_THROW_MS, CHANNEL_MS, ranged, type Stance, type Weapon } from "../../../shared/actions.js"
 import { boardingCar } from "../../../shared/driving.js"
 import { controlVersion, type SummonSignal } from "../../../shared/battle.js"
@@ -13,7 +13,7 @@ export type ChatMode = "scroll" | "write" | null
 export function bindGame(
   canvas: HTMLCanvasElement,
   room: WorldConnection,
-  world: ReturnType<typeof mountScene>,
+  world: WorldScene,
   onMenu: (overlay: GameOverlay | null) => void,
   showDraw: (active: boolean) => void,
   showScope: (active: boolean) => void,

@@ -10,6 +10,7 @@ import { bodyLength, bodyWidth, carSeats } from "../../shared/driving.js"
 import { ridePose } from "../../shared/by-the-bay/rides.js"
 import { createByTheBay } from "./world/districts/by-the-bay/district.js"
 import type { WorldConnection } from "./network/room.js"
+import type { LoadingStage } from "./ui/WorldLoading.js"
 import { playerNames } from "./ui/player-names.js"
 import { beacons } from "./world/props/beacons.js"
 import type { BeaconView } from "../../shared/battle.js"
@@ -83,14 +84,27 @@ function useAntialiasing() {
   return !softwareRenderer.test(renderer)
 }
 
-export function mountScene(
+export type WorldScene = Awaited<ReturnType<typeof mountScene>>
+
+export async function mountScene(
   canvas: HTMLCanvasElement,
   room: WorldConnection,
-  drawMap: (heading: number, time: number) => void,
+  makeMap: () => (heading: number, time: number) => void,
   labels: HTMLDivElement,
+  { signal, progress }: { signal: AbortSignal; progress: (stage: LoadingStage) => Promise<void> },
   sightings?: { current: BeaconView[] },
 ) {
+  const survey = prepareTerrain(signal)
+  await progress("map")
+  const drawMap = makeMap()
+  await progress("terrain")
   const engine = new Engine(canvas, useAntialiasing())
+  let disconnect: (() => void) | undefined
+  // A room can close between any two stages, before a playable scene exists.
+  signal.addEventListener("abort", () => {
+    disconnect?.()
+    engine.dispose()
+  }, { once: true })
   const scene = new Scene(engine)
   // Canceling pointerdown suppresses the mousedown used for attacks before pointer lock.
   scene.preventDefaultOnPointerDown = false
@@ -114,13 +128,9 @@ export function mountScene(
   camera.upperRadiusLimit = 12
   camera.inertia = 0.3
   camera.wheelDeltaPercentage = 0.09
-  camera.attachControl(false)
 
   // Keep the same physical island when the browser has to run WebGL on the CPU.
   const software = softwareRenderer.test(engine.getGlInfo().renderer)
-  const surveyController = new AbortController()
-  scene.onDisposeObservable.addOnce(() => surveyController.abort())
-  const survey = prepareTerrain(surveyController.signal)
   // Browsers without a worker also sample each new tile on the render
   // thread. Keep the 20 m walking ring but cap its per-frame survey cost.
   const resolution = terrainResolution(software || !survey)
@@ -129,18 +139,20 @@ export function mountScene(
   const land = createLand(scene, software)
   const waters = createOcean(scene, software)
   const ocean = waters.material
-  let terrain: ReturnType<typeof createTerrainGrid> | undefined
   const meadow = createMeadow(scene, software)
   const cover = createGroundCover(scene, software)
   const stone = painted(scene, "stone")
   const character = painted(scene, "character")
   const localCharacter = painted(scene, "character", true)
   const sight = new Vector3()
+  await progress("trees")
   const timber = treeMaterial(scene)
   const grove = growTrees(timber, software)
+  await progress("streets")
   const housing = architecture(scene, signColumns, signRows)
   housing.setTexture("signMap", storefronts(scene))
   housing.setTexture("metroSigns", citySigns(scene))
+  await progress("districts")
   const showVillage = createVillage(housing, software)
   const showCurbs = createCurbs(housing, software)
   const showSmokey = createSmokey(housing, software)
@@ -178,6 +190,7 @@ export function mountScene(
   const { fire, glow } = createCamp(scene, stone)
   // Render the sky after opaque terrain so hidden clouds skip fragment shading.
   const sky = createHorizon(scene)
+  await progress("light")
   const shade = canopyShade(scene)
   for (const material of [
     land,
@@ -222,7 +235,8 @@ export function mountScene(
   let backdrop = false
   let submitted = false
   let nextPaint = 0
-  let ready = false
+  await progress("view")
+  const terrain = createTerrainGrid(land, ocean, resolution, survey?.finish())
   const removeEffect = room.onMessage("effect", (event: Effect) => {
     const actor = avatars.get("owner" in event ? event.owner : event.id)
     effects.play(event, actor)
@@ -388,7 +402,16 @@ export function mountScene(
   resize()
   window.addEventListener("resize", resize)
 
-  engine.runRenderLoop(() => {
+  disconnect = () => {
+    removeEffect()
+    removeBossEffect()
+    bosses.dispose()
+    labels.replaceChildren()
+    window.removeEventListener("resize", resize)
+    camera.detachControl()
+  }
+
+  function render() {
     const state = room.state
     if (!state?.players) return
     const now = performance.now() / 1000
@@ -556,8 +579,6 @@ export function mountScene(
     parade(hero.x, hero.z, state.paradeTime, dt)
     promenade(hero.x, hero.y, hero.z, now)
     tabby(hero.x, hero.z, now, state.installations.get("cat") ?? 0)
-    // Collect any tiles the worker finished while the scene was being built.
-    terrain ??= createTerrainGrid(land, ocean, resolution, survey?.finish())
     terrain(hero.x, hero.z)
     meadow.update(hero.x, hero.z, terrain.sample)
     cover.update(hero.x, hero.z, terrain.sample)
@@ -586,11 +607,33 @@ export function mountScene(
     }
     scene.render()
     drawNames(avatars, cars, now)
-    if (!ready) {
-      ready = true
-      room.send("ready")
-    }
     if (backdrop) nextPaint = performance.now() / 1000 + 0.35
+    return true
+  }
+
+  // The first room snapshot can arrive after the renderer starts. Keep the
+  // loading screen and the server's spawn protection until we draw the player.
+  await new Promise<void>((resolve, reject) => {
+    let ready = false
+    const cancel = () => reject(signal.reason)
+    signal.addEventListener("abort", cancel, { once: true })
+    engine.runRenderLoop(() => {
+      if (ready) {
+        render()
+        return
+      }
+      try {
+        // A driver can still be compiling shaders during the first render.
+        if (!render() || !scene.getActiveIndices()) return
+        camera.attachControl(false)
+        room.send("ready")
+        ready = true
+        signal.removeEventListener("abort", cancel)
+        resolve()
+      } catch (error) {
+        reject(error)
+      }
+    })
   })
   function view(sighting = false) {
     const angles = viewAngles(camera.alpha, camera.beta)
@@ -635,15 +678,6 @@ export function mountScene(
         Math.PI / 180,
         Math.min(Math.PI - Math.PI / 180, camera.beta - (dy * speed) / 360),
       )
-    },
-    dispose() {
-      removeEffect()
-      removeBossEffect()
-      bosses.dispose()
-      labels.replaceChildren()
-      window.removeEventListener("resize", resize)
-      camera.detachControl()
-      engine.dispose()
     },
   }
 }

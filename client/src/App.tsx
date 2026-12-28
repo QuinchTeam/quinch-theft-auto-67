@@ -1,14 +1,15 @@
-import { lazy, Suspense, useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { connectAccounts, type Accounts, type Session } from "./network/accounts.js"
 import type { WorldConnection } from "./network/room.js"
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Mail, Play, UserRound, UsersRound } from "lucide-react"
-import { PLAYER_LIMIT, WORLD_NAME } from "../../shared/world-info.js"
+import { PLAYER_LIMIT } from "../../shared/world-info.js"
 import type { PublicConfig } from "../../shared/world.js"
 import { idleCloseCode } from "../../shared/social.js"
 import type { WorldState } from "../../server/state.js"
 import { preferredCharacter } from "./preferences/character-preference.js"
+import { WorldLoading, type LoadingStage } from "./ui/WorldLoading.js"
 
-const Game = lazy(() => import("./ui/Game.js"))
+type GameSession = { room: WorldConnection; Game: typeof import("./ui/Game.js").default }
 
 export function App() {
   const [auth, setAuth] = useState<Accounts>()
@@ -18,7 +19,8 @@ export function App() {
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState("")
-  const [room, setRoom] = useState<WorldConnection>()
+  const [game, setGame] = useState<GameSession>()
+  const [stage, setStage] = useState<LoadingStage>()
 
   useEffect(() => {
     let disposed = false
@@ -71,7 +73,12 @@ export function App() {
           return
         }
       }
-      const { Client, CloseCode } = await import("@colyseus/sdk")
+      setStage("game")
+      const [{ Client, CloseCode }, { default: Game }] = await Promise.all([
+        import("@colyseus/sdk"),
+        import("./ui/Game.js"),
+      ])
+      setStage("room")
       // Better Auth uses an HttpOnly cookie. Legacy bearer tokens are sent only on matchmaking.
       const client = new Client(import.meta.env.DEV ? "http://127.0.0.1:2567" : location.origin, {
         headers: current.access_token ? { Authorization: `Bearer ${current.access_token}` } : {},
@@ -79,12 +86,14 @@ export function App() {
       const connection = await client.join<WorldState>("world", { character: preferredCharacter(current.user.id) })
       connection.reconnection.enabled = false
       connection.onLeave(code => {
-        setRoom(undefined)
+        setGame(undefined)
+        setStage(undefined)
         if (code === idleCloseCode) setMessage("Disconnected for inactivity. Enter again to resume.")
         else if (code !== CloseCode.CONSENTED && code !== 1000) setMessage("Connection lost. Enter again to resume.")
       })
-      setRoom(connection)
+      setGame({ room: connection, Game })
     } catch (error) {
+      setStage(undefined)
       if (error && typeof error === "object" && "code" in error && error.code === 401) setSession(null)
       const text = error instanceof Error ? error.message : "Couldn't enter the world. Try again."
       setMessage(text.includes("no rooms found") ? "The world is full. Try again later." : text)
@@ -101,16 +110,24 @@ export function App() {
 
   return (
     <main className="screen">
-      {room ? (
-        <Suspense fallback={<p className="loading">Entering {WORLD_NAME}…</p>}>
-          <Game room={room} account={session?.user.id} />
-        </Suspense>
-      ) : (
-        <>
-          <section className="entrance" aria-label="Account">
-            <h1 className="wordmark">
-              <img src="/assets/ui/quinch-theft-auto-67.webp" width="960" height="692" alt="Quinch Theft Auto 67" />
-            </h1>
+      {game && (
+        <game.Game
+          room={game.room}
+          account={session?.user.id}
+          loading={!!stage}
+          onStage={setStage}
+          onError={setMessage}
+        />
+      )}
+      {(!game || stage) && (
+        <section
+          className={stage ? "entrance world-loading" : "entrance"}
+          aria-label={stage ? "World loading" : "Account"}
+        >
+          <h1 className="wordmark">
+            <img src="/assets/ui/quinch-theft-auto-67.webp" width="960" height="692" alt="Quinch Theft Auto 67" />
+          </h1>
+          {stage ? <WorldLoading stage={stage} /> : <>
             {!session && (
               <nav aria-label="Account options">
                 <button aria-pressed={!register} onClick={() => switchTab(false)} disabled={busy}>Sign in</button>
@@ -168,16 +185,18 @@ export function App() {
                 }
               }}>Sign out</button>}
             </form>
-          </section>
-          <footer>
-            <div className="status">
-              <i className={online != null ? "live" : ""} />
-              {online === undefined ? "Connecting to world…" : online === null ? "World offline · retrying…" : "World online"}
-              {online != null && <span><UsersRound />{online} / {PLAYER_LIMIT} players</span>}
-            </div>
-            <small>v0.1.0</small>
-          </footer>
-        </>
+          </>}
+        </section>
+      )}
+      {!game && !stage && (
+        <footer>
+          <div className="status">
+            <i className={online != null ? "live" : ""} />
+            {online === undefined ? "Connecting to world…" : online === null ? "World offline · retrying…" : "World online"}
+            {online != null && <span><UsersRound />{online} / {PLAYER_LIMIT} players</span>}
+          </div>
+          <small>v0.1.0</small>
+        </footer>
       )}
     </main>
   )
