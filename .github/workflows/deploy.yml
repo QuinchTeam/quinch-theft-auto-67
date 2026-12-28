@@ -1,0 +1,83 @@
+name: Publish game
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+      - ".github/**"
+  workflow_dispatch:
+    inputs:
+      verify_only:
+        description: Check the current live build without deploying
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Never interrupt a Worker upload. Keep manual checks out of the release queue.
+concurrency:
+  group: game-${{ inputs.verify_only && 'verify' || 'production' }}
+  cancel-in-progress: false
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+  GAME_URL: https://quinch-theft-auto-67.quinchy.dev
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: pnpm
+      - &install
+        run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm test:db
+      - name: Compare main with the live game
+        if: inputs.verify_only
+        run: |
+          pnpm build:client
+          pnpm exec wrangler deploy --dry-run
+          bash .github/scripts/verify-game.sh
+
+  publish:
+    needs: check
+    if: ${{ !inputs.verify_only }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://quinch-theft-auto-67.quinchy.dev
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - run: pnpm build:client
+      - name: Check the room and the current main branch
+        run: bash .github/scripts/before-deploy.sh
+      - name: Deploy the Worker and its matching client
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          : "${CLOUDFLARE_ACCOUNT_ID:?Set CLOUDFLARE_ACCOUNT_ID in the production environment}"
+          : "${CLOUDFLARE_API_TOKEN:?Set CLOUDFLARE_API_TOKEN in the production environment}"
+          pnpm exec wrangler deploy --message "main $GITHUB_SHA"
+      - name: Verify the live world and browser bundles
+        run: bash .github/scripts/verify-game.sh

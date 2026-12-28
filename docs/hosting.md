@@ -15,6 +15,25 @@ Anyone can register with a traveler name, email address and password. Registrati
 
 For a local Node server using Better Auth, use `.env` with the three settings in [.env.example](../.env.example). Use `http://127.0.0.1:5173` for `pnpm dev` or `http://127.0.0.1:2567` for `pnpm build && pnpm start`. The Node server can also run with `docker compose up --build`. Set the public HTTPS origin for a reverse proxy and forward WebSocket upgrades.
 
+## Automatic releases from main
+
+[Publish game](../.github/workflows/deploy.yml) runs on pushes to `main` that change anything outside Markdown, `docs/` and `.github/`. The [Actions page](https://github.com/QuinchTeam/quinch-theft-auto-67/actions/workflows/deploy.yml) shows each run. Use **Run workflow** on `main` to publish manually. Select **Check the current live build without deploying** for a read-only comparison.
+
+The workflow checks types, runs the game tests and tests multiplayer against a disposable database. It builds the game with the pinned dependencies and checks the room. If players are online, it waits up to five minutes for them to leave before publishing. Players still connected may need to reload. A queued run stops if newer game code has reached `main`.
+
+After publishing, the workflow checks `/health`, `/api/world` and the live HTML, JavaScript and CSS against the build. If verification fails, check the live site and the Worker version before retrying. An upload may have already succeeded.
+
+### One-time GitHub setup
+
+Restrict the GitHub `production` environment to the `main` branch. Store `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. Create a [Workers deployment token](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/#api-token) scoped to the game account and the `quinchy.dev` zone. From the repository, these commands prompt for the values privately.
+
+```sh
+gh secret set CLOUDFLARE_ACCOUNT_ID --env production
+gh secret set CLOUDFLARE_API_TOKEN --env production
+```
+
+The database URL and authentication secret stay in Cloudflare. Apply production database migrations separately before deploying code that needs them.
+
 ## Run and publish the Worker
 
 For a local Cloudflare runtime, put a **test** database URL, a separate `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://127.0.0.1:8787` in the ignored `.dev.vars` file. Run `pnpm worker:dev` and open [127.0.0.1:8787](http://127.0.0.1:8787). This uses real PostgreSQL connections. Use separate databases for tests and production.
@@ -32,7 +51,7 @@ pnpm db:migrate
 pnpm worker:deploy --secrets-file /private/path/production.json
 ```
 
-Later deployments can run `pnpm worker:deploy` with the stored Cloudflare secrets. Use `pnpm exec wrangler deploy --dry-run` after a build to verify the bundle. A Git push alone does not deploy. Check `/api/world`, create a test account, join from two browser profiles, then leave and rejoin to verify a saved position. `/health` checks the HTTP handler only.
+For a manual recovery, check `/api/world` and run `pnpm worker:deploy` from the intended revision with the stored Cloudflare secrets. Use `pnpm exec wrangler deploy --dry-run` after a build to verify the bundle locally. To test multiplayer, join from two browser profiles, then leave and rejoin to verify a saved position. `/health` checks the HTTP handler only.
 
 ## Move to another PostgreSQL host
 
