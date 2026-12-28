@@ -370,6 +370,8 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await expect(table).toHaveCount(0)
       await leave(guest)
       await play(guest)
+      // The default spawn hint can appear before the first player snapshot.
+      await expect(guest.locator(".player-names .local")).toHaveText("Tala", { timeout: 45_000 })
       await expect(hint).toContainText("Hold to set spawn")
       await guest.keyboard.press("b")
       await expect(guest.locator(".battle-note")).toContainText("Hold V to set a spawn point first")
