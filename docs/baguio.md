@@ -2,11 +2,13 @@
 
 **Ernesto Global City · Quinchy World**
 
-[Watch the 80-second tour](baguio/walk.mp4) · [Whole island](bgc/island.png) · [Street map](baguio/district.png) · [Controls](../README.md#play)
+[Watch the 80-second tour](baguio/walk.mp4) · [Whole island](province/island.webp) · [Street map](baguio/district.png) · [Controls](../README.md#playing-together)
 
 ![Burnham Lake in the centre of the city, with the Session Road blocks on the right](baguio/hilltown.jpg)
 
 ## Finding the mountain road
+
+From the [western farmlands](province/README.md#climb-toward-baguio), take Maharlika Highway to the Kennon Link. Follow the outer roads around Baguio for pine groves, hillside houses and views of the rocky coast.
 
 From the campfire, follow the southern trail. At the fork, take the eastern path across the **South ford**. From eastern [Pantalan](pantalan.md), head north on **Mangostan**. Both routes meet at the foot of Kennon Road.
 

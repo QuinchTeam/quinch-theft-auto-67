@@ -29,6 +29,7 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - The server warns after 4½ minutes of inactivity and disconnects after 5 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
 - Open **M** and pin the nearest available car. Press **F** beside it to drive. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. **F** stops the car and lets you out.
 - Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Press **M** and choose **Metro Manila guide**. Pin **Pier 06** for the docks, **Duyan** for the rooftop court or **Mabuhay Skyway** for the highway ramp.
+- For [the coast and countryside](docs/province/README.md), pin **Tinago Falls**, **Taal** or **Mayon**. Follow the highway west of Camp and look for the signed turnouts. **BGC Beach Park** is at the north end of Fifth Avenue.
 - At speed, a crest can launch the car. Steering and braking resume on landing. You can cross rough ground and shallows. Deep water floods the engine. Press **F** to swim out.
 
 ## Project layout and asset checks

@@ -1,6 +1,6 @@
 # Bonifacio Global City
 
-[Watch the 1 min 48 s tour](north.mp4) · [Whole island](island.png) · [BGC street map](district.png) · [Controls](../../README.md#play)
+[Watch the 1 min 48 s tour](north.mp4) · [Whole island](../province/island.webp) · [BGC street map](district.png) · [Controls](../../README.md#playing-together)
 
 [![The corner of 28th Street and Fifth Avenue, with the tabby on the wraparound screen](view.jpg)](north.mp4)
 
@@ -61,9 +61,13 @@ Pin **Meridian elevator** in the guide. Take the south entrance of Meridian One,
 
 Step out onto the [sky deck](rose.jpg), 320 m above sea level. The telescope looks south. Cross the compass rose to the north terrace and press **E** to launch the **Sky Parade**. All 288 drones fly for 40 seconds. Friends can watch from another rooftop or the mountain. Press **E** to leave the viewing mode. The elevator returns you to the lobby.
 
+## Explore Skyline Hills and the coast
+
+Pin [Skyline Hills](../province/README.md#from-skyline-hills-to-the-beach) on the island map. Follow Fifth Avenue south, then climb the parkway to the guest driveway at number 28. Go north for the promenade, kiosks and white sand at **BGC Beach Park**. The green cycle lane follows the river opposite the working docks of Metro Manila.
+
 ## Take the service road to Smokey Mountain
 
-[Pin Summit tower](ridge.png) for the 3.84 km drive from High Street. Head south on Fifth Avenue, retrace Skyline Parkway and turn west onto Magsaysay Avenue. Take the western section of Ridge Road. Follow the brown signs onto the service road. The two approaches meet just south of the broken gate.
+Pin **Summit tower** for the 4.26 km drive from High Street. Head south on Fifth Avenue, retrace Skyline Parkway and turn west onto Magsaysay Avenue. Take the western section of Ridge Road. Follow the brown signs onto the service road. The two approaches meet just south of the broken gate.
 
 [![Snow and mist on the upper bends of Haul Road](snow.jpg)](../smokey-mountain/README.md)
 

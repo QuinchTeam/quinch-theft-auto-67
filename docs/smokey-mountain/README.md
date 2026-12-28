@@ -8,7 +8,7 @@ From [BGC](../bgc/README.md), pin **Summit tower**. Drive south on Fifth Avenue 
 
 ## Follow Haul Road
 
-The climb starts at 98 m. Follow the tyre tracks uphill for **1.21 km**. A car fits through the gate and around the bends. Take the turns slowly and use **B** to brake. Leave the rusted trucks and abandoned bus where they are. They belong to the scrap yards.
+The climb starts at 98 m. Follow the tyre tracks uphill for **1.64 km** to the 316 m summit. A car fits through the gate and around the bends. Take the turns slowly and use **B** to brake. Leave the rusted trucks and abandoned bus where they are. They belong to the scrap yards.
 
 ![The road between a steep bank of rubbish and the old hydraulic press](haul-road.png)
 
@@ -16,11 +16,11 @@ The map lists all 14 stops. Distances below follow the road from the gate.
 
 | Distance | Stops | What to look for |
 | --- | --- | --- |
-| 13–71 m | The Breach, Scale House | A boarded weigh station and the first burning barrel |
-| 149–294 m | Razor Yard, Press No. 3, Transfer Station | Crushed scrap, hydraulic rams and loaded tippers |
-| 381–554 m | Tin Roof Camp, Lost Row, Lower Sink | Walk into the shelters under the string lights, then look for the broken houses |
-| 636–814 m | Cable End, Last Stop, The Blackout | A stranded lifting hook, a derelict bus and severed power lines |
-| 900–1,110 m | Glass Shelf, Frost Camp, Dead Air | Frozen waste, a stove inside the last hut and the relay mast |
+| 13–72 m | The Breach, Scale House | A boarded weigh station and the first burning barrel |
+| 163–376 m | Razor Yard, Press No. 3, Transfer Station | Crushed scrap, hydraulic rams and loaded tippers |
+| 536–765 m | Tin Roof Camp, Lost Row, Lower Sink | Walk into the shelters under the string lights, then look for the broken houses |
+| 886–1,127 m | Cable End, Last Stop, The Blackout | A stranded lifting hook, a derelict bus and severed power lines |
+| 1,232–1,525 m | Glass Shelf, Frost Camp, Dead Air | Frozen waste, a stove inside the last hut and the relay mast |
 
 ![The makeshift huts, market stall and fire at Tin Roof Camp](tin-roof.png)
 
@@ -43,6 +43,6 @@ To get back down, stand on a yellow-edged grate at the gap in any railing. When 
 ## Build notes
 
 - [The route survey](../../shared/smokey/route.ts) supplies the same bends and heights to the terrain, map, wheel marks and road furniture. [The grading code](../../shared/smokey/grade.ts) cuts level pads for the yards.
-- [The site layout](../../shared/smokey/sites.ts) and [road shoulders](../../shared/smokey/shoulder.ts) define the collision shapes. The 192 fence panels and the continuous rim share one opening. Only the lookout ladders provide climbing grips in the landfill.
+- [The site layout](../../shared/smokey/sites.ts) and [road shoulders](../../shared/smokey/shoulder.ts) define the collision shapes. The 256 fence panels follow the new ridges and share one opening with the continuous rim. Only the lookout ladders provide climbing grips in the landfill.
 - [The district renderer](../../client/src/world/districts/smokey-mountain/district.ts) streams nearby structures and waste piles in batches. The [tree renderer](../../client/src/world/vegetation/trees/smokey.ts) builds snags and fallen logs. The smoke, sparks, flames and drifting snow run in a separate [weather shader](../../client/src/effects/mountain-weather.ts). The fires are visual effects.
 - Run `node --import tsx --test tests/smokey.test.ts` from the project root for the perimeter, road, vehicle, shelter, climb, save and return checks. The screenshots here come from the game renderer with the HUD hidden, including one aerial view of the tower.

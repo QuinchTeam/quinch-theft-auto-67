@@ -1,6 +1,6 @@
 # Pantalan
 
-[Watch the 79-second walkthrough](pantalan/walk.mp4) · [Street map](pantalan/district.png) · [Island map](bgc/island.png)
+[Watch the 79-second walkthrough](pantalan/walk.mp4) · [Street map](pantalan/district.png) · [Island map](province/island.webp) · [Western highways](province/README.md#drive-through-lalawigan)
 
 Follow the trail south from the campfire in Quinchy World. Stay south at the river fork until you see the [welcome arch](pantalan/gate.png). A [green jeepney](pantalan/jeepney.png) waits just inside town. Press **M** to find [Pantalan on the coast](pantalan/pantalan.png). North is up. The minimap names the neighborhood and the street or landmark underfoot.
 
