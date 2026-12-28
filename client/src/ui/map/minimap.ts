@@ -227,10 +227,15 @@ export function pickIsland(u: number, v: number) {
   if (Math.abs(x - metroCenter.x) < 614 && Math.abs(z - metroCenter.z) < 453) return "BGC"
   return ""
 }
+// Keep both ends of the frequent canvas copies on the CPU. Otherwise a
+// discarded GPU atlas can leave only the live markers over a blank map.
+function mapBrush(image: HTMLCanvasElement) {
+  return image.getContext("2d", { willReadFrequently: true })!
+}
 function layer(size: number) {
   const image = document.createElement("canvas")
   image.width = image.height = size
-  return image.getContext("2d")!
+  return mapBrush(image)
 }
 
 // North is +Z. Finish a row before yielding so the slope sample and
@@ -459,7 +464,7 @@ export function createMap(
   room: WorldConnection,
   sightings?: { current: BeaconView[] },
 ) {
-  const ctx = canvas.getContext("2d")!
+  const ctx = mapBrush(canvas)
   const terrain = landscape(),
     atlas = layer(1024)
   const project = (n: number) => 512 + (n * 512) / extent
@@ -512,6 +517,10 @@ export function createMap(
       return Math.min(1, (size / 2 - pad) / Math.abs(dx), (spaceY - pad) / Math.abs(dy))
     }
     const labelSize = full ? Math.min(36, Math.max(23, Math.round((12 * size) / canvas.clientWidth))) : 0
+    // Every frame replaces the previous markers, even when a cached chart
+    // is transparent or the local view extends past the map boundary.
+    ctx.fillStyle = "#17566f"
+    ctx.fillRect(0, 0, size, size)
     if (district) {
       if (moa && floor !== lastFloor) {
         lastFloor = floor
@@ -524,7 +533,7 @@ export function createMap(
       }
       let guide = guides.get(chartName)
       if (!guide || (chartName === "manila" && route !== lastManilaRoute)) {
-        const chart = guide?.getContext("2d") ?? layer(1024)
+        const chart = guide ? mapBrush(guide) : layer(1024)
         terrain.paint(chart, focus, radius)
         if (moa) paintMallGuide(chart, floor)
         else if (chartName === "bgc") paintMetroGuide(chart, page)
@@ -551,8 +560,6 @@ export function createMap(
       }
       ctx.drawImage(atlas.canvas, 0, 0, size, size)
     } else {
-      ctx.fillStyle = "#17566f"
-      ctx.fillRect(0, 0, size, size)
       terrain.paint(ctx, me, radius)
       if (inMall) inside.nearby(ctx, floor, px, py, scale)
       if (route) paintRoute(ctx, route, px, py, false)

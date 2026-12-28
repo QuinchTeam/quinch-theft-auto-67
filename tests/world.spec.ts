@@ -337,6 +337,18 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await expect(host.locator(".battle-note")).toContainText("Spawn point destroyed")
       await host.mouse.up()
       await expect.poll(() => hasPin(guest)).toBeFalsy()
+      // The finished island survey must still show land behind the live
+      // markers. An empty atlas could otherwise pass the missing-pin check.
+      const land = await guest.locator("canvas[data-map=island]").evaluate((map: HTMLCanvasElement) => {
+        const size = map.width / 2
+        const { data } = map.getContext("2d")!.getImageData(size / 2, size / 2, size, size)
+        let green = 0
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 1] > data[i + 2] + 20 && data[i + 1] > data[i]) green++
+        }
+        return green / (size * size)
+      })
+      expect(land).toBeGreaterThan(0.1)
       await expect(host.locator(".battle-note")).toHaveCount(0)
       await guest.keyboard.press("m")
       await expect(guest.locator(".battle-note")).toContainText("destroyed your spawn point")
