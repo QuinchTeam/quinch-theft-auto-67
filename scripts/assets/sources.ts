@@ -79,6 +79,9 @@ const independent = {
   ],
   background: ["world/atmosphere/horizon", "effects/mountain-weather"],
   actors: [
+    "bosses/art",
+    "bosses/effects",
+    "bosses/index",
     "characters/preview",
     "characters/appearance/face",
     "characters/appearance/shabu",
@@ -86,6 +89,7 @@ const independent = {
     "characters/weapons",
     "vehicles/cars",
     "effects/combat",
+    "effects/heavy",
     "effects/ranged",
     "world/districts/people",
     "world/districts/bgc/people",
@@ -102,7 +106,7 @@ const independent = {
   ],
 }
 const roots: string[] = Object.values({ ...tiered, ...surfaces, ...independent }).flat()
-const managed = /^(world|characters|vehicles|effects|rendering)\//
+const managed = /^(world|characters|vehicles|effects|rendering|bosses)\//
 
 const publicFiles = [
   "assets/ui/67.svg",

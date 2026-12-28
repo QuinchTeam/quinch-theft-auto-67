@@ -3,6 +3,7 @@ import { defaultCharacter, type Character } from "../shared/characters.js"
 import type { ChatKind } from "../shared/social.js"
 import { maxHealth } from "../shared/battle.js"
 import type { RideKey } from "../shared/by-the-bay/rides.js"
+import type { BossKind, BossMove, HazardKind } from "../shared/bosses.js"
 
 export const Player = schema(
   {
@@ -26,6 +27,9 @@ export const Player = schema(
     stamps: t.number().default(0),
     weapon: t.number(),
     aiming: t.boolean(),
+    spinning: t.boolean().default(false),
+    stunned: t.boolean().default(false),
+    burning: t.boolean().default(false),
     yaw: t.number(),
     pitch: t.number(),
     character: t.string<Character>().default(defaultCharacter),
@@ -68,9 +72,52 @@ export const ChatLine = schema(
 )
 export type ChatLine = SchemaType<typeof ChatLine>
 
+export const Boss = schema(
+  {
+    kind: t.string<BossKind>().default("ogre"),
+    x: t.number().default(0),
+    y: t.number().default(0),
+    z: t.number().default(0),
+    yaw: t.number().default(0),
+    health: t.number().default(0),
+    move: t.string<BossMove>().default("idle"),
+    progress: t.number().default(0),
+    windup: t.number().default(0),
+    tx: t.number().default(0),
+    ty: t.number().default(0),
+    tz: t.number().default(0),
+    radius: t.number().default(0),
+    target: t.string().default(""),
+    immune: t.boolean().default(false),
+    enraged: t.boolean().default(false),
+    revived: t.boolean().default(false),
+    respawnAt: t.number().default(0),
+  },
+  "Boss",
+)
+export type Boss = SchemaType<typeof Boss>
+
+export const Hazard = schema(
+  {
+    boss: t.string<BossKind>().default("ogre"),
+    kind: t.string<HazardKind>().default("bullet"),
+    x: t.number().default(0),
+    y: t.number().default(0),
+    z: t.number().default(0),
+    yaw: t.number().default(0),
+    pitch: t.number().default(0),
+    health: t.number().default(0),
+    target: t.string().default(""),
+  },
+  "Hazard",
+)
+export type Hazard = SchemaType<typeof Hazard>
+
 export const WorldState = schema(
   {
     players: t.map(Player),
+    bosses: t.map(Boss),
+    hazards: t.map(Hazard),
     cars: t.map(Car),
     chat: t.map(ChatLine),
     chatSequence: t.number().default(0),

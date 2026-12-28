@@ -1,6 +1,13 @@
 import { memo, useEffect, useRef, useState, type RefObject } from "react"
 import { Crosshair, Diamond, HeartPulse, RadioTower, Trophy, X } from "lucide-react"
-import { CHANNEL_MS, DRAW_MS, ranged } from "../../../shared/actions.js"
+import {
+  BOMB_CHARGE_MS,
+  BOMB_THROW_MS,
+  CHANNEL_MS,
+  DRAW_MS,
+  ranged,
+  type Effect,
+} from "../../../shared/actions.js"
 import {
   maxHealth,
   rankings,
@@ -9,10 +16,10 @@ import {
   type BeaconView,
   type Score,
 } from "../../../shared/battle.js"
+import { bossZone } from "../../../shared/bosses.js"
 import type { bindGame, GameOverlay } from "../input/bindings.js"
+import { weaponNames } from "../input/weapon-wheel.js"
 import type { WorldConnection } from "../network/room.js"
-
-const weapons = ["Fists", "Bow", "Sword", "AK-47", "Wand"]
 
 type Props = {
   room: WorldConnection
@@ -126,14 +133,22 @@ export const BattleHud = memo(function BattleHud({
   const [rows, setRows] = useState<Score[]>([])
   const [hp, setHp] = useState(maxHealth)
   const [weapon, setWeapon] = useState(0)
+  const [throwing, setThrowing] = useState(false)
+  const [charged, setCharged] = useState(false)
   const [onFoot, setOnFoot] = useState(true)
   const [home, setHome] = useState<BeaconView>()
+  const [inZone, setInZone] = useState(false)
   const [casting, setCasting] = useState(false)
   const [message, setMessage] = useState("")
   const [destroyed, setDestroyed] = useState("")
   const [hurt, setHurt] = useState(0)
   const [hit, setHit] = useState<Extract<BattleEvent, { kind: "hit" }> & { key: number }>()
   const serial = useRef(0)
+  useEffect(() => {
+    if (!drawing || weapon !== 6) return setCharged(false)
+    const timer = window.setTimeout(() => setCharged(true), BOMB_CHARGE_MS)
+    return () => window.clearTimeout(timer)
+  }, [drawing, weapon])
   // Keep a destroyed-beacon warning through a simultaneous respawn. The
   // notice can time out only when the player can actually read it.
   useEffect(() => {
@@ -146,6 +161,7 @@ export const BattleHud = memo(function BattleHud({
   }, [casting, destroyed, message, overlay])
   useEffect(() => {
     if (onFoot && !scope && !overlay) return
+    setThrowing(false)
     // Removing a touch button can send lostpointercapture to the document.
     controls.current?.summon("cancel")
     controls.current?.fire(false)
@@ -153,8 +169,10 @@ export const BattleHud = memo(function BattleHud({
   useEffect(() => {
     let health = maxHealth
     let deaths = 0
+    let stunned = false
     let scores: Score[] = []
     let hitTimer: number
+    let throwTimer: number
     function update() {
       const players = room.state?.players
       const me = players?.get(room.sessionId)
@@ -164,9 +182,13 @@ export const BattleHud = memo(function BattleHud({
       health = me.health
       setHp(health)
       deaths = me.deaths
-      if (respawned) controls.current?.reset()
+      if (respawned) controls.current?.reset("respawn")
+      else if (me.stunned && !stunned) controls.current?.reset("stun")
+      stunned = me.stunned
       setWeapon(me.weapon)
-      setOnFoot(!me.car && !me.ride && !me.climbing && !me.ridingLift)
+      setInZone(!!bossZone(me))
+      setOnFoot(!me.car && !me.ride && !me.climbing && !me.ridingLift && !stunned)
+      if (respawned || stunned || me.weapon !== 6) setThrowing(false)
       if (
         scores.length !== players.size ||
         scores.some(({ id, kills, deaths }) => {
@@ -180,6 +202,13 @@ export const BattleHud = memo(function BattleHud({
     }
     update()
     room.onStateChange(update)
+    const removeThrow = room.onMessage("effect", (event: Effect) => {
+      if (event.kind !== "throw" || event.id !== room.sessionId || event.charged) return
+      if (!controls.current?.windUpBomb()) return
+      setThrowing(true)
+      window.clearTimeout(throwTimer)
+      throwTimer = window.setTimeout(() => setThrowing(false), BOMB_THROW_MS)
+    })
     const detach = room.onMessage("battle", (event: BattleEvent) => {
       switch (event.kind) {
         case "beacons": {
@@ -206,28 +235,41 @@ export const BattleHud = memo(function BattleHud({
     return () => {
       room.onStateChange.remove(update)
       detach()
+      removeThrow()
       window.clearTimeout(hitTimer)
+      window.clearTimeout(throwTimer)
       sightings.current = []
     }
   }, [controls, room, sightings])
   const aim = !scope && !overlay && onFoot && ranged(weapon)
-  const charge = (weapon === 4 ? CHANNEL_MS : DRAW_MS) + "ms"
+  const charge = (weapon === 6 ? BOMB_CHARGE_MS : weapon === 4 ? CHANNEL_MS : DRAW_MS) + "ms"
   const label =
-    weapon === 4
-      ? drawing
-        ? "Channeling wand"
-        : "Wand sight"
-      : weapon === 3
-        ? "AK-47 sight"
+    weapon === 6
+      ? charged
+        ? "Bomb supercharged"
         : drawing
-          ? "Drawing bow"
-          : "Bow sight"
+          ? "Charging bomb"
+          : "Bomb sight"
+      : weapon === 4
+        ? drawing
+          ? "Channeling wand"
+          : "Wand sight"
+        : weapon === 3
+          ? "AK-47 sight"
+          : drawing
+            ? "Drawing bow"
+            : "Bow sight"
   return (
     <>
       {aim && (
-        <div className="aim" aria-label={label} data-weapon={weapon}>
+        <div className="aim" aria-label={label} data-weapon={weapon} data-charged={charged || undefined}>
           {drawing && <i style={{ animationDuration: charge }} />}
           {drawing && <b style={{ animationDuration: charge }} />}
+          {weapon === 6 && (drawing || throwing) && (
+            <span className="bomb-state" role="status">
+              {drawing ? (charged ? "Supercharged · Release" : "Charging") : "Throwing"}
+            </span>
+          )}
         </div>
       )}
       {(!overlay || overlay === "scores") && (
@@ -244,14 +286,16 @@ export const BattleHud = memo(function BattleHud({
           <aside className={"vitals" + (hp < maxHealth / 4 ? " critical" : "")} aria-label="Player health">
             <div className="hp-value">
               <HeartPulse size={18} /> <strong>{hp}</strong> / {maxHealth}
-              {onFoot && (
+              {onFoot && !scope && (
                 <button
                   className="weapon-chip"
-                  aria-label="Switch weapon"
-                  tabIndex={-1}
-                  onClick={() => controls.current?.cycleWeapon()}
+                  aria-label="Weapon wheel"
+                  aria-keyshortcuts="R"
+                  aria-haspopup="dialog"
+                  title={weaponNames[weapon] + " equipped"}
+                  onClick={() => controls.current?.openWheel()}
                 >
-                  <kbd>{weapon || "`"}</kbd> {weapons[weapon]}
+                  <kbd>R</kbd> {weaponNames[weapon]}
                 </button>
               )}
             </div>
@@ -259,7 +303,8 @@ export const BattleHud = memo(function BattleHud({
             {onFoot && !scope && (
               <button
                 className="spawn-hint"
-                aria-label="Hold to set spawn point"
+                aria-label={inZone ? undefined : "Hold to set spawn point"}
+                disabled={inZone}
                 tabIndex={-1}
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture(e.pointerId)
@@ -269,13 +314,14 @@ export const BattleHud = memo(function BattleHud({
                 onLostPointerCapture={() => controls.current?.summon("release")}
               >
                 <kbd>V</kbd>
-                {home ? (
+                {inZone && <span>No spawns in boss zone</span>}
+                {home && (
                   <>
-                    <Diamond size={11} /> Spawn · {home.health} HP
+                    <Diamond size={11} /> {inZone ? "" : "Spawn · "}
+                    {home.health} HP
                   </>
-                ) : (
-                  "Hold to set spawn"
                 )}
+                {!inZone && !home && "Hold to set spawn"}
               </button>
             )}
           </aside>
@@ -283,7 +329,7 @@ export const BattleHud = memo(function BattleHud({
             <button
               className="touch-fire"
               tabIndex={-1}
-              aria-label={"Attack with " + weapons[weapon]}
+              aria-label={"Attack with " + weaponNames[weapon]}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
                 controls.current?.fire(true)

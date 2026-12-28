@@ -1,14 +1,20 @@
 # Weapons
 
-Press a number key to equip a weapon. Click the left mouse button to attack. On touchscreens, tap the weapon name beside your health to cycle through the loadout. Drag the view to aim and use the crosshair button to attack.
+Tap **R** and click a weapon. You can also move the selection with the arrow keys or scroll wheel and confirm with **Enter**. To switch in one motion, hold **R**, flick toward a weapon and release. **Esc** cancels. The wheel replaces the number keys and backquote.
 
-| Key | Weapon | Tap | Hold |
-| --- | --- | --- | --- |
-| Backquote | Fists | Throw the next punch in a six-hit combination. | Keep punching. |
-| **1** | Bow | Release a single arrow. | Draw for **0.92 seconds**, then release a piercing fire arrow. |
-| **2** | Sword | Chain four different cuts. | After **0.28 seconds**, thrust and spin. Sprint to dash instead. |
-| **3** | AK-47 | Fire one tracer. | Fire **10 rounds per second** at 76% of normal movement speed. |
-| **4** | Wand | Launch an orb that bursts on contact. | Channel for **1 second** to cast a beam automatically. Release before starting another cast. |
+[![The seven-slot weapon wheel with the Claymore selected](screenshots/weapon-wheel.webp)](screenshots/weapon-wheel.webp)
+
+Click the left mouse button to attack. On touchscreens, tap the weapon beside your health to open the wheel. Drag the view to aim and use the attack button to fire. Fighting continues while you choose.
+
+| Weapon | Tap | Hold |
+| --- | --- | --- |
+| Unarmed | Throw the next punch in a six-hit combination. | Keep punching. |
+| Bow | Release a single arrow. | Draw for **0.92 seconds**, then release a piercing fire arrow. |
+| Sword | Chain four different cuts. | After **0.28 seconds**, thrust and spin. Sprint to dash instead. |
+| AK-47 | Fire one tracer. | Fire **10 rounds per second** at 76% of normal movement speed. |
+| Wand | Launch an orb that bursts on contact. | Channel for **1 second** to cast a beam automatically. Release before starting another cast. |
+| Claymore | Swing a heavy two-handed cut. Sprint, jump and tap to dive forward. | Spin while walking or sprinting. Release to stop. |
+| Bomb | Wind up for **1 second**, then throw a grenade. Its **1-second fuse** starts on landing. | Charge for **3 seconds**, then release for an instant throw that explodes on impact. |
 
 ## Aim with the camera
 
@@ -28,6 +34,10 @@ Watch the charge ring fill. Flames climb the bow limbs and the arrowhead glows a
 | AK-47 | 120 m | Rounds travel at 165 m/s. Look for a muzzle flash, ejected brass, gold tracer and impact sparks. |
 | Wand orb | 85 m | The orb travels at 31 m/s. The blast reaches 3.25 m from impact. Leave 0.46 seconds between casts. |
 | Wand beam | 135 m | The beam strikes all opponents along a single line instantly. Recovery takes 0.55 seconds. |
+| Bomb | Varies with height | The grenade arcs at 30 m/s. The flashing fuse marks its landing point. Stay 7 m clear of enemy grenades. |
+| Supercharged bomb | 135 m | The grenade travels straight at 88 m/s. The blast reaches 7 m and deals 660 damage. |
+
+Aim a regular grenade at the ground where you expect the target to be. The throw keeps the point you aimed at on release, even if you sprint during the windup.
 
 Projectiles take time to arrive, so aim ahead of a moving target. A wall can still block the path from your weapon even if you can see over it. Solid cover stops a piercing shot and shields players on the far side of an explosion. Water impacts kick up a splash.
 
@@ -40,5 +50,13 @@ Projectiles take time to arrive, so aim ahead of a moving target. A wall can sti
 Face an opponent before punching or cutting. Watch the trail of the striking hand or blade. A punch produces a pressure ring on the contact frame, and sword cuts leave broad arcs that show the direction of the sweep.
 
 For a **ground dash**, run while holding **Shift** and hold attack with the sword equipped. The dash covers up to 9.6 m. For an **air dash**, jump from a sprint and attack while airborne. Even a tap sends you up to 14.4 m. A solid obstacle stops either lunge.
+
+With the **Claymore**, a cut takes 0.86 seconds and deals 375 damage. Hold for 0.28 seconds to start spinning. Each revolution takes 0.62 seconds and hits a given opponent once. You can keep moving through a group.
+
+For a **plunge**, sprint with **Shift**, jump with **Space** and tap while airborne. You travel up to 11.8 m. The shockwave hits within 5.4 m when your feet land. It follows the ground height, even if you launch from a ledge.
+
+| Claymore spin | Supercharged impact |
+| --- | --- |
+| [![Deniel sweeping the Claymore across Fifth Avenue](screenshots/claymore-spin.webp)](screenshots/claymore-spin.webp) | [![Shabu’s charged grenade bursting on impact](screenshots/bomb-blast.webp)](screenshots/bomb-blast.webp) |
 
 See [weapon timings and movement](../shared/actions.ts) and [damage per hit](../shared/battle.ts) for the values used by the server.

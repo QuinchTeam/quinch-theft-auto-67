@@ -2,9 +2,11 @@ import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
 import { defaultCharacter, isCharacter } from "../shared/characters.js"
 import { idleCloseCode } from "../shared/social.js"
+import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
 import { Battle } from "./battle.js"
+import { Encounters } from "./bosses/index.js"
 import { populate } from "./driving.js"
 import { liftAt } from "../shared/surfaces.js"
 import { Player, WorldState } from "./state.js"
@@ -14,13 +16,35 @@ import type { SavedPosition, Store } from "./store.js"
 
 type Traveler = Client<{ auth: Identity }>
 
-export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenEmpty = false) {
+export type BossTimers = Partial<Record<BossKind, number>>
+
+export function worldRoom(
+  store: Store,
+  authenticate: Authenticate,
+  disposeWhenEmpty = false,
+  timers: BossTimers = {},
+  persistTimers?: (timers: BossTimers) => void,
+) {
   return class WorldRoom extends Room<{ state: WorldState; client: Traveler }> {
     state = new WorldState()
     maxClients = PLAYER_LIMIT
     maxMessagesPerSecond = 45
     autoDispose = disposeWhenEmpty
     private sessions = new Map<string, PlayerSession>()
+    private loading = new Set<string>()
+    private encounters: Encounters = new Encounters(this.state, {
+      ready: (id) => !this.loading.has(id),
+      emit: (event) => this.broadcast("boss", event),
+      damage: (kind, id, amount, effects) => {
+        if (this.battle.damageFromBoss(kind, id, amount) && effects) this.simulation.impact(id, effects)
+      },
+      defeated: (kind, id, until) => {
+        timers[kind] = until
+        persistTimers?.({ ...timers })
+        const player = this.state.players.get(id)
+        if (player) post(this.state, player.name, "boss", bossSpecs[kind].name)
+      },
+    })
     private battle = new Battle(
       this.state,
       (id, event) => this.clients.find((c) => c.sessionId === id)?.send("battle", event),
@@ -30,6 +54,7 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
         const id = this.sessions.get(session)?.userId
         if (id) this.changed.set(id, { x: point.x, z: point.z, floorY: point.y })
       },
+      this.encounters,
     )
     private simulation = new Simulation(
       this.state.players,
@@ -49,11 +74,14 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
     async onCreate() {
       populate(this.state)
       this.state.fireLit = await store.loadFire()
+      this.encounters.start(timers, Date.now())
+      this.onMessage("ready", ({ sessionId }) => this.loading.delete(sessionId))
       this.onMessage("input", ({ sessionId }, message: unknown) => {
         const player = this.state.players.get(sessionId)
         if (!player || !message || typeof message !== "object") return
         const data = message as Record<string, unknown>
         if (data.life !== player.deaths) return
+        this.loading.delete(sessionId)
         if (data.action === "summon") this.battle.summon(sessionId, data.phase, this.clock.elapsedTime)
         else this.simulation.input(sessionId, data)
       })
@@ -98,6 +126,7 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
         }
         this.battle.step(ms, this.clock.elapsedTime)
         this.simulation.step(ms)
+        this.encounters.step(Math.min(ms, 100), Date.now())
         for (const [session, p] of this.state.players) {
           const presence = this.sessions.get(session)
           // Someone else driving is not evidence of input from a passenger.
@@ -142,6 +171,12 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
         const others = [...this.state.players.values()]
         const start =
           point ?? spawns.find((s) => others.every((p) => Math.hypot(p.x - s.x, p.z - s.z) > 1)) ?? SPAWN
+        // Shader compilation can outlast an entire attack rotation. Protect
+        // only reconnects inside an arena, until first frame or first input.
+        if (bossZone(start)) {
+          this.loading.add(client.sessionId)
+          this.clock.setTimeout(() => this.loading.delete(client.sessionId), 20_000)
+        }
         this.state.players.set(
           client.sessionId,
           new Player({
@@ -170,6 +205,7 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
     }
 
     async onLeave(client: Traveler) {
+      this.loading.delete(client.sessionId)
       const p = this.state.players.get(client.sessionId)
       const safeExit = this.simulation.remove(client.sessionId)
       this.battle.remove(client.sessionId)

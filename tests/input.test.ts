@@ -1,7 +1,401 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
-import { bindGame } from "../client/src/input/bindings.js"
+import { test, type TestContext } from "node:test"
+import { bindGame, type GameOverlay } from "../client/src/input/bindings.js"
+import { slots, slotAngle, weaponAt, type WheelState } from "../client/src/input/weapon-wheel.js"
 import { Player, WorldState } from "../server/state.js"
+import type { Stance } from "../shared/actions.js"
+
+function game(t: TestContext) {
+  const player = Object.assign(new Player(), { weapon: 0, deaths: 1 })
+  const state = new WorldState()
+  state.players.set("me", player)
+  type Packet = {
+    action: string
+    life: number
+    weapon?: number
+    trigger?: number
+    x?: number
+    z?: number
+    sprint?: boolean
+    stance?: Stance
+    eye?: object
+    phase?: string
+  }
+  const inputs: Packet[] = []
+  const room = {
+    state,
+    sessionId: "me",
+    send(type: string, packet: Packet) {
+      if (type === "input") inputs.push(packet)
+    },
+  }
+  let frame: FrameRequestCallback
+  const canvas = Object.assign(new EventTarget(), { focus() {} })
+  const globals = {
+    window: Object.assign(new EventTarget(), { clearTimeout, clearInterval, setTimeout, setInterval }),
+    matchMedia: () => ({ matches: true }),
+    document: Object.assign(new EventTarget(), {
+      hasFocus: (): boolean => false,
+      pointerLockElement: null as EventTarget | null,
+      exitPointerLock() {
+        globals.document.pointerLockElement = null
+        globals.document.dispatchEvent(new Event("pointerlockchange"))
+      },
+    }),
+    requestAnimationFrame(fn: FrameRequestCallback) {
+      frame = fn
+      return 1
+    },
+    cancelAnimationFrame() {},
+  }
+  Object.assign(globalThis, globals)
+  const looks: [number, number][] = []
+  const world = {
+    direction: (x: number, z: number) => ({ x, z }),
+    view: (sight = false) => ({ yaw: 0, pitch: 0, eye: sight ? { x: 1, y: 2, z: 3 } : undefined }),
+    scoped: () => false,
+    look(x: number, y: number) {
+      looks.push([x, y])
+    },
+    draw() {},
+    pause() {},
+    scope() {},
+    switchFeed() {},
+    zoom() {},
+    dispose() {},
+  }
+  let overlay: GameOverlay | null = null
+  let wheel: WheelState
+  let drawing = false
+  const controls = bindGame(
+    canvas as unknown as HTMLCanvasElement,
+    room as unknown as Parameters<typeof bindGame>[1],
+    world,
+    (page) => {
+      overlay = page
+    },
+    (value) => {
+      drawing = value
+    },
+    () => {},
+    () => {},
+    (state) => {
+      wheel = state
+    },
+  )
+  t.after(() => {
+    controls.dispose()
+    for (const key of Object.keys(globals)) Reflect.deleteProperty(globalThis, key)
+  })
+  function key(key: string, type?: "down" | "up") {
+    for (const edge of type ? [type] : ["down", "up"]) {
+      window.dispatchEvent(Object.assign(new Event("key" + edge), { key }))
+    }
+  }
+  function lock() {
+    globals.document.pointerLockElement = canvas
+    document.dispatchEvent(new Event("pointerlockchange"))
+  }
+  return {
+    key,
+    lock,
+    looks,
+    focus() {
+      globals.document.hasFocus = () => true
+    },
+    player,
+    controls,
+    inputs,
+    frame: (time: number) => frame(time),
+    wheel: () => wheel,
+    overlay: () => overlay,
+    drawing: () => drawing,
+  }
+}
+
+test("the wheel uses the same north-first sectors for a click and a locked flick", (t) => {
+  for (const slot of slots)
+    for (const margin of [-0.49, 0, 0.49]) {
+      const angle = slotAngle * (slot + margin)
+      assert.equal(weaponAt(Math.sin(angle), -Math.cos(angle)), slot)
+    }
+  const { key, lock, wheel, overlay, inputs, looks } = game(t)
+  for (const old of ["`", "1", "2", "3", "4", "5", "6"]) key(old)
+  assert.equal(inputs.length, 0)
+  lock()
+  key("R", "down")
+  assert.equal(overlay(), "weapons")
+  assert.ok(document.pointerLockElement)
+  document.dispatchEvent(Object.assign(new Event("mousemove"), { movementX: -70, movementY: 14 }))
+  assert.equal(wheel().selected, 5)
+  assert.deepEqual(looks, [])
+  key("R", "up")
+  assert.equal(overlay(), null)
+  assert.ok(document.pointerLockElement)
+  assert.deepEqual(inputs.at(-1), { action: "equip", life: 1, weapon: 5 })
+  key("r", "down")
+  for (const movementX of [50, -50])
+    document.dispatchEvent(Object.assign(new Event("mousemove"), { movementX, movementY: 0 }))
+  key("r", "up")
+  assert.equal(overlay(), null)
+  assert.equal(inputs.filter((p) => p.action === "equip").length, 1)
+  key("r")
+  assert.equal(document.pointerLockElement, null)
+  assert.equal(wheel().equipped, 5)
+  key("ArrowRight")
+  key("Enter")
+  assert.deepEqual(inputs.at(-1), { action: "equip", life: 1, weapon: 6 })
+  key("r")
+  key("ArrowRight")
+  key("Escape")
+  assert.equal(overlay(), null)
+  assert.equal(inputs.filter((p) => p.action === "equip").length, 2)
+})
+
+test("an unlocked R tap ignores a stationary pointer and a flick starts at its current position", (t) => {
+  const { key, wheel, overlay, inputs } = game(t)
+  function mouse(movementX: number, movementY: number) {
+    document.dispatchEvent(
+      Object.assign(new Event("mousemove"), {
+        clientX: 10 + movementX,
+        clientY: 12 + movementY,
+        movementX,
+        movementY,
+      }),
+    )
+  }
+  key("r", "down")
+  mouse(0, 0)
+  key("r", "up")
+  assert.equal(overlay(), "weapons")
+  assert.equal(wheel().held, false)
+  key("Escape")
+  key("r", "down")
+  mouse(70, 5)
+  key("r", "up")
+  assert.equal(overlay(), null)
+  assert.equal(inputs.at(-1)?.weapon, 2)
+})
+
+test("recapturing the pointer after a wheel click ignores duplicate cursor resets only", (t) => {
+  const { controls, focus, lock, looks } = game(t)
+  controls.openWheel()
+  focus()
+  controls.closeWheel(3)
+  function mouse(movementX: number, movementY: number, clientX = 0, clientY = 0) {
+    document.dispatchEvent(Object.assign(new Event("mousemove"), { movementX, movementY, clientX, clientY }))
+  }
+  mouse(-631, -528)
+  lock()
+  controls.fire(true)
+  mouse(-631, -528)
+  mouse(-631, -528, 631, 528)
+  assert.deepEqual(looks, [])
+  mouse(-12, -5)
+  mouse(-631, -528)
+  assert.deepEqual(looks, [
+    [-12, -5],
+    [-631, -528],
+  ])
+})
+
+test("weapon switching resumes held WASD and Shift, never an unmounted pad or wheel arrows", (t) => {
+  const { key, controls, frame, inputs } = game(t)
+  key("w", "down")
+  key("Shift", "down")
+  key("r")
+  key("ArrowRight", "down")
+  key("Enter")
+  frame(0)
+  const move = inputs.at(-1)!
+  assert.equal(move.weapon, 1)
+  assert.equal(move.action, "move")
+  assert.equal(move.z, 1)
+  assert.equal(move.x, 0)
+  assert.ok(move.sprint)
+  key("ArrowRight", "up")
+  key("r")
+  key("w", "up")
+  key("Shift", "up")
+  key("d", "down")
+  key("Escape")
+  frame(50)
+  assert.equal(inputs.at(-1)?.z, 0)
+  assert.equal(inputs.at(-1)?.x, 1)
+  assert.equal(inputs.at(-1)?.sprint, false)
+  key("d", "up")
+  controls.walk("run", true)
+  controls.walk("a", true)
+  controls.openWheel()
+  controls.closeWheel(5)
+  const equipped = inputs.length
+  frame(100)
+  assert.equal(inputs.length, equipped)
+})
+
+test("holding Dive on touch uses the same low stance as Z and releases while swimming", (t) => {
+  const { controls, frame, inputs, key } = game(t)
+  controls.walk("w", true)
+  controls.walk("dive", true)
+  frame(100)
+  assert.equal(inputs.at(-1)?.stance, "crawl")
+  assert.equal(inputs.at(-1)?.z, 1)
+  controls.walk("dive", false)
+  assert.equal(inputs.at(-1)?.stance, "stand")
+  key("z")
+  assert.equal(inputs.at(-1)?.stance, "crawl")
+  key("z")
+  assert.equal(inputs.at(-1)?.stance, "stand")
+})
+
+test("touch sprint, jump, walk and a long spin preserve the original trigger", (t) => {
+  const { controls, frame, inputs } = game(t)
+  controls.openWheel()
+  controls.closeWheel(5)
+  controls.walk("run", true)
+  controls.jump()
+  assert.equal(inputs.at(-1)?.action, "jump")
+  assert.equal(inputs.at(-2)?.sprint, true)
+  assert.equal(inputs.at(-2)?.z, 1)
+  controls.fire(true)
+  const press = inputs.at(-1)!
+  assert.equal(press.action, "down")
+  assert.equal(press.weapon, 5)
+  assert.ok(press.trigger)
+  for (let i = 0; i < 200; i++) {
+    if (i === 72) {
+      controls.walk("w", true)
+      controls.walk("run", false)
+    }
+    frame(50 * i)
+    assert.equal(inputs.at(-1)?.trigger, press.trigger)
+    assert.equal(inputs.at(-1)?.sprint, i < 72)
+  }
+  controls.fire(false)
+  assert.equal(inputs.at(-1)?.action, "up")
+  assert.equal(inputs.at(-1)?.trigger, press.trigger)
+  frame(10050)
+  assert.equal(inputs.at(-1)?.trigger, 0)
+})
+
+test("opening the wheel, chat, stun and respawn cancel a held bomb without releasing it", (t) => {
+  const { key, controls, inputs, player, drawing, overlay } = game(t)
+  controls.openWheel()
+  controls.closeWheel(6)
+  player.weapon = 6
+  controls.fire(true)
+  assert.ok(drawing())
+  assert.ok(inputs.at(-1)?.eye)
+  key("r")
+  assert.equal(drawing(), false)
+  controls.fire(false)
+  key("Escape")
+  controls.fire(true)
+  controls.writeChat()
+  key("r")
+  assert.equal(overlay(), null)
+  controls.finishChat()
+  controls.fire(true)
+  player.stunned = true
+  controls.reset("stun")
+  const stopped = inputs.length
+  controls.fire(false)
+  controls.fire(true)
+  controls.jump()
+  controls.walk("w", true)
+  key("r")
+  assert.equal(inputs.length, stopped)
+  assert.equal(drawing(), false)
+  player.stunned = false
+  controls.fire(true)
+  const old = inputs.at(-1)!
+  player.deaths++
+  player.weapon = 0
+  controls.reset()
+  controls.fire(false)
+  assert.ok(!inputs.some((p) => p.action === "up"))
+  controls.fire(true)
+  assert.equal(inputs.at(-1)?.weapon, 0)
+  assert.equal(inputs.at(-1)?.life, old.life + 1)
+  assert.notEqual(inputs.at(-1)?.trigger, old.trigger)
+})
+
+test("stun resumes held directions and sprint but cancels V, attack and grenade wind-up", (t) => {
+  const { key, controls, frame, inputs, player, drawing } = game(t)
+  controls.openWheel()
+  controls.closeWheel(6)
+  player.weapon = 6
+  key("W", "down")
+  key("Shift", "down")
+  controls.fire(true)
+  controls.fire(false)
+  // Another press may have arrived before the first throw was acknowledged.
+  controls.fire(true)
+  assert.ok(controls.windUpBomb())
+  assert.equal(drawing(), false)
+  controls.fire(true)
+  assert.equal(drawing(), false)
+  key("v", "down")
+  player.stunned = true
+  controls.reset("stun")
+  assert.deepEqual(
+    inputs.filter((p) => p.action === "summon").map((p) => p.phase),
+    ["start", "cancel"],
+  )
+  const stopped = inputs.length
+  key("v", "up")
+  controls.fire(true)
+  frame(0)
+  frame(950)
+  assert.equal(inputs.length, stopped)
+  player.stunned = false
+  frame(1000)
+  const move = inputs.at(-1)!
+  assert.equal(move.action, "move")
+  assert.equal(move.sprint, true)
+  assert.equal(move.z, 1)
+  assert.equal(move.trigger, 0)
+  controls.fire(true)
+  assert.equal(drawing(), true)
+  player.stunned = true
+  controls.reset("stun")
+  key("W", "up")
+  key("Shift", "up")
+  controls.walk("run", true)
+  player.stunned = false
+  frame(2050)
+  assert.equal(inputs.at(-1)?.sprint, true)
+  assert.equal(inputs.at(-1)?.z, 1)
+  assert.equal(inputs.at(-1)?.trigger, 0)
+  assert.equal(drawing(), false)
+  controls.walk("run", false)
+  assert.equal(inputs.at(-1)?.z, 0)
+})
+
+test("release during stun, chat, blur and respawn never resume stale movement", (t) => {
+  const { key, controls, frame, inputs, player } = game(t)
+  for (const cancel of [
+    () => key("w", "up"),
+    () => {
+      controls.writeChat()
+      controls.finishChat()
+    },
+    () => window.dispatchEvent(new Event("blur")),
+    () => {
+      player.deaths++
+      controls.reset("respawn")
+    },
+  ]) {
+    key("w", "down")
+    player.stunned = true
+    controls.reset("stun")
+    cancel()
+    player.stunned = false
+    const stopped = inputs.length
+    frame(stopped * 50)
+    assert.equal(inputs.length, stopped)
+  }
+})
 
 test("held controls wait for the first room snapshot and sample once per frame after a stall", (t) => {
   let frame: FrameRequestCallback | undefined

@@ -9,11 +9,20 @@ import { outfit } from "./appearance/wardrobe.js"
 import { createRig, armLength, legLength } from "./rig.js"
 import type { Player } from "../../../server/state.js"
 import { defaultCharacter, type Character } from "../../../shared/characters.js"
-import { CHANNEL_MS, DRAW_MS, GRAVITY, strikeTiming, type Strike } from "../../../shared/actions.js"
+import {
+  BOMB_CHARGE_MS,
+  BOMB_THROW_MS,
+  CHANNEL_MS,
+  DRAW_MS,
+  GRAVITY,
+  strikeTiming,
+  type Strike,
+} from "../../../shared/actions.js"
 import { bladeTip, weapons } from "./weapons.js"
 import { damp, facing, mix, pulse, Spring, stepCycle, turn } from "../animation/motion.js"
 import { boxing, swordForm } from "../animation/combat-motion.js"
-import { aimRifle, aimWand } from "../animation/ranged-motion.js"
+import { aimBomb, aimRifle, aimWand, braceClaymore } from "../animation/ranged-motion.js"
+import { heavyStrike, throwForm } from "../animation/heavy-motion.js"
 import { floatHeight } from "../world/water/waves.js"
 import { crawlSlope, FootPlant, sole } from "../animation/footwork.js"
 import { ArmSwing, footPath, gaitTiming } from "../animation/gait.js"
@@ -23,6 +32,8 @@ type PoseState = Pick<
   "character" | "stance" | "sprint" | "jump" | "lift" | "climbing" | "weapon" | "aiming" | "yaw" | "pitch"
 > & {
   greeting?: number
+  spinning?: boolean
+  stunned?: boolean
 }
 
 export function createTraveler(material: Material, local: boolean, initial: Character = defaultCharacter) {
@@ -45,7 +56,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
   }
   const [bowHand, swordHand] = rig.sides.map((l) => l.arm.end.node)
   const gear = weapons(material, bowHand, swordHand, rig.torso, rig.hips.node)
-  const { blade, stave, string, nocked, sheath, bag, gun, staff } = gear
+  const { blade, greatsword, bomb, stave, string, nocked, sheath, bag, gun, staff } = gear
   const up = Vector3.Up()
   const down = Vector3.Down()
   const neutral = Quaternion.Identity()
@@ -75,6 +86,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
   const strideMotor = new Spring(38, 0.96)
   const paceMotor = new Spring(43, 0.95)
   const stanceMotor = new Spring(16, 0.95)
+  const diveMotor = new Spring(18, 0.95)
   const drive = new Spring(15)
   const bank = new Spring(16)
   let descent = 0,
@@ -102,6 +114,11 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     guard = 0
   let drawingSince: number | undefined
   let channelSince: number | undefined
+  let whirlSince: number | undefined
+  let sawSpin = false
+  let touchedDown: number | undefined
+  let primedSince: number | undefined
+  let throwStart: number | undefined
   let focus = 0,
     raise = 0
   let shot: { weapon: 3 | 4; beam: boolean; yaw: number; pitch: number; time: number } | undefined
@@ -122,6 +139,11 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     climbSide = 0,
     climbUp = 0
   function strike(kind: Strike, yaw: number, index: number, start = performance.now() / 1000) {
+    if (kind === "whirl") {
+      if (whirlSince === undefined) sawSpin = false
+      whirlSince ??= start
+    } else whirlSince = undefined
+    touchedDown = undefined
     attack = kind
     attackYaw = yaw
     variant = index
@@ -146,16 +168,21 @@ export function createTraveler(material: Material, local: boolean, initial: Char
   function fire(kind: "bullet" | "orb" | "beam", yaw: number, pitch: number, time: number) {
     shot = { weapon: kind === "bullet" ? 3 : 4, beam: kind === "beam", yaw, pitch, time }
   }
+  function throwBomb(instant: boolean, time: number) {
+    throwStart = instant ? time - BOMB_THROW_MS / 1000 : time
+  }
 
   // Keep the body in the vehicle's local frame. The same rig, outfit and
   // face remain visible through the windows, including after an outfit change.
   function sit(time: number, dt: number, character: Character, x: number, z: number, grip?: number | "reins" | "rail") {
     changeOutfit(character)
     blade.isVisible = sheath.isVisible = stave.isVisible = string.isVisible = nocked.isVisible = false
+    greatsword.isVisible = bomb.isVisible = false
     gun.isVisible = staff.isVisible = bag.isVisible = appearance.sling.isVisible = false
     focus = charge = draw = guard = raise = 0
     attackStart = released = -10
     shot = drawingSince = channelSince = undefined
+    whirlSince = throwStart = primedSince = undefined
     pivot.position.set(x, 0, z)
     pivot.rotation.setAll(0)
     const driving = typeof grip === "number"
@@ -278,6 +305,11 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     // through the transition keeps the body's vertical momentum.
     const stance = p.stance === "crawl" ? 2 : p.stance === "crouch" ? 1 : 0
     const depth = Math.min(2, Math.max(0, stanceMotor.follow(stance, dt))) * low
+    // Duck beneath the surface without moving the buoyancy and camera anchor.
+    // A swimmer dives directly, without the intermediate squat used on land.
+    const dive = Math.min(1, Math.max(0, diveMotor.follow(Number(stance === 2), dt)))
+    const duck = dive * smooth(0.5, 1, swim) * (1 - air) * (1 - climbing)
+    pivot.position.y = -0.66 * duck
     const lowered = Math.min(1, depth)
     const crawl = depth - lowered
     const crouch = lowered - crawl
@@ -285,11 +317,32 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     const run = air * airRun
     // An effect can reach the client before the equip snapshot in the same tick.
     // Cancel on switching away, never while waiting for the new weapon to arrive.
-    const strikeWeapon = attack === "punch" ? 0 : 2
-    if (p.climbing || (equipped === strikeWeapon && p.weapon !== equipped)) {
+    const hasClaymore = p.weapon === 5 && !p.climbing
+    const hasBomb = p.weapon === 6 && !p.climbing
+    const awaitingSpin = !sawSpin && whirlSince !== undefined && time - whirlSince < 0.12
+    const spinning = hasClaymore && (!!p.spinning || awaitingSpin) && !p.stunned
+    if (spinning && whirlSince === undefined) strike("whirl", p.yaw, 0, time)
+    if (p.spinning) sawSpin = true
+    const strikeWeapon = attack === "punch" ? 0 : heavyStrike(attack) ? 5 : 2
+    if (
+      p.climbing ||
+      p.stunned ||
+      (equipped === strikeWeapon && p.weapon !== equipped) ||
+      (attack === "whirl" && !spinning && !awaitingSpin)
+    ) {
       attackStart = -10
+      whirlSince = undefined
       guard = 0
     }
+    if (p.climbing || p.stunned || (equipped === 6 && !hasBomb)) throwStart = undefined
+    let throwTime = hasBomb && throwStart !== undefined ? ((time - throwStart) * 1000) / BOMB_THROW_MS : -1
+    if (throwTime > 1.47) {
+      throwStart = undefined
+      throwTime = -1
+    }
+    const priming =
+      hasBomb && !p.stunned && throwTime < 0 && (localDraw === undefined ? p.aiming : localDraw !== null)
+    primedSince = priming ? (localDraw ?? primedSince ?? time) : undefined
     if (p.climbing || (equipped === 1 && p.weapon !== 1)) {
       released = -10
       draw = 0
@@ -305,8 +358,9 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     const channeling =
       wandReady && (localDraw === undefined ? p.aiming && elapsed > 0.06 : localDraw !== null)
     channelSince = channeling ? (localDraw ?? channelSince ?? time) : undefined
-    const shouldRaise = (gunReady && p.aiming) || channeling
+    const shouldRaise = (gunReady && p.aiming) || channeling || priming
     raise = mix(raise, Number(shouldRaise), damp(shouldRaise ? 25 : 12, dt))
+    const toss = hasBomb ? throwForm(throwTime, raise) : null
     const aim = gunReady || wandReady ? Math.max(raise, flash) : 0
     const sightYaw = shot && flash > 0.1 ? shot.yaw : p.yaw
     const sightPitch = shot && flash > 0.1 ? shot.pitch : p.pitch
@@ -326,12 +380,26 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     draw = mix(draw, Number(aiming), damp(aiming ? 18 : 12, dt))
     const bowPose = Math.max(draw, release)
     charge = aiming ? smooth(0, DRAW_MS / 1000, drawTime) : release ? 0 : charge * Math.exp(-14 * dt)
-    focus = aiming ? charge : channeling ? smooth(0, CHANNEL_MS / 1000, time - channelSince!) : 0
+    focus = aiming
+      ? charge
+      : channeling
+        ? smooth(0, CHANNEL_MS / 1000, time - channelSince!)
+        : priming
+          ? Math.min(1, ((time - primedSince!) * 1000) / BOMB_CHARGE_MS)
+          : 0
     const pitch = release > 0 ? releasePitch : p.pitch
-    const t =
-      p.weapon === strikeWeapon
-        ? Math.max(0, Math.min(1, (time - attackStart) / strikeTiming(attack, variant).seconds))
-        : 1
+    const timing = strikeTiming(attack, variant)
+    let t = p.weapon === strikeWeapon ? Math.max(0, Math.min(1, (time - attackStart) / timing.seconds)) : 1
+    // A replicated hold outlives any one event. Never rewind the blade on
+    // a late packet or drop it between successive turns.
+    if (spinning && whirlSince !== undefined) t = ((time - whirlSince) / timing.seconds) % 1
+    if (attack === "plunge" && hasClaymore && attackStart >= 0) {
+      if (landed || (!jump && t >= timing.contact)) touchedDown ??= time
+      t =
+        touchedDown === undefined
+          ? Math.min(t, timing.contact)
+          : Math.min(1, timing.contact + (time - touchedDown) / timing.seconds)
+    }
     const punch = attack === "punch" && t < 1 ? boxing(variant, t) : null
     const sword = attack !== "punch" && t < 1 ? swordForm(attack, variant, t, sprint, air) : null
     const action = punch ?? sword
@@ -343,11 +411,11 @@ export function createTraveler(material: Material, local: boolean, initial: Char
       attack === "punch" &&
       time - attackStart < strikeTiming("punch", variant).seconds + 0.34
     guard = mix(guard, Number(guardUp), damp(guardUp ? 33 : 8, dt))
-    const striking = !!action && t < 0.92
+    const striking = !!action && (t < 0.92 || spinning)
     root.rotation.y = facing(
       root.rotation.y,
       striking ? attackYaw : release > 0.02 ? releaseYaw : sightYaw,
-      p.climbing || striking || aiming || release > 0.02 || aim > 0,
+      p.climbing || !!striking || aiming || priming || release > 0.02 || aim > 0,
       dt,
     )
     turnLean = mix(
@@ -361,8 +429,9 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     // Roofs and piers are level even when the ground below them slopes.
     const prone = p.lift ? 0 : crawl * (1 - climbing)
     crawlSlope(root.position, root.rotation.y + pivot.rotation.y, prone, pivot.rotation)
-    const sy = Math.sin(root.rotation.y),
-      cy = Math.cos(root.rotation.y)
+    const strideYaw = root.rotation.y + (spinning ? pivot.rotation.y : 0)
+    const sy = Math.sin(strideYaw),
+      cy = Math.cos(strideYaw)
     const lateral = (vx * cy - vz * sy) / Math.max(0.1, travelSpeed)
     const forward = (vx * sy + vz * cy) / Math.max(0.1, travelSpeed)
     const sideStep = Math.abs(lateral) * lowered
@@ -386,7 +455,8 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     // Arrive on the leading foot, irrespective of the stride at takeoff.
     if (landed || (descent > 1 && jump < 0.8 && jump > 0)) phase = 0.5
     const gait = phase * 2 * Math.PI
-    const motion = stride * (1 - air) * (1 - swim) * (1 - Math.max(spin, dash, flying, recoil))
+    const motion =
+      stride * (1 - air) * (1 - swim) * (1 - Math.max(spinning ? 0.32 : spin, dash, flying, recoil))
     const sway = Math.sin(gait) * motion
     // The knee leads the ankle in flight. Bring the opposite shoulder
     // through sooner as ground contact gets shorter.
@@ -400,7 +470,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     const balance = weight.follow(-Math.cos(gait - Math.PI * support + 0.47) * motion, dt)
     const hipDrop = pelvicTilt.follow(Math.sin(gait + 0.17) * motion, dt)
     const stable = (1 - 0.69 * Math.max(bowPose, aim)) * (1 - Math.max(spin, dash, flying))
-    const twist = action?.twist ?? 0
+    const twist = action?.twist ?? toss?.twist ?? 0
     const leadShift = punch?.shift ?? 0
     const baseY = 1.009 - 0.044 * motion + 0.005 * breath + (0.031 + 0.009 * pace) * highPoint * stable
     const squatY = 0.618 + 0.046 * motion + 0.028 * highPoint
@@ -436,7 +506,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
               (0.08 + 0.28 * tuck - 0.12 * extend) * run) +
           0.476 * lowered +
           0.2 * landing +
-          (action?.lean ?? 0) +
+          (action?.lean ?? toss?.lean ?? 0) +
           0.09 * guard -
           0.23 * recoil -
           0.185 * bowPose * Math.sin(pitch) +
@@ -445,7 +515,8 @@ export function createTraveler(material: Material, local: boolean, initial: Char
         (quinch ? 1.66 : 1.4) + 0.037 * highPoint - 0.017 * breath,
         crawl,
       ) +
-        0.63 * swim,
+        0.63 * swim +
+        0.47 * duck,
       -(0.137 + 0.088 * pace) * shoulders * stable +
         0.096 * crawl * sway +
         0.964 * bowPose * upright +
@@ -459,7 +530,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
         0.154 * banking -
         0.09 * turnLean * stride -
         (0.11 + 0.09 * tuck) * run * stable +
-        (action?.roll ?? 0) -
+        (action?.roll ?? toss?.roll ?? 0) -
         0.075 * sideStep * lateral -
         0.135 * bowPose +
         0.11 * recoil -
@@ -527,7 +598,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
         s * (0.12 - 0.112 * lightStep) + 0.12 * lateral + 0.2 * bowPose + twist * (leftFoot ? 0.21 : 0.46)
       // Don't pin the reaching shoe to the terrain before it touches down.
       const planting =
-        jump > 0 ? 0 : motion * low * (1 - climbing) * smooth(0.58, 0.92, forward) * (1 - guard)
+        jump > 0 || spinning ? 0 : motion * low * (1 - climbing) * smooth(0.58, 0.92, forward) * (1 - guard)
       let progress = step.progress
       let roll = step.pitch * motion * (1 - 0.17 * crouch) * (1 - climbing)
       if (crawl > 0.0001) {
@@ -577,13 +648,17 @@ export function createTraveler(material: Material, local: boolean, initial: Char
       ankle.y = mix(ankle.y, leftFoot ? 0.69 : 0.807, flying)
       ankle.x += s * (0.105 * flying + 0.031 * dash)
       // Pivot on one ball of the foot and sweep the other leg through the turn.
-      const pass = spin * Math.sin(Math.PI * smooth(0.4, 0.88, t))
+      const pass = spinning
+        ? Math.max(0, s * Math.sin(2 * Math.PI * t))
+        : spin * Math.sin(Math.PI * smooth(0.4, 0.88, t))
       if (!leftFoot) {
         ankle.y += 0.236 * pass
         ankle.z -= 0.224 * pass
-      } else ankle.y += 0.038 * pass
-      ankle.y = mix(ankle.y, 0.34 + 0.15 * s * Math.sin(gait), swim)
-      ankle.z = mix(ankle.z, -0.62, swim)
+      } else ankle.y += (spinning ? 0.172 : 0.038) * pass
+      // As the chest tips down, float the heels up behind the hips and
+      // keep the alternating kick clear of the lake bed near the shore.
+      ankle.y = mix(ankle.y, 0.34 + 0.15 * s * Math.sin(gait), swim) + 0.35 * duck
+      ankle.z = mix(ankle.z, -0.62, swim) - 0.18 * duck
       if (climbing > 0.0001) {
         const hold = stepCycle(climbPhase + 0.39 + i * 0.5, 1.4, 1, 0.34)
         ankle.x = mix(ankle.x, s * 0.232 + 0.73 * gripAcross * hold.travel, climbing)
@@ -735,8 +810,8 @@ export function createTraveler(material: Material, local: boolean, initial: Char
         palms[i].update(hand, pull.progress, crawl * motion, dx, dz, root.rotation.y)
       }
       hand.x = mix(hand.x, s * (0.475 + 0.214 * Math.sin(gait)), swim)
-      hand.y = mix(hand.y, 1.16 + 0.11 * Math.sin(gait), swim)
-      hand.z = mix(hand.z, 0.24 + 0.44 * Math.cos(gait), swim)
+      hand.y = mix(hand.y, 1.16 + 0.11 * Math.sin(gait), swim) - 0.12 * duck
+      hand.z = mix(hand.z, 0.24 + 0.44 * Math.cos(gait), swim) + 0.16 * duck
       hand.x = mix(hand.x, s * (0.53 - 0.19 * airRun + 0.3 * extend), air)
       hand.y = mix(hand.y, lead ? 0.91 + 0.22 * tuck : 1.37 + 0.3 * airRun - 0.51 * extend, air)
       hand.z = mix(hand.z, lead ? -0.23 - 0.18 * tuck : 0.51 - 0.28 * extend, air)
@@ -767,6 +842,8 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     // Lift the supporting hand before putting a weapon in it.
     const ready = crawl < 0.5 || gripBlend > 0.78 || aiming || release > 0
     blade.isVisible = hasSword && ready
+    greatsword.isVisible = hasClaymore && ready
+    bomb.isVisible = hasBomb && ready && (throwTime < 1 || throwTime >= 1.4)
     gun.isVisible = gunReady && ready
     staff.isVisible = wandReady && ready
     sheath.isVisible = p.weapon === 2
@@ -885,9 +962,8 @@ export function createTraveler(material: Material, local: boolean, initial: Char
       grip.z = mix(grip.z, -0.21 - 0.121 * recoil + 0.37 * crawl, release)
       Vector3.LerpToRef(right, grip, bowPose, right)
     }
-    if (gunReady || wandReady) {
-      const hold = gunReady ? aimRifle : aimWand
-      hold({
+    if (gunReady || wandReady || hasBomb || hasClaymore) {
+      const grip = {
         wrists,
         leftShoulder: limbs[0].arm.upper.position,
         rightShoulder: limbs[1].arm.upper.position,
@@ -902,13 +978,20 @@ export function createTraveler(material: Material, local: boolean, initial: Char
         crawl,
         crouch,
         slope: pivot.rotation,
-      })
+      }
+      if (hasClaymore) braceClaymore(grip, sword)
+      else if (toss) aimBomb(grip, toss)
+      else if (gunReady) aimRifle(grip)
+      else aimWand(grip)
     }
     for (let i = 0; i < limbs.length; i++) {
       const limb = limbs[i],
         s = limb.side
       const holds =
-        gun.isVisible || ((blade.isVisible || staff.isVisible) && s === 1) || (stave.isVisible && s === -1)
+        gun.isVisible ||
+        greatsword.isVisible ||
+        ((blade.isVisible || staff.isVisible || bomb.isVisible) && s === 1) ||
+        (stave.isVisible && s === -1)
       limb.fist.isVisible =
         holds ||
         (s === 1 && bowPose > 0.14) ||
@@ -959,7 +1042,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
         pole,
         dt,
         rig.chest,
-        gunReady ? 1 : s < 0 ? Math.max(waistContact, bowContact) : bowContact,
+        gunReady || hasClaymore ? 1 : s < 0 ? Math.max(waistContact, bowContact) : bowContact,
       )
       if (holds) arm.point(s === 1 ? rightTurn : leftTurn)
       else if (limb.fist.isVisible) {
@@ -1004,21 +1087,27 @@ export function createTraveler(material: Material, local: boolean, initial: Char
       return appearance.character
     },
     get heading() {
-      return root.rotation.y + pivot.rotation.y
+      return root.rotation.y + (whirlSince === undefined ? pivot.rotation.y : 0)
     },
     pose,
     sit,
     strike,
     loose,
     fire,
+    throwBomb,
     get focus() {
       return focus
+    },
+    get whirling() {
+      return whirlSince !== undefined && !root.isDisposed()
     },
     gun,
     staff,
     stave,
     nocked,
     blade,
+    greatsword,
+    bomb,
     hands: [bowHand, swordHand],
     striking: (start: number) => !root.isDisposed() && start === attackStart,
   }

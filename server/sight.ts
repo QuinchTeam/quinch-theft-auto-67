@@ -7,7 +7,7 @@ import { blocked } from "../shared/world.js"
 
 // A player's feet and a deployable's base use the same upright contact volume.
 export type CombatTarget = Position & {
-  kind: "player" | "spawn"
+  kind: "player" | "spawn" | "boss" | "minion"
   id: string
   radius: number
   height: number
@@ -96,6 +96,25 @@ export function readEye(value: unknown): Position | undefined {
 // Reconstruct the center line of the unmodified orbit camera. Only its
 // offset guides the shot. The server chooses the first surface and still
 // checks the full path from the player's own weapon against cover.
+export function aimPoint(
+  origin: Position,
+  yaw: number,
+  pitch: number,
+  range: number,
+  eye?: Position,
+  targets: CombatTarget[] = [],
+) {
+  const forward = arrowVelocity(yaw, pitch, 1)
+  if (!eye || Math.hypot(eye.x - origin.x, eye.y - origin.y, eye.z - origin.z) > 16) return
+  const depth =
+    (origin.x - eye.x) * forward.x + (origin.y - eye.y) * forward.y + (origin.z - eye.z) * forward.z
+  const focus = arrowPosition(eye, forward, Math.max(0, depth))
+  let distance = range
+  for (const target of targets) distance = Math.min(distance, entry(focus, forward, target, 0, distance))
+  distance = Math.min(distance, barrier(focus, forward, 0, distance))
+  return arrowPosition(focus, forward, distance)
+}
+
 export function aimedVelocity(
   origin: Position,
   yaw: number,
@@ -105,16 +124,8 @@ export function aimedVelocity(
   eye?: Position,
   targets: CombatTarget[] = [],
 ) {
-  const forward = arrowVelocity(yaw, pitch, 1)
-  if (!eye || Math.hypot(eye.x - origin.x, eye.y - origin.y, eye.z - origin.z) > 16)
-    return arrowVelocity(yaw, pitch, speed)
-  const depth =
-    (origin.x - eye.x) * forward.x + (origin.y - eye.y) * forward.y + (origin.z - eye.z) * forward.z
-  const focus = arrowPosition(eye, forward, Math.max(0, depth))
-  let distance = range
-  for (const target of targets) distance = Math.min(distance, entry(focus, forward, target, 0, distance))
-  distance = Math.min(distance, barrier(focus, forward, 0, distance))
-  const point = arrowPosition(focus, forward, distance)
+  const point = aimPoint(origin, yaw, pitch, range, eye, targets)
+  if (!point) return arrowVelocity(yaw, pitch, speed)
   const x = point.x - origin.x,
     y = point.y - origin.y,
     z = point.z - origin.z

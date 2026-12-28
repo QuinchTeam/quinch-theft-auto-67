@@ -33,9 +33,13 @@ import type { Player } from "../../../server/state.js"
 import type { WorldConnection } from "../network/room.js"
 import { mountScene } from "../scene.js"
 import { bindGame, type ChatMode, type GameOverlay } from "../input/bindings.js"
+import type { WheelState } from "../input/weapon-wheel.js"
 import { Chat } from "./Chat.js"
 import { BattleHud } from "./BattleHud.js"
+import { BossHud, BossOptions } from "./BossHud.js"
+import { bossKinds, bossSpecs } from "../../../shared/bosses.js"
 import { CharacterMenu } from "./CharacterMenu.js"
+import { WeaponWheel } from "./WeaponWheel.js"
 import { rememberCharacter } from "../preferences/character-preference.js"
 import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
 import { addressAt } from "./map/pantalan-map.js"
@@ -56,7 +60,7 @@ import {
   mallSites,
   pickMall,
 } from "./map/mall-directory.js"
-import { afloat } from "../../../shared/baguio/water.js"
+import { afloat, swimming } from "../../../shared/baguio/water.js"
 import "./game.css"
 import "./battle.css"
 
@@ -135,6 +139,8 @@ export default function Game({ room, account }: { room: WorldConnection; account
   const [use, setUse] = useState<ReturnType<typeof prompt>>()
   const riding = use?.key === "ride" && use.aboard
   const [scope, setScope] = useState(false)
+  const [stunned, setStunned] = useState(false)
+  const [canDive, setCanDive] = useState(false)
   const [floor, setFloor] = useState(0)
   const [dashboard, setDashboard] = useState<{
     speed: number
@@ -147,6 +153,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
   }>()
   const [notice, setNotice] = useState("")
   const [overlay, setOverlay] = useState<GameOverlay | null>(null)
+  const [wheel, setWheel] = useState<WheelState>()
   const [chat, setChat] = useState<ChatMode>(null)
   const [character, setCharacter] = useState<Character>(defaultCharacter)
   const expanded = overlay === "map"
@@ -173,6 +180,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
   const selectedElsewhere =
     destination &&
     destination !== carPin &&
+    (chart || !bossKinds.some((kind) => bossSpecs[kind].name === destination)) &&
     !landmarks.some((p) => p.name === destination) &&
     !(chart?.doors ?? mountainStops).some((p) => p.name === destination)
   const [drawing, setDrawing] = useState(false)
@@ -207,7 +215,10 @@ export default function Game({ room, account }: { room: WorldConnection; account
       const state = room.state
       if (!state?.players) return
       const me = state.players.get(room.sessionId)
-      if (me) setCharacter(me.character)
+      if (me) {
+        setCharacter(me.character)
+        setStunned(me.stunned)
+      }
       const roster = [...state.players.values()].map((player) => player.name)
       setNames((previous) =>
         previous.length === roster.length && previous.every((n, i) => n === roster[i]) ? previous : roster,
@@ -230,6 +241,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
       setFloor(me?.ridingLift || me?.liftCall ? 1 + Math.round((79 * state.liftHeight) / lift.rise) : 0)
       setNear(!!me && !car && nearFire(me))
       const level = me ? elevation(me.x, me.z) + me.lift : 0
+      setCanDive(!!me && swimming(me.x, me.z, level + me.jump))
       setAddress(
         me
           ? (mallAddress(me.x, me.z, level) ??
@@ -279,6 +291,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
         setDrawing,
         setScope,
         setChat,
+        setWheel,
       )
     } catch (error) {
       console.error(error)
@@ -463,6 +476,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
                       </option>
                     ))}
                   </optgroup>
+                  {!guide && <BossOptions room={room} />}
                   {chart ? (
                     <optgroup label={guide === "manila" ? "Open doors" : "Open shops"}>
                       {chart.doors.map((p) => (
@@ -512,7 +526,9 @@ export default function Game({ room, account }: { room: WorldConnection; account
         drawing={drawing}
         scope={scope}
       />
-      {!overlay && (
+      <BossHud room={room} />
+      {overlay === "weapons" && wheel && <WeaponWheel controls={controls} state={wheel} />}
+      {!overlay && !stunned && (
         <>
           {scope && use?.key === "lens" && <div className="scope" aria-label="Telescope" />}
           {earned && (
@@ -554,21 +570,47 @@ export default function Game({ room, account }: { room: WorldConnection; account
               <progress value={floor} max={80} />
             </div>
           )}
-          <div className="pad" hidden={riding || (dashboard && !dashboard.driver)}>
-            {directions.map(([key, label, wallLabel, Icon]) => (
-              <button
-                key={key}
-                aria-label={climb === "Drop" ? wallLabel : label}
-                onPointerDown={(event) => {
-                  event.currentTarget.setPointerCapture(event.pointerId)
-                  controls.current?.walk(key, true)
-                }}
-                onLostPointerCapture={() => controls.current?.walk(key, false)}
-              >
-                <Icon />
-              </button>
-            ))}
-          </div>
+        </>
+      )}
+      {/* Keep the movement pad mounted through a stun so a held finger
+          still delivers its release and can resume moving on recovery. */}
+      {!overlay && (
+        <div
+          className="pad"
+          data-stunned={stunned || undefined}
+          hidden={riding || (dashboard && !dashboard.driver)}
+        >
+          {directions.map(([key, label, wallLabel, Icon]) => (
+            <button
+              key={key}
+              aria-label={climb === "Drop" ? wallLabel : label}
+              onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId)
+                controls.current?.walk(key, true)
+              }}
+              onLostPointerCapture={() => controls.current?.walk(key, false)}
+            >
+              <Icon />
+            </button>
+          ))}
+          {!dashboard && climb !== "Drop" && !riding && !floor && !scope && (
+            <button
+              className="touch-sprint"
+              aria-label="Sprint forward"
+              onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId)
+                controls.current?.walk("run", true)
+              }}
+              onLostPointerCapture={() => controls.current?.walk("run", false)}
+            >
+              <ChevronsUp />
+              Sprint
+            </button>
+          )}
+        </div>
+      )}
+      {!overlay && !stunned && (
+        <>
           {dashboard
             ? dashboard.driver && (
                 <button
@@ -587,8 +629,25 @@ export default function Game({ room, account }: { room: WorldConnection; account
               !riding &&
               !floor &&
               !scope && (
-                <button className="touch-jump" tabIndex={-1} onPointerDown={() => controls.current?.jump()}>
-                  <ChevronUp /> Jump
+                <button
+                  className="touch-jump"
+                  tabIndex={-1}
+                  onPointerDown={(event) => {
+                    if (!canDive) return controls.current?.jump()
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    controls.current?.walk("dive", true)
+                  }}
+                  onLostPointerCapture={() => controls.current?.walk("dive", false)}
+                >
+                  {canDive ? (
+                    <>
+                      <ChevronDown /> Dive
+                    </>
+                  ) : (
+                    <>
+                      <ChevronUp /> Jump
+                    </>
+                  )}
                 </button>
               )}
           {dashboard ? (

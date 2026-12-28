@@ -11,6 +11,7 @@ import { barrier, entry } from "../server/sight.js"
 import type { CombatTarget } from "../server/combat.js"
 import {
   BULLET_PACE,
+  BOMB_CHARGE_MS,
   CHANNEL_MS,
   DRAW_MS,
   type Attack,
@@ -348,12 +349,13 @@ test("wand release between simulation ticks resolves on the correct side of the 
   }
 })
 
-test("solid cover stops fire arrows, bullets, orb blasts and beams", () => {
+test("solid cover stops fire arrows, bullets, orb blasts, beams and supercharged bombs", () => {
   for (const [weapon, held] of [
     [1, DRAW_MS],
     [3, 0],
     [4, 0],
     [4, CHANNEL_MS],
+    [6, BOMB_CHARGE_MS],
   ]) {
     let clock = 10
     const { send, tick, me, players, hits, events } = range(weapon, () => clock)
@@ -364,6 +366,7 @@ test("solid cover stops fire arrows, bullets, orb blasts and beams", () => {
     send("down")
     clock += held
     send("up")
+    clock += 300
     tick(6)
     assert.equal(hits.length, 0)
     const impact = events.find((e) => e.kind === "impact")

@@ -47,6 +47,8 @@ For a local Cloudflare runtime, put a **test** database URL, a separate `BETTER_
 
 The [Wrangler config](../wrangler.jsonc) sets the [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and its Better Auth origin. Update both together if the hostname changes. The game uses [Workers and SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/). The free plan has daily request and duration limits. Sustained multiplayer traffic can exhaust those limits.
 
+The island stores the four [boss respawn deadlines](bosses.md) under `boss-respawns` in the World Durable Object. Only a final defeat updates this record. Deadlines survive an empty room and a sleeping Worker. The local Node server keeps them in memory until restart.
+
 The `World` Durable Object loads the simulation and storage modules during initialization. Importing either at the top of the Worker builds the island during [Worker startup](https://developers.cloudflare.com/workers/platform/limits/#worker-startup-time) and can exceed Cloudflare's one-second limit. After `pnpm build:client`, use `pnpm exec wrangler check startup --outfile /tmp/game.cpuprofile` to profile startup locally.
 
 Run `pnpm test:db` with Docker available to test migrations, account creation, session revocation and two players joining a local Cloudflare runtime. The test creates a disposable PostgreSQL 17 database and discards its test accounts and saves on exit. It needs no provider login.

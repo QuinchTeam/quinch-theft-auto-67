@@ -11,11 +11,22 @@ import { armLength, legLength } from "../client/src/characters/rig.js"
 import { createTraveler } from "../client/src/characters/traveler.js"
 import { createEffects } from "../client/src/effects/combat.js"
 import { bladeTip, arrowLength, chargedLength } from "../client/src/characters/weapons.js"
+import { claymoreTip, secondGrip } from "../client/src/characters/heavy.js"
 import { crystalTip, foregrip } from "../client/src/characters/ranged.js"
 import { Player } from "../server/state.js"
-import { CUT_COUNT, DRAW_MS, PUNCHES, strikeTiming, type Weapon } from "../shared/actions.js"
+import {
+  BOMB_CHARGE_MS,
+  BOMB_THROW_MS,
+  CUT_COUNT,
+  DRAW_MS,
+  PUNCHES,
+  bombPosition,
+  strikeTiming,
+  type Weapon,
+} from "../shared/actions.js"
 import { characters, defaultCharacter, isCharacter, type Character } from "../shared/characters.js"
 import { elevation } from "../shared/terrain.js"
+import { FLOAT_DEPTH, lake, lakeBed } from "../shared/baguio/water.js"
 import { SPAWN } from "../shared/world.js"
 import { carSeats } from "../shared/driving.js"
 
@@ -88,6 +99,183 @@ test("all characters fit the GT, holster their gear and recover their standing p
     assert.ok(Math.abs(at(avatar.head).y - standing) < 0.09)
     assert.ok(avatar.gun.isVisible)
   }
+})
+
+poseTest("the claymore stays in both hands on a slow cleave, moving whirl and landing", (equip) => {
+  const { avatar, player, pose, at } = equip(5)
+  const blade = (y: number) =>
+    Vector3.TransformCoordinates(new Vector3(0, y, 0), avatar.greatsword.computeWorldMatrix(true)).subtract(
+      avatar.root.position,
+    )
+  const check = () => {
+    assert.equal(avatar.greatsword.isVisible, true)
+    assert.equal(avatar.blade.isVisible || avatar.bomb.isVisible, false)
+    assert.ok(Vector3.Distance(at(avatar.hands[0]), blade(-secondGrip)) < 0.006)
+    assert.ok(blade(claymoreTip).y > 0)
+  }
+  check()
+  const { seconds, contact } = strikeTiming("cleave", 0)
+  assert.ok(seconds > strikeTiming("cut", 0).seconds)
+  for (const variant of [0, 1]) {
+    avatar.strike("cleave", 0, variant, 2 + variant)
+    for (let i = 0; i <= 60; i++) {
+      pose(2 + variant + (seconds * i) / 60)
+      check()
+      if (Math.abs(i / 60 - contact) < 0.006) assert.ok(blade(claymoreTip).z > 2.15)
+    }
+  }
+  const period = strikeTiming("whirl", 0).seconds
+  player.spinning = true
+  for (let i = 0; i < 200; i++) {
+    const now = 4 + (i * period) / 40
+    // Omit a turn packet and delay the next one. The state flag keeps
+    // the angular velocity continuous through both network gaps.
+    if (i === 0 || i === 81) avatar.strike("whirl", 0, 0, now)
+    player.sprint = i > 75
+    pose(now, player.sprint ? 8.9 : 3)
+    check()
+    const point = blade(claymoreTip)
+    const angle = (-2 * Math.PI * i) / 40
+    assert.ok(point.x * Math.sin(angle) + point.z * Math.cos(angle) > 2.25)
+    assert.equal(avatar.heading, 0)
+  }
+  player.spinning = false
+  pose(7.12)
+  assert.ok(!avatar.whirling)
+  assert.ok(blade(claymoreTip).y > 2.5)
+  const slam = strikeTiming("plunge", 0)
+  avatar.strike("plunge", 0, 0, 8)
+  pose(8 + 0.2 * slam.seconds)
+  assert.ok(blade(claymoreTip).y > 3)
+  pose(8 + slam.contact * slam.seconds)
+  check()
+  assert.ok(blade(claymoreTip).y < 0.15)
+  player.climbing = true
+  pose(9)
+  assert.ok(!avatar.greatsword.isVisible)
+})
+
+test("a whirl ribbon waits for the equip snapshot and expires if it never arrives", (t) => {
+  const { avatar, player, pose, mesh } = rig(t, 0)
+  const effects = createEffects(avatar.greatsword.material!)
+  const spin = { kind: "whirl", id: "me", variant: 0, yaw: 0 } as const
+  const frame = (now: number) => {
+    pose(now)
+    effects.update(now)
+  }
+  effects.play(spin, avatar, 2)
+  frame(2.01)
+  frame(2.04)
+  assert.equal(mesh("whirl arc").isVisible, false)
+  frame(2.16)
+  assert.ok(!avatar.whirling)
+  assert.equal(mesh("whirl arc"), null)
+  effects.play(spin, avatar, 3)
+  frame(3.01)
+  player.weapon = 5
+  player.spinning = true
+  frame(3.05)
+  frame(3.07)
+  assert.ok(mesh("whirl arc").isVisible)
+  player.stunned = true
+  frame(3.08)
+  assert.ok(!avatar.whirling)
+  assert.equal(mesh("whirl arc"), null)
+})
+
+test("the plunge shockwave waits for the server contact, including a drop from height", (t) => {
+  const { avatar, player, pose, scene } = rig(t, 5)
+  const effects = createEffects(avatar.greatsword.material!)
+  player.jump = 3
+  effects.play({ kind: "plunge", id: "me", variant: 0, yaw: 0 }, avatar, 2)
+  for (let i = 0; i < 75; i++) {
+    pose(2 + i / 60)
+    effects.update(2 + i / 60)
+    assert.equal(scene.getMeshByName("plunge shockwave"), null)
+  }
+  const at = { x: -7, y: 5, z: 46 }
+  effects.play({ kind: "impact", id: "", attack: "plunge", at, hit: false }, undefined, 3.3)
+  effects.update(3.4)
+  const wave = scene.getMeshByName("plunge shockwave")!
+  assert.equal(wave.position.x, at.x)
+  assert.equal(wave.position.z, at.z)
+  assert.ok(wave.position.y > at.y && wave.position.y < at.y + 0.1)
+  const radius = wave.scaling.x
+  effects.update(3.6)
+  assert.ok(wave.scaling.x > radius)
+  effects.update(4)
+  assert.ok(wave.isDisposed())
+})
+
+test("normal bombs wind up, follow the shared arc, stop at the fuse and explode only on impact events", (t) => {
+  const { avatar, scene, pose, mesh } = rig(t, 6)
+  const effects = createEffects(avatar.bomb.material!)
+  const baseline = scene.meshes.length
+  const origin = { x: 2, y: 3, z: 4 },
+    velocity = { x: 0, y: 6, z: 29 }
+  const id = "normal"
+  effects.play({ kind: "throw", id: "me", charged: false }, avatar, 2)
+  pose(2 + (BOMB_THROW_MS - 1) / 1000)
+  assert.ok(avatar.bomb.isVisible)
+  const launch = 2 + BOMB_THROW_MS / 1000
+  effects.play({ kind: "bomb", id, owner: "me", charged: false, origin, velocity }, avatar, launch)
+  pose(launch + 0.02)
+  assert.ok(!avatar.bomb.isVisible)
+  effects.update(launch + 0.25)
+  const flying = mesh("thrown grenade")
+  const point = bombPosition(origin, velocity, 0.25, false)
+  assert.deepEqual(flying.position.asArray(), [point.x, point.y, point.z])
+  const at = bombPosition(origin, velocity, 0.5, false)
+  effects.play({ kind: "fuse", at, id, age: 0.5 }, undefined, launch + 0.5)
+  const fuse = mesh("live fuse")
+  effects.update(launch + 0.57)
+  const initial = fuse.scaling.x
+  effects.update(launch + 1.46)
+  assert.equal(flying.position.z, at.z)
+  assert.ok(fuse.scaling.x < initial)
+  assert.equal(mesh("grenade explosion"), null)
+  effects.play({ kind: "impact", attack: "bomb", id, at, hit: false }, undefined, launch + 1.5)
+  assert.ok(fuse.isDisposed() && flying.isDisposed())
+  assert.ok(mesh("grenade explosion"))
+  effects.update(launch + 2.3)
+  assert.equal(scene.meshes.length, baseline)
+})
+
+test("a primed grenade leaves immediately, stays on the sight line and never displays a fuse", (t) => {
+  const { avatar, scene, pose, mesh, player } = rig(t, 6)
+  const effects = createEffects(avatar.bomb.material!)
+  const baseline = scene.meshes.length
+  for (const step of [0.25, 0.5, 1]) {
+    const now = 2 + (BOMB_CHARGE_MS / 1000) * step
+    pose(now, 0, 2)
+    assert.equal(avatar.focus, step)
+    effects.charge(avatar)
+    effects.update(now)
+    assert.ok(mesh("bomb charge"))
+  }
+  const id = "fast",
+    origin = { x: 2, y: 3, z: 4 },
+    velocity = { x: 0, y: 0, z: 88 }
+  effects.play({ kind: "throw", id: "me", charged: true }, avatar, 5)
+  effects.play({ kind: "bomb", owner: "me", charged: true, id, origin, velocity }, avatar, 5)
+  pose(5, 0, null)
+  effects.update(5.25)
+  assert.ok(!avatar.bomb.isVisible)
+  assert.equal(mesh("bomb charge"), null)
+  assert.deepEqual(mesh("thrown grenade").position.asArray(), [2, 3, 26])
+  effects.play(
+    { kind: "impact", attack: "superBomb", id, at: { x: 2, y: 3, z: 26 }, hit: true },
+    undefined,
+    5.25,
+  )
+  assert.equal(mesh("live fuse"), null)
+  assert.equal(mesh("thrown grenade"), null)
+  assert.ok(mesh("grenade explosion"))
+  effects.update(6)
+  assert.equal(scene.meshes.length, baseline)
+  player.weapon = 0
+  pose(6)
+  assert.ok(!avatar.bomb.isVisible)
 })
 
 test("the roster accepts only exact character names and defaults older players to Shabu", () => {
@@ -774,6 +962,65 @@ poseTest("heel strikes do not snap the pelvis between multiplayer snapshots", (e
       previous = height
     }
   }
+})
+
+poseTest("a swimmer ducks below Burnham Lake and resurfaces without sinking the camera anchor", (equip) => {
+  const { avatar, player, scene, at, torso } = equip(0)
+  const floor = lakeBed(lake.x, lake.z)
+  const floating = lake.level - FLOAT_DEPTH
+  avatar.root.position.set(lake.x, floating, lake.z)
+  const ankle = scene.getTransformNodeByName("left ankle")!
+  let frame = 0
+  function swim() {
+    avatar.pose(2 + frame++ / 60, 1 / 60, 0, 0.025, floor, lake.level, player)
+    assert.equal(avatar.root.position.y, floating)
+    return at(avatar.head).y - FLOAT_DEPTH
+  }
+  for (let i = 0; i < 30; i++) swim()
+  const surface = swim()
+  const shoulderPitch = torso().x
+  assert.ok(surface > 0.4)
+  player.stance = "crouch"
+  for (let i = 0; i < 30; i++) assert.ok(Math.abs(swim() - surface) < 0.02)
+  let previous = surface
+  for (const stance of ["crawl", "stand"]) {
+    player.stance = stance
+    for (let i = 0; i < 36; i++) {
+      const head = swim()
+      assert.ok(Math.abs(head - previous) < 0.105, "a dive or recovery snapped in one frame")
+      previous = head
+      if (i === 5) assert.ok(head > -0.19 && head < 0.33)
+    }
+    if (stance === "stand") {
+      assert.ok(Math.abs(previous - surface) < 0.02)
+      assert.ok(Math.abs(torso().x - shoulderPitch) < 0.02)
+    } else {
+      assert.ok(previous < -0.23)
+      assert.ok(torso().x > shoulderPitch + 0.35)
+      const kicks: number[] = []
+      for (let i = 0; i < 80; i++) {
+        assert.ok(swim() < -0.23)
+        assert.ok(avatar.hands.every((hand) => at(hand).y < FLOAT_DEPTH))
+        kicks.push(at(ankle).y)
+      }
+      assert.ok(Math.max(...kicks) - Math.min(...kicks) > 0.2)
+    }
+  }
+  player.stance = "crawl"
+  player.weapon = 3
+  player.aiming = true
+  player.pitch = 0.15
+  for (let i = 0; i < 40; i++) swim()
+  assert.ok(swim() < -0.23)
+  const rifle = avatar.gun.computeWorldMatrix(true)
+  const grip = Vector3.TransformCoordinates(new Vector3(...foregrip), rifle)
+  assert.ok(Vector3.Distance(grip, avatar.hands[0].computeWorldMatrix(true).getTranslation()) < 0.01)
+  const bore = Vector3.TransformNormal(Vector3.Forward(), rifle).normalize()
+  assert.ok(Math.abs(bore.y - Math.sin(player.pitch)) < 0.01)
+  player.climbing = true
+  for (let i = 0; i < 36; i++) swim()
+  assert.ok(swim() > 0.35)
+  assert.ok(!avatar.gun.isVisible)
 })
 
 poseTest("the lowered stance clears the knees and a crawl keeps a supporting hand on the ground", (equip) => {

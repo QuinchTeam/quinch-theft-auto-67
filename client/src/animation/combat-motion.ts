@@ -1,6 +1,7 @@
 import { PUNCHES, spinProgress, sweepStart, type Strike } from "../../../shared/actions.js"
 import { smooth } from "../../../shared/terrain.js"
 import { cutAngles, fistPoint, mix, pulse } from "./motion.js"
+import { claymoreForm, heavyStrike } from "./heavy-motion.js"
 
 export function boxing(variant: number, t: number) {
   const hand = fistPoint(variant, t)
@@ -36,6 +37,7 @@ export function swordForm(
   sprint: number,
   air: number,
 ) {
+  if (heavyStrike(kind)) return claymoreForm(kind, variant, t)
   let weight = pulse(t, 0, 0.17, 0.69, 1)
   let advance = 0,
     bend = 0,

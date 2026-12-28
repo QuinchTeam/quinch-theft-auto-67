@@ -1,0 +1,228 @@
+.boss-hud {
+  --bar: #fa6553;
+  --shine: #ffb96b;
+  position: absolute;
+  pointer-events: none;
+  font-weight: 750;
+  color: #ffe9b5;
+  text-shadow: 0 1px 2px #021317;
+  top: 17px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: clamp(278px, 35vw, 500px);
+  font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 2px 2px #03212755);
+}
+.game.paused .boss-hud {
+  display: none;
+}
+.boss-banner {
+  background: linear-gradient(145deg, #182e31f7, #0b2025ed);
+  border-block: 1px solid #f7d589d6;
+  box-shadow: inset 0 1px #fff2;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, calc(100% - 15px) 100%, 15px 100%, 0 60%);
+  padding: 2px 15px 7px;
+}
+.boss-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  font-size: 13px;
+}
+.boss-title svg {
+  flex: none;
+  width: 26px;
+}
+.boss-title h2 {
+  margin: 0;
+  font: 700 clamp(13px, 1.27vw, 18px)/1.1 var(--display);
+}
+.boss-title span {
+  margin-left: auto;
+  white-space: nowrap;
+  color: #fff7e3;
+}
+.boss-title small {
+  opacity: 0.72;
+}
+.boss-title b {
+  font-size: 10px;
+  color: var(--shine);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.boss-meter {
+  position: relative;
+  border: 1px solid #ebce9199;
+  background: #260f1ce6;
+  padding: 2px;
+  margin-top: 1px;
+}
+.boss-meter::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), #092329 0 calc(25% + 1px));
+}
+.boss-meter progress {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  background: transparent;
+}
+.boss-meter progress::-webkit-progress-bar {
+  background: transparent;
+}
+.boss-meter progress::-webkit-progress-value {
+  background: linear-gradient(var(--shine), var(--bar) 45%, var(--bar));
+}
+.boss-meter progress::-moz-progress-bar {
+  background: linear-gradient(var(--shine), var(--bar) 45%, var(--bar));
+}
+.boss-hud:is([data-phase="Rekindling"], [data-phase="Immune"]) {
+  --bar: #54c9c7;
+  --shine: #abfff6;
+}
+.boss-hud:is([data-phase="Enraged"], [data-phase="Reborn"]) {
+  --bar: #ec3140;
+  --shine: #ff9971;
+}
+.boss-cue {
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  font-size: 12px;
+  line-height: 1.5;
+  gap: 2px;
+}
+.boss-cue span,
+.boss-cue strong {
+  position: relative;
+  padding: 1px 15px 4px;
+  color: #fffde8;
+  background: #0a252bde;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 9px 100%);
+}
+.boss-cue .winding,
+.boss-cue strong {
+  background: #591f20f5;
+  color: #ffe5b8;
+}
+.boss-cue i {
+  position: absolute;
+  background: #ffd27c;
+  bottom: 1px;
+  left: 9px;
+  right: 9px;
+  height: 2px;
+  transform-origin: left;
+}
+@media (max-width: 965px) {
+  .boss-hud {
+    left: 240px;
+    width: calc(100vw - 526px);
+    transform: none;
+  }
+  .boss-title small {
+    display: none;
+  }
+}
+@media (max-width: 855px) {
+  .boss-title {
+    min-height: 25px;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .boss-title svg {
+    width: 21px;
+  }
+  .boss-title h2 {
+    font-size: 12px;
+  }
+  .boss-title b {
+    font-size: 9px;
+  }
+  .boss-banner {
+    padding: 1px 11px 5px;
+  }
+  .boss-cue {
+    font-size: 11px;
+  }
+  .boss-meter progress {
+    height: 5px;
+  }
+}
+@media (max-width: 805px) {
+  .boss-hud {
+    left: 240px;
+    width: min(335px, 100vw - 260px);
+  }
+  .game:has(.boss-hud) .chat {
+    top: 93px;
+  }
+}
+@media (max-width: 700px), (max-height: 540px) {
+  .boss-hud {
+    top: 10px;
+    left: 174px;
+    width: min(319px, 100vw - 184px);
+    transform: none;
+  }
+  .game:has(.boss-hud) .chat {
+    top: 84px;
+  }
+}
+@media (max-width: 449px) {
+  .boss-title {
+    flex-wrap: wrap;
+    gap: 1px 4px;
+    justify-content: center;
+  }
+  .boss-title h2 {
+    font-size: 11px;
+  }
+  .boss-title svg {
+    width: 17px;
+  }
+  .boss-title span {
+    margin-left: 0;
+  }
+  .boss-title small {
+    display: inline;
+  }
+  .boss-cue {
+    font-size: 10px;
+    flex-wrap: wrap;
+  }
+  .boss-cue span,
+  .boss-cue strong {
+    padding-inline: 10px;
+  }
+  .game:has(.boss-hud) .chat {
+    top: 118px;
+  }
+}
+@media (max-width: 379px) {
+  .boss-title svg,
+  .boss-title small {
+    display: none;
+  }
+  .boss-title h2 {
+    width: 100%;
+    font-size: 10px;
+    text-align: center;
+  }
+  .boss-title b {
+    letter-spacing: 0;
+  }
+  .boss-cue span,
+  .boss-cue strong {
+    padding-inline: 9px;
+  }
+  .game:has(.boss-hud) .chat {
+    top: 129px;
+  }
+}

@@ -15,6 +15,8 @@ import { beacons } from "./world/props/beacons.js"
 import type { BeaconView } from "../../shared/battle.js"
 import { orbitFrame, INITIAL_ALPHA, INITIAL_BETA, viewAngles, walkDirection } from "./camera/orbit.js"
 import { ranged, type Effect } from "../../shared/actions.js"
+import type { BossEffect } from "../../shared/bosses.js"
+import { createBosses } from "./bosses/index.js"
 import { createEffects } from "./effects/combat.js"
 import { weather } from "./effects/mountain-weather.js"
 import { createRapids } from "./world/water/cascades.js"
@@ -160,6 +162,7 @@ export function mountScene(
   const rapids = createRapids(waters.contacts)
   const atmosphere = weather(scene, software)
   const effects = createEffects(character, waters.contacts.impact)
+  const bosses = createBosses(scene, software)
   const { fire, glow } = createCamp(scene, stone)
   // Render the sky after opaque terrain so hidden clouds skip fragment shading.
   const sky = createHorizon(scene)
@@ -205,10 +208,12 @@ export function mountScene(
   let backdrop = false
   let submitted = false
   let nextPaint = 0
+  let ready = false
   const removeEffect = room.onMessage("effect", (event: Effect) => {
     const actor = avatars.get("owner" in event ? event.owner : event.id)
     effects.play(event, actor)
   })
+  const removeBossEffect = room.onMessage("boss", (event: BossEffect) => bosses.play(event))
   let stanceDrop = 0
   let reach = 1
   let lastLook = 0,
@@ -506,6 +511,7 @@ export function mountScene(
     } else carFootprint.set(0, 0, 0, 0)
     for (const material of receivers) material.setVector4("carFootprint", carFootprint)
     if (sightings) showBeacons(sightings.current, hero, now)
+    bosses.update(state, hero, now, dt)
     showSmokey(hero.x, hero.z, now, hero.y, state.drift)
     showFootball(hero.x, hero.z, state, blend)
     atmosphere(hero.x, hero.y, hero.z, now)
@@ -550,6 +556,10 @@ export function mountScene(
     }
     scene.render()
     drawNames(avatars, cars, now)
+    if (!ready) {
+      ready = true
+      room.send("ready")
+    }
     if (backdrop) nextPaint = performance.now() / 1000 + 0.35
   })
   function view(sighting = false) {
@@ -598,6 +608,8 @@ export function mountScene(
     },
     dispose() {
       removeEffect()
+      removeBossEffect()
+      bosses.dispose()
       labels.replaceChildren()
       window.removeEventListener("resize", resize)
       camera.detachControl()

@@ -13,6 +13,8 @@ import {
   type SummonSignal,
 } from "../shared/battle.js"
 import { waterLevel } from "../shared/baguio/water.js"
+import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
+import type { Encounters } from "./bosses/index.js"
 import { insideWorld, spawns } from "../shared/world.js"
 import { elevation } from "../shared/terrain.js"
 import { footing } from "../shared/surfaces.js"
@@ -47,12 +49,14 @@ export class Battle implements CombatHooks {
     private state: WorldState,
     private send: Send,
     private reset: (id: string, point: Position) => void,
+    private encounters?: Encounters,
   ) {}
 
   *targets(): Iterable<CombatTarget> {
     for (const [id, { x, y, z }] of this.beacons) {
       yield { kind: "spawn", id, x, y, z, radius: beaconRadius, height: beaconHeight }
     }
+    if (this.encounters) yield* this.encounters.targets()
   }
 
   refresh(id: string) {
@@ -94,6 +98,9 @@ export class Battle implements CombatHooks {
     // can start a cast, so late heartbeats cannot restart a cancelled one.
     if (phase === "start") {
       if (cast) this.endCast(id)
+      if (p.stunned) return
+      const site = bossZone(p)
+      if (site) return this.message(id, "Leave the " + bossSpecs[site].name + " zone to set a spawn point.")
       const y = feet(p)
       if (!stable(p, y)) return this.message(id, "Stand on dry ground to set a spawn point.")
       this.held.set(id, { start: now, last: now, x: p.x, y, z: p.z })
@@ -113,7 +120,7 @@ export class Battle implements CombatHooks {
     const y = feet(p)
     const moved = Math.hypot(p.x - cast.x, p.z - cast.z, y - cast.y) > 0.22
     const silence = now - cast.last
-    if (moved || !stable(p, y) || silence >= summonMs) {
+    if (moved || p.stunned || bossZone(p) || !stable(p, y) || silence >= summonMs) {
       this.endCast(id)
       return this.message(id, "Spawn cancelled. Stand still and hold V.")
     }
@@ -150,8 +157,18 @@ export class Battle implements CombatHooks {
   hit(owner: string, target: CombatTarget, attack: Attack) {
     const { id } = target
     const attacker = this.state.players.get(owner)
+    if (!attacker) return
+    if (target.kind === "boss" || target.kind === "minion") {
+      const points = this.encounters?.hit(owner, target, attack)
+      if (points) {
+        const lethal =
+          target.kind === "boss" ? this.state.bosses.get(id)?.move === "dead" : !this.state.hazards.has(id)
+        this.send(owner, { kind: "hit", points, lethal, beacon: false })
+      }
+      return
+    }
     const p = this.state.players.get(id)
-    if (id === owner || !attacker || !p) return
+    if (id === owner || !p) return
     const beacon = target.kind === "spawn"
     const body = beacon ? this.beacons.get(id) : p
     if (!body) return
@@ -172,13 +189,26 @@ export class Battle implements CombatHooks {
       }
       return
     }
-    if (!lethal) {
+    if (lethal) attacker.kills++
+    this.resolve(id, p, attacker.name)
+  }
+
+  damageFromBoss(kind: BossKind, id: string, amount: number) {
+    const p = this.state.players.get(id)
+    if (!p) return false
+    p.health = Math.max(0, p.health - amount)
+    return this.resolve(id, p, bossSpecs[kind].name)
+  }
+
+  // Return true only if this is still the same life. A lethal knockback
+  // or stun must not follow the player to their respawn point.
+  private resolve(id: string, p: Player, attacker: string) {
+    if (p.health > 0) {
       if (!this.recovering.has(id)) this.recovering.set(id, 0)
-      return
+      return true
     }
-    attacker.kills++
     p.deaths++
-    post(this.state, attacker.name, "kill", p.name)
+    post(this.state, attacker, "kill", p.name)
     const home = this.beacons.get(id)
     const { x, y, z } = home ?? this.camp(id)
     this.reset(id, { x, y, z })
@@ -196,14 +226,19 @@ export class Battle implements CombatHooks {
       climbing: false,
       sprint: false,
       aiming: false,
+      stunned: false,
+      burning: false,
+      spinning: false,
       car: "",
+      leavingCar: false,
       ride: "",
       rideSeat: -1,
       ridingLift: false,
       liftCall: false,
     })
     this.checkAt = 0
-    this.message(id, attacker.name + " killed you. Respawned " + (home ? "at your spawn point." : "at camp."))
+    this.message(id, attacker + " killed you. Respawned " + (home ? "at your spawn point." : "at camp."))
+    return false
   }
 
   step(ms: number, now: number) {

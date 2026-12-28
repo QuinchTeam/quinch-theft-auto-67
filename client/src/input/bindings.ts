@@ -1,12 +1,13 @@
 import type { WorldConnection } from "../network/room.js"
 import type { mountScene } from "../scene.js"
-import { CHANNEL_MS, ranged, type Stance, type Weapon } from "../../../shared/actions.js"
+import { BOMB_THROW_MS, CHANNEL_MS, ranged, type Stance, type Weapon } from "../../../shared/actions.js"
 import { boardingCar } from "../../../shared/driving.js"
 import type { SummonSignal } from "../../../shared/battle.js"
 import { nearFire } from "../../../shared/world.js"
 import { prompt } from "./interaction.js"
+import { WheelGesture, type WheelState } from "./weapon-wheel.js"
 
-export type GameOverlay = "menu" | "map" | "characters" | "scores"
+export type GameOverlay = "menu" | "map" | "characters" | "scores" | "weapons"
 export type ChatMode = "scroll" | "write" | null
 
 export function bindGame(
@@ -17,14 +18,18 @@ export function bindGame(
   showDraw: (active: boolean) => void,
   showScope: (active: boolean) => void,
   showChat: (mode: ChatMode) => void,
+  showWheel: (state: WheelState) => void = () => {},
 ) {
   const events = new AbortController()
   const { signal } = events
   const keys = new Set<string>()
+  const pad = new Set<string>()
   let stance: Stance = "stand"
-  let weapon: Weapon = 0
+  let weapon = (room.state?.players?.get(room.sessionId)?.weapon ?? 0) as Weapon
+  let wheel: WheelGesture | undefined
   let held = false
   let trigger = 0
+  let throwingUntil = 0
   let channel: number | undefined
   let summoning: number | undefined
   let paused: GameOverlay | null = null
@@ -34,6 +39,7 @@ export function bindGame(
   let hadLock = false
   let capturing = false
   let firstMotion = false
+  let lockWarp: { x: number; y: number } | undefined
   const touches = new Map<number, PointerEvent>()
   // The server already measures movement. Report local interactions such as
   // looking around, typing or reading the map only on real input edges.
@@ -76,7 +82,7 @@ export function bindGame(
   }
   function use() {
     const p = local()
-    if (paused || chat || !p) return
+    if (paused || chat || !p || p.stunned) return
     if (p.ride) return send("use")
     if (seated()) return
     if (world.scoped()) return scope(false)
@@ -107,43 +113,51 @@ export function bindGame(
   }
   function canAct() {
     const me = local()
-    return !!me && !paused && !chat && !seated() && !world.scoped() && !me.climbing
+    return !!me && !paused && !chat && !seated() && !world.scoped() && !me.climbing && !me.stunned
   }
   function fire(down: boolean) {
-    if (down === held || (down && !canAct())) return
+    if (down === held || (down && (!canAct() || (weapon === 6 && performance.now() < throwingUntil)))) return
     held = down
     if (down) {
-      if (weapon === 1 || weapon === 4) onDraw(true)
+      if (weapon === 1 || weapon === 4 || weapon === 6) onDraw(true)
       attack("down")
     } else {
-      attack("up")
+      if (canAct()) attack("up")
+      else send("stop")
       onDraw(false)
     }
   }
-  function equip(next: Weapon) {
-    if (paused || chat || seated() || world.scoped()) return
+  function openWheel(pressed = false) {
+    if (!canAct()) return
+    wheel = new WheelGesture(weapon, pressed, showWheel)
+    menu(true, "weapons")
+  }
+  function closeWheel(next: Weapon | null = null) {
+    if (!wheel) return
+    menu(false)
+    if (next === null || !canAct()) return
     weapon = next
-    held = false
-    onDraw(false)
     send("equip", { weapon })
   }
   function summon(phase: Exclude<SummonSignal, "held">) {
     if (phase === "start" ? !canAct() : summoning === undefined) return
     send("summon", { phase })
     window.clearInterval(summoning)
-    summoning = phase === "start" ? window.setInterval(() => send("summon", { phase: "held" }), 250) : undefined
+    summoning =
+      phase === "start" ? window.setInterval(() => send("summon", { phase: "held" }), 250) : undefined
   }
-  const axis = (letter: string, arrow: string) => Number(keys.has(letter) || keys.has(arrow))
+  const axis = (letter: string, arrow: string) =>
+    Number(keys.has(letter) || keys.has(arrow) || pad.has(letter))
   function axes() {
     const reverse = axis("s", "arrowdown")
     return {
       x: axis("d", "arrowright") - axis("a", "arrowleft"),
-      z: local()?.car && reverse ? -1 : axis("w", "arrowup") - reverse,
+      z: local()?.car && reverse ? -1 : (pad.has("run") ? 1 : axis("w", "arrowup")) - reverse,
     }
   }
   function climb() {
     const me = local()
-    if (paused || chat || !me || me.ride || me.ridingLift || world.scoped()) return
+    if (paused || chat || !me || me.stunned || me.ride || me.ridingLift || world.scoped()) return
     held = false
     onDraw(false)
     stance = "stand"
@@ -154,21 +168,21 @@ export function bindGame(
     send("climb", { ...world.view(), wall: axes() })
   }
   function jump() {
-    if (paused || chat || seated() || world.scoped() || local()?.climbing) return
+    if (!canAct()) return
     move(true)
     send("jump")
   }
 
   function move(force = false) {
     const me = local()
-    if (paused || chat || !me || me.ride || me.ridingLift) return
+    if (paused || chat || !me || me.stunned || me.ride || me.ridingLift) return
     if (me.car && room.state.cars.get(me.car)?.driver !== room.sessionId) {
       active = false
       return
     }
     const wall = axes()
     const { x, z } = wall
-    const brake = keys.has("b")
+    const brake = keys.has("b") || pad.has("b")
     const moving = !!(x || z || held || brake)
     if (world.scoped() && moving) scope(false)
     if (force || moving || active)
@@ -179,15 +193,20 @@ export function bindGame(
         trigger: held ? trigger : 0,
         wall,
         brake,
-        sprint: keys.has("shift"),
-        stance,
+        sprint: keys.has("shift") || pad.has("run"),
+        stance: pad.has("dive") ? "crawl" : stance,
       })
     active = moving
   }
-  function clear() {
+  function clear(reason?: "stun" | "weapons" | "respawn") {
     summon("cancel")
     if (world.scoped()) scope(false)
-    keys.clear()
+    // Only the stun leaves the touch pad mounted to receive its releases.
+    if (reason !== "stun") pad.clear()
+    if (reason === "weapons") {
+      for (const key of keys) if (!wheelMovement(key)) keys.delete(key)
+    } else if (reason !== "stun") keys.clear()
+    throwingUntil = 0
     held = false
     touches.clear()
     active = false
@@ -199,6 +218,7 @@ export function bindGame(
       return
     capturing = true
     firstMotion = true
+    lockWarp = undefined
     try {
       await canvas.requestPointerLock?.()
     } catch {
@@ -217,8 +237,7 @@ export function bindGame(
     if (next) {
       clear()
       // Releasing the pointer for chat must not request the pause menu.
-      hadLock = false
-      if (document.pointerLockElement === canvas) document.exitPointerLock()
+      unlock()
     } else {
       canvas.focus({ preventScroll: true })
       if (document.hasFocus()) void capture()
@@ -227,10 +246,18 @@ export function bindGame(
   function finishChat() {
     openChat(alt ? "scroll" : null)
   }
+  function unlock() {
+    hadLock = false
+    lockWarp = undefined
+    if (document.pointerLockElement === canvas) document.exitPointerLock()
+  }
   function menu(open: boolean, page: GameOverlay = "menu") {
     if (open && paused) {
       // Releasing pointer lock also requests the menu. Preserve a map that is already open.
-      if (page !== "menu" && paused !== page) {
+      if ((page !== "menu" || wheel) && paused !== page) {
+        keys.clear()
+        wheel = undefined
+        unlock()
         paused = page
         onMenu(paused)
       }
@@ -238,28 +265,30 @@ export function bindGame(
     }
     if (!open && !paused) return
     paused = open ? page : null
+    if (paused !== "weapons") wheel = undefined
     onMenu(paused)
     world.pause(open ? "overlay" : null)
     if (open) {
       alt = false
       chat = null
       showChat(null)
-      clear()
-      if (document.pointerLockElement === canvas) document.exitPointerLock()
+      clear(wheel ? "weapons" : undefined)
+      if (!wheel?.state.held) unlock()
     } else {
       canvas.focus({ preventScroll: true })
-      void capture()
+      if (document.hasFocus()) void capture()
     }
   }
   document.addEventListener(
     "pointerlockchange",
     () => {
       if (document.pointerLockElement === canvas) {
-        if (paused || chat) document.exitPointerLock()
+        if ((paused && !wheel?.state.held) || chat) unlock()
         else hadLock = true
       } else if (hadLock) {
         hadLock = false
-        menu(true)
+        if (wheel) closeWheel()
+        else menu(true)
       }
     },
     { signal },
@@ -270,6 +299,18 @@ export function bindGame(
       const key = event.key.toLowerCase()
       if (!event.repeat) activity()
       if (event.isComposing) return
+      if (wheel) {
+        if (event.metaKey || event.ctrlKey || event.altKey) return
+        event.preventDefault()
+        if (event.repeat) return
+        if (wheelMovement(key)) keys.add(key)
+        else if (key === "escape" || key === "r") closeWheel()
+        else if (key === "enter" || key === " ") closeWheel(wheel.state.selected)
+        else if (key === "arrowleft" || key === "arrowup" || (key === "tab" && event.shiftKey))
+          wheel.cycle(-1)
+        else if (key === "arrowright" || key === "arrowdown" || key === "tab") wheel.cycle(1)
+        return
+      }
       if (!paused && key === "alt" && !event.ctrlKey) {
         event.preventDefault()
         alt = true
@@ -308,10 +349,19 @@ export function bindGame(
       if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright", "tab"].includes(key))
         event.preventDefault()
       if (event.repeat) return
-      keys.add(key)
+      // Keep physical movement keys current through a stun. move() suppresses
+      // packets until the first frame after recovery. Attacks need a new press.
+      if (wheelMovement(key) || ["b", "arrowup", "arrowleft", "arrowdown", "arrowright"].includes(key)) {
+        keys.add(key)
+        return move(true)
+      }
+      if (local()?.stunned) return
+      if (key === "r") {
+        event.preventDefault()
+        return openWheel(true)
+      }
       if (key === "e") use()
       if (key === "f") climb()
-      if (key === "shift" || movementKey(key)) move(true)
       if (seated() || world.scoped()) return
       if (key === "v" && !local()?.climbing) summon("start")
       if (key === " ") jump()
@@ -320,11 +370,6 @@ export function bindGame(
         stance = stance === next ? "stand" : next
         move(true)
       }
-      const digit = event.code.match(/^Digit([1-4])$/)?.[1] ?? key
-      if (/^[1-4]$/.test(digit) || event.code === "Backquote" || key === "`") {
-        event.preventDefault()
-        equip((Number(digit) || 0) as Weapon)
-      }
     },
     { signal },
   )
@@ -332,17 +377,32 @@ export function bindGame(
     "keyup",
     (event) => {
       const key = event.key.toLowerCase()
+      if (key === "r" && wheel?.state.held) {
+        const result = wheel.release()
+        if (result === undefined) unlock()
+        else closeWheel(result)
+        return
+      }
       if (key === "v") summon("release")
       if (key === "alt" && alt) {
         event.preventDefault()
         alt = false
         if (chat === "scroll") openChat(null)
       }
-      if (keys.delete(key) && (key === "shift" || movementKey(key))) move(true)
+      if (keys.delete(key)) move(true)
     },
     { signal },
   )
   canvas.addEventListener("contextmenu", (e) => e.preventDefault(), { signal })
+  window.addEventListener(
+    "wheel",
+    (event) => {
+      if (!wheel || !event.deltaY) return
+      event.preventDefault()
+      wheel.cycle(Math.sign(event.deltaY))
+    },
+    { signal, passive: false },
+  )
   canvas.addEventListener(
     "pointerdown",
     (event) => {
@@ -365,6 +425,12 @@ export function bindGame(
   canvas.addEventListener(
     "mousedown",
     (event) => {
+      if (wheel) {
+        event.preventDefault()
+        if (event.button === 0 || event.button === 2)
+          closeWheel(event.button === 0 ? wheel.state.selected : null)
+        return
+      }
       if (event.button !== 0 || held || touches.size || !canAct()) return
       event.preventDefault()
       void capture()
@@ -397,14 +463,22 @@ export function bindGame(
     "mousemove",
     (event) => {
       if (!event.movementX && !event.movementY) return
-      // Chromium can report a warp to the origin on either side of
-      // pointerlockchange. Discard that single delta when recapturing.
+      // Chromium may repeat the exact cursor reset on a button edge after
+      // pointerlockchange. A different delta immediately resumes camera input.
+      const origin = event.clientX === 0 && event.clientY === 0
+      const reset = event.movementX === -event.clientX && event.movementY === -event.clientY
       if (firstMotion) {
         firstMotion = false
-        const origin = !document.pointerLockElement && event.clientX === 0 && event.clientY === 0
-        if (origin || (event.movementX === -event.clientX && event.movementY === -event.clientY)) return
+        if ((!document.pointerLockElement && origin) || reset) {
+          lockWarp = { x: event.movementX, y: event.movementY }
+          return
+        }
+      } else if (lockWarp) {
+        if ((origin || reset) && event.movementX === lockWarp.x && event.movementY === lockWarp.y) return
+        lockWarp = undefined
       }
       activity()
+      if (wheel?.state.held) return wheel.flick(event.movementX, event.movementY)
       if (!paused && !chat && !touches.size) world.look(event.movementX, event.movementY)
     },
     { signal },
@@ -413,6 +487,7 @@ export function bindGame(
     "blur",
     () => {
       alt = false
+      if (wheel) closeWheel()
       if (chat === "scroll") openChat(null)
       if (!paused) clear()
     },
@@ -441,10 +516,24 @@ export function bindGame(
   return {
     menu,
     fire,
+    windUpBomb() {
+      if (weapon !== 6 || !canAct()) return false
+      // An extra press in flight before the wind-up acknowledgement was
+      // rejected by the server. Do not keep displaying a second charge.
+      if (held) {
+        held = false
+        onDraw(false)
+      }
+      throwingUntil = performance.now() + BOMB_THROW_MS
+      return true
+    },
     summon,
-    cycleWeapon: () => equip(((weapon + 1) % 5) as Weapon),
-    reset() {
-      clear()
+    openWheel,
+    highlightWeapon: (slot: Weapon) => wheel?.select(slot),
+    closeWheel,
+    reset(reason: "stun" | "respawn" = "respawn") {
+      if (wheel) closeWheel()
+      clear(reason)
       stance = "stand"
       weapon = (local()?.weapon ?? 0) as Weapon
     },
@@ -454,8 +543,9 @@ export function bindGame(
     climb,
     jump,
     walk(key: string, down: boolean) {
-      if (down && !paused && !chat) keys.add(key)
-      else keys.delete(key)
+      if (!down && !pad.has(key)) return
+      if (down && !paused && !chat) pad.add(key)
+      else pad.delete(key)
       move(true)
     },
     dispose() {
@@ -468,6 +558,6 @@ export function bindGame(
   }
 }
 
-function movementKey(key: string) {
-  return ["w", "a", "s", "d", "b", "arrowup", "arrowleft", "arrowdown", "arrowright"].includes(key)
+function wheelMovement(key: string) {
+  return key === "shift" || key === "w" || key === "a" || key === "s" || key === "d"
 }

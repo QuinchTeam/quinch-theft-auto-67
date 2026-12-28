@@ -14,6 +14,7 @@ import { surveyedElevation, inland, randomSequence, trees, elevation } from "../
 import { estateEdge, mallX } from "../../../../shared/moa/site.js"
 import { byTheBay, floorNames, mallDestinations, mallEntry, mallLevel, mallView } from "./mall-directory.js"
 import { paintMall, paintMallGuide } from "./mall-map.js"
+import { bossSites, paintBosses, pickBoss } from "./boss-map.js"
 import { mallOverlay } from "./mall-overlay.js"
 import { availableCar, seatCount } from "../../../../shared/driving.js"
 import { cityCenter, cityPins, destinations, districtMap, paintBaguio, paintGuide } from "./baguio-map.js"
@@ -206,12 +207,14 @@ const placesByName = new Map<string, Point>([
   ...destinations,
   ...metroDestinations,
   ...manilaDestinations,
-  ...[...islandDestinations, ...mountainStops].map((p) => [p.name, p] as const),
+  ...[...islandDestinations, ...mountainStops, ...bossSites].map((p) => [p.name, p] as const),
 ])
 export function pickIsland(u: number, v: number) {
   const x = centre.x + (u - 0.5) * 2 * extent,
     z = centre.z + (0.5 - v) * 2 * extent
   const distance = (p: Point) => Math.hypot(x - p.x, z - p.z)
+  const boss = pickBoss(x, z)
+  if (boss) return boss
   const site = sites.reduce((a, b) => (distance(a.point) < distance(b.point) ? a : b))
   const turnout = accessStops.reduce((a, b) => (distance(a) < distance(b) ? a : b))
   if (distance(turnout) < Math.min(48, distance(site.point))) return turnout.name
@@ -560,6 +563,7 @@ export function createMap(
       }
     }
 
+    if (!moa) paintBosses(ctx, room.state, px, py, scale, full && !district, district)
     if (moa || (!full && inMall)) inside.directions(ctx, me, here, floor, selected, full, px, py)
     let destination = moa && target && target.floor !== floor ? undefined : placesByName.get(selected)
     let nearest = Infinity

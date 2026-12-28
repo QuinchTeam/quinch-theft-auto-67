@@ -1,6 +1,8 @@
 import {
   BEAM_RANGE,
   BLAST_RADIUS,
+  BOMB_RADIUS,
+  PLUNGE_RADIUS,
   HIT_HEIGHT,
   HIT_RADIUS,
   PUNCHES,
@@ -38,11 +40,13 @@ type Contacts = { struck: Set<string> }
 export type Flight = Missile & Contacts & { age: number }
 export type Swing = Extract<Effect, { kind: Strike }> & Contacts & { start: number; last: number }
 
-function opponents(owner: string, { players, hooks }: Battlefield) {
+export function opponents(owner: string, { players, hooks }: Battlefield) {
   const targets: CombatTarget[] = []
   // A blast, beam or melee contact can destroy the victim's beacon as
   // it kills them. Resolve that destruction before picking their respawn.
-  if (hooks) for (const target of hooks.targets()) if (target.id !== owner) targets.push(target)
+  if (hooks)
+    for (const target of hooks.targets())
+      if (target.kind !== "spawn" || target.id !== owner) targets.push(target)
   for (const [id, p] of players) {
     if (id === owner) continue
     targets.push({
@@ -69,7 +73,7 @@ function hit(field: Battlefield, owner: string, target: CombatTarget, attack: At
   field.hooks?.hit(owner, target, attack)
 }
 
-function muzzle(p: Player, stance: Stance) {
+export function muzzle(p: Player, stance: Stance) {
   const floor = feet(p)
   return {
     x: p.x,
@@ -141,6 +145,36 @@ export function fireBeam(
   if (wall !== Infinity) field.emit({ kind: "impact", attack: "beam", id, at: end, hit: false })
 }
 
+export function blast(
+  field: Battlefield,
+  owner: string,
+  attack: "orb" | "plunge" | "bomb" | "superBomb",
+  at: Position,
+  from: Position,
+  targets = opponents(owner, field),
+  direct?: CombatTarget,
+) {
+  const reach = attack === "orb" ? BLAST_RADIUS : attack === "plunge" ? PLUNGE_RADIUS : BOMB_RADIUS
+  const push = attack === "orb" ? 1.25 : attack === "superBomb" ? 4.5 : 2.8
+  let found = false
+  for (const target of targets) {
+    const dx = target.x - at.x,
+      dz = target.z - at.z
+    const dy = Math.max(0, target.y - at.y, at.y - target.y - target.height)
+    const radius = Math.hypot(dx, dz)
+    if (target !== direct) {
+      if (Math.hypot(Math.max(0, radius - target.radius), dy) > reach) continue
+      const y = Math.max(target.y + target.height / 2, waterLevel(target.x, target.z, target.y) + 0.12)
+      const delta = { x: target.x - from.x, y: y - from.y, z: target.z - from.z }
+      if (barrier(from, delta, 0, 1) !== Infinity) continue
+    }
+    const power = push / Math.max(0.3, radius)
+    hit(field, owner, target, attack, dx * power, dz * power)
+    found = true
+  }
+  return found
+}
+
 function explode(
   field: Battlefield,
   a: Flight,
@@ -151,19 +185,7 @@ function explode(
   // Start just outside the impacted surface. A blast against a wall must hurt
   // nearby players on this side without reaching anyone in the next room.
   const from = arrowPosition(a.origin, a.velocity, Math.max(0, a.age - 0.002))
-  for (const target of targets) {
-    const dx = target.x - at.x,
-      dz = target.z - at.z
-    const dy = Math.max(0, target.y - at.y, at.y - target.y - target.height)
-    const radius = Math.hypot(dx, dz)
-    if (target !== direct) {
-      if (Math.hypot(Math.max(0, radius - target.radius), dy) > BLAST_RADIUS) continue
-      const delta = { x: target.x - from.x, y: target.y + target.height / 2 - from.y, z: target.z - from.z }
-      if (barrier(from, delta, 0, 1) !== Infinity) continue
-    }
-    const power = 1.25 / Math.max(0.3, radius)
-    hit(field, a.owner, target, "orb", dx * power, dz * power)
-  }
+  blast(field, a.owner, "orb", at, from, targets, direct)
 }
 
 export function advanceMissile(a: Flight, dt: number, field: Battlefield) {
@@ -204,9 +226,13 @@ function clearPath(p: Player, target: CombatTarget, dx: number, dz: number) {
   // A swimmer's feet may be several metres above the riverbed. Check the
   // strike at the visible torso, just above the surface for both swimmers.
   const base = afloat(p.x, p.z, feet(p))
-  if (Math.abs(target.y - base) > 2.05) return false
+  const large = target.kind === "boss" || target.kind === "minion"
+  if (target.y - base > 2.05 || base - target.y > (large ? target.height : 2.05)) return false
   const y = Math.max(base + 0.92, waterLevel(p.x, p.z, base) + 0.16)
-  const end = Math.max(target.y + 0.92, waterLevel(target.x, target.z, target.y) + 0.16)
+  const end = Math.max(
+    large ? Math.min(target.y + target.height, Math.max(y, target.y + 0.92)) : target.y + 0.92,
+    waterLevel(target.x, target.z, target.y) + 0.16,
+  )
   return barrier({ x: p.x, y, z: p.z }, { x: dx, y: end - y, z: dz }, 0, 0.97) === Infinity
 }
 
@@ -219,18 +245,19 @@ export function advanceStrike(swing: Swing, now: number, p: Player, field: Battl
   const before = swing.last
   swing.last = t
   const dash = kind === "dash" || kind === "airDash"
-  const sweep = kind === "spin" && t > 0.4
+  const whirl = kind === "whirl"
+  const sweep = whirl || (kind === "spin" && t > 0.4)
   if (!dash && !sweep && (t < timing.contact || before >= timing.contact)) return true
   const fist = kind === "punch" ? PUNCHES[variant] : null
-  const arcStart = spinProgress(before),
-    arcEnd = spinProgress(t)
-  const yaw = swing.yaw + (sweep ? sweepStart - Math.PI * (arcStart + arcEnd) : 0)
+  const arcStart = whirl ? before : spinProgress(before),
+    arcEnd = whirl ? Math.min(1, t) : spinProgress(t)
+  const yaw = swing.yaw + (sweep ? (whirl ? 0 : sweepStart) - Math.PI * (arcStart + arcEnd) : 0)
   const x = Math.sin(yaw),
     z = Math.cos(yaw)
-  const reach = fist?.reach ?? (sweep ? 2.78 : dash ? 2.65 : 2.38)
+  const reach = fist?.reach ?? (whirl || kind === "cleave" ? 3.65 : sweep ? 2.78 : dash ? 2.65 : 2.38)
   const spread = sweep
     ? Math.cos(Math.min(Math.PI, 0.28 + Math.PI * (arcEnd - arcStart)))
-    : kind === "cut"
+    : kind === "cleave" ? -0.08 : kind === "cut"
       ? 0.18
       : fist?.name === "hook"
         ? 0.34
@@ -240,10 +267,10 @@ export function advanceStrike(swing: Swing, now: number, p: Player, field: Battl
     const dx = other.x - p.x,
       dz = other.z - p.z
     const distance = Math.hypot(dx, dz)
-    const extra = other.kind === "spawn" ? other.radius : 0
-    if (distance > reach + extra || dx * x + dz * z < distance * spread) continue
+    const extra = other.kind === "player" ? 0 : other.radius
+    if (distance > reach + extra || dx * x + dz * z + extra < distance * spread) continue
     const side = Math.abs(dx * z - dz * x)
-    if ((dash && side > 1.02) || (kind === "spin" && !sweep && side > 0.68)) continue
+    if ((dash && side > 1.02 + extra) || (kind === "spin" && !sweep && side > 0.68 + extra)) continue
     if (!clearPath(p, other, dx, dz)) continue
     struck.add(key(other))
     const center = Math.min(other.height * 0.8, fist?.height ?? 1.12)
@@ -254,9 +281,19 @@ export function advanceStrike(swing: Swing, now: number, p: Player, field: Battl
       at: { x: other.x, y: Math.max(waterLevel(other.x, other.z, other.y), other.y + center), z: other.z },
       hit: true,
     })
-    const power = dash ? 3.6 : kind === "spin" ? 2.1 : fist ? 0.65 : 0.95
+    const power = dash
+      ? 3.6
+      : kind === "cleave"
+        ? 2.5
+        : whirl
+          ? 0.75
+          : kind === "spin"
+            ? 2.1
+            : fist
+              ? 0.65
+              : 0.95
     if (sweep && distance) hit(field, id, other, kind, (dx / distance) * power, (dz / distance) * power)
     else hit(field, id, other, kind, x * power, z * power)
   }
-  return dash || (kind === "spin" && t < 0.88)
+  return dash || (whirl && t < 1) || (kind === "spin" && t < 0.88)
 }

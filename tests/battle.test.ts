@@ -10,6 +10,7 @@ import { Simulation } from "../server/simulation.js"
 import { Player, Car, WorldState } from "../server/state.js"
 import { CHANNEL_MS, DRAW_MS, type Attack, type Position } from "../shared/actions.js"
 import { beaconHealth, damage, maxHealth, rankings, summonMs, type BattleEvent } from "../shared/battle.js"
+import { bossKinds, bossSpecs } from "../shared/bosses.js"
 import { spawns } from "../shared/world.js"
 import { liftAt } from "../shared/surfaces.js"
 import { upperSquare } from "../shared/metro/transit.js"
@@ -330,6 +331,56 @@ test("a single spell that destroys both player and beacon sends the victim strai
     assert.ok(notices.some((e) => e.destroyed))
     assert.match(notices.at(-1)!.text, /Respawned at camp/)
   }
+})
+
+test("all four spawn exclusions include their outer edge, even with no active fight", () => {
+  const { other, hold, history, battle } = arena()
+  for (const key of bossKinds) {
+    const site = bossSpecs[key]
+    for (const dx of [0, site.zone]) {
+      Object.assign(other, { x: site.x + dx, z: site.z })
+      hold(summonMs)
+      assert.equal([...battle.targets()].length, 0)
+      const message = history.at(-1)?.event
+      assert.ok(message?.kind === "message" && message.text.includes(site.name))
+    }
+  }
+})
+
+test("crossing into an arena cancels a spawn even within the standing tolerance", () => {
+  const { other, hold, history, battle } = arena()
+  const site = bossSpecs.ogre
+  Object.assign(other, { x: site.x + site.zone + 0.05, z: site.z })
+  hold(summonMs - 250, false)
+  assert.deepEqual(history.at(-1)?.event, { kind: "cast", active: true })
+  other.x -= 0.1
+  hold(250)
+  assert.equal([...battle.targets()].length, 0)
+  other.x += 0.1
+  hold(summonMs)
+  assert.equal([...battle.targets()].length, 1)
+})
+
+test("a boss kill restores the existing beacon, clears combat status and awards no PvP kill", () => {
+  const { state, other, shooter, battle, hold, respawns, tick } = arena()
+  hold(summonMs)
+  const [spawn] = battle.targets()
+  assert.ok(spawn)
+  const { x, z, name } = bossSpecs.cyborg
+  Object.assign(other, { x, z, burning: true, stunned: true, spinning: true })
+  assert.ok(battle.damageFromBoss("cyborg", "b", 120))
+  assert.equal(other.health, maxHealth - 120)
+  assert.equal(battle.damageFromBoss("cyborg", "b", maxHealth), false)
+  tick(1000)
+  assert.deepEqual(respawns, [{ x: spawn.x, y: spawn.y, z: spawn.z }])
+  assert.ok(!other.burning && !other.stunned && !other.spinning)
+  assert.equal(other.health, maxHealth)
+  assert.equal(other.deaths, 1)
+  assert.equal(other.kills + shooter.kills, 0)
+  assert.deepEqual(
+    [...state.chat.values()].map((line) => line.toJSON()),
+    [{ kind: "kill", name, text: other.name }],
+  )
 })
 
 test("defeat returns immediately to the exact upper floor, releases the car and announces a single kill", () => {

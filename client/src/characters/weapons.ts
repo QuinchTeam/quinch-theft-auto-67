@@ -3,6 +3,7 @@ import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import { Geometry, type XYZ } from "../rendering/geometry.js"
 import type { Character } from "../../../shared/characters.js"
 import { rifle, wand } from "./ranged.js"
+import { claymore, grenade } from "./heavy.js"
 
 const steel = 0x8498a4,
   edge = 0xf1f8f7,
@@ -396,6 +397,9 @@ export function weapons(
   pivot: TransformNode,
 ) {
   const blade = sword().mesh("wrapped steel sword", material, right)
+  const greatsword = claymore().mesh("jade claymore", material, right)
+  const bomb = grenade().mesh("hand grenade", material, right)
+  bomb.position.set(0, 0.059, 0.078)
   const gun = rifle().mesh("AK-47", material, right)
   const staff = wand().mesh("crystal wand", material, right)
   const sheath = scabbard().mesh("hip scabbard", material, pivot)
@@ -433,5 +437,5 @@ export function weapons(
     nocked.position.set(0.024, 0.047, back + length)
     return back
   }
-  return { blade, gun, staff, sheath, stave, string, nocked, bag, flex }
+  return { blade, greatsword, bomb, gun, staff, sheath, stave, string, nocked, bag, flex }
 }

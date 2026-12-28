@@ -50,6 +50,10 @@
 .chat .joined {
   color: #c6ffdc;
 }
+.chat .victory {
+  color: #ffe78f;
+  font-weight: 800;
+}
 .chat .kicked,
 .chat [role="status"] {
   color: #ffccab;

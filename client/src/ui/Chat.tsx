@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { LogIn, LogOut, MessageCircle, Send, Swords, UserX } from "lucide-react"
+import { Crown, LogIn, LogOut, MessageCircle, Send, Swords, UserX } from "lucide-react"
 import { chatLength, idleWarningMs } from "../../../shared/social.js"
 import type { ChatLine } from "../../../server/state.js"
 import type { ChatMode } from "../input/bindings.js"
@@ -13,6 +13,13 @@ const events = {
 } as const
 
 function Line({ line }: { line: ChatLine }) {
+  if (line.kind === "boss") {
+    return (
+      <p className="chat-event victory">
+        <Crown aria-hidden="true" /> <bdi>{line.name}</bdi> defeated <bdi>{line.text}</bdi>
+      </p>
+    )
+  }
   if (line.kind === "kill") {
     return (
       <p className="chat-event kill">

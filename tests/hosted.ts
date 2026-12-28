@@ -65,6 +65,21 @@ export async function checkWorker(databaseUrl: string) {
       assert.equal(one.roomId, two.roomId)
       await eventually(() => one.state.players.size === 2 && two.state.players.size === 2)
       assert.equal(two.state.players.get(one.sessionId)?.name, "Luna")
+      assert.equal(one.state.bosses.size, 4)
+      assert.equal(two.state.bosses.get("ogre")?.move, "idle")
+      one.onMessage("effect", () => {})
+      two.onMessage("effect", () => {})
+      one.send("input", { action: "equip", weapon: 5, life: 0 })
+      one.send("input", { action: "down", weapon: 5, life: 0, trigger: 1 })
+      const keep = setInterval(() =>
+        one.send("input", { action: "move", x: 0, z: 0, weapon: 5, life: 0, trigger: 1 }), 100)
+      try {
+        await eventually(() => two.state.players.get(one.sessionId)?.spinning === true)
+      } finally {
+        clearInterval(keep)
+      }
+      one.send("input", { action: "up", weapon: 5, life: 0, trigger: 1 })
+      await eventually(() => two.state.players.get(one.sessionId)?.spinning === false)
       one.send("character", "Quinch")
       two.send("character", "Deniel")
       one.send("chat", "Meet by the fire")

@@ -1,0 +1,175 @@
+.weapon-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  color: #fff3d9;
+  background: radial-gradient(ellipse at center, #05181c65 14%, #04161fc4 83%);
+  touch-action: none;
+}
+.weapon-ring {
+  --size: min(550px, 95vw, 79dvh);
+  position: relative;
+  width: var(--size);
+  aspect-ratio: 1;
+  text-align: center;
+  filter: drop-shadow(0 12px 32px #0006);
+}
+.weapon-ring h2,
+.weapon-tips {
+  width: max-content;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  text-shadow:
+    0 1px 4px #02171a,
+    0 1px 10px #02171a;
+}
+.weapon-ring h2 {
+  bottom: 103%;
+  font: 700 clamp(16px, calc(0.048 * var(--size)), 25px)/1.2 var(--display);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+.weapon-ring h2::before,
+.weapon-ring h2::after {
+  content: "";
+  height: 1px;
+  width: calc(var(--size) * 0.14);
+  background: linear-gradient(90deg, transparent, var(--gold));
+}
+.weapon-ring h2::after {
+  transform: rotate(180deg);
+}
+.weapon-sectors {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.weapon-slot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 20%;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  color: #dcefe6;
+  font-size: clamp(10px, calc(0.029 * var(--size)), 16px);
+  font-weight: 780;
+  text-shadow: 0 1px 3px #000b;
+}
+.weapon-slot:focus-visible {
+  outline: none;
+}
+.weapon-slot > svg:first-child {
+  width: 62%;
+  height: auto;
+  filter: drop-shadow(0 2px #03151c) drop-shadow(0 0 4px #06191a80);
+  transition: transform 100ms ease-out;
+}
+.weapon-slot[aria-pressed="true"] {
+  color: white;
+}
+.weapon-slot[aria-pressed="true"] > svg:first-child {
+  transform: scale(1.15) translateY(-3%);
+}
+.weapon-slot .worn {
+  position: absolute;
+  top: 0;
+  right: 6%;
+  width: 19%;
+  height: auto;
+  padding: 2px;
+  color: #072627;
+  border-radius: 50%;
+  background: #82efc7;
+  stroke-width: 3.5;
+  box-shadow: 0 0 0 2px #0b2227;
+}
+.weapon-detail {
+  position: absolute;
+  inset: 32% 31%;
+  display: grid;
+  place-content: center;
+  gap: calc(0.012 * var(--size));
+  pointer-events: none;
+}
+.weapon-detail > span {
+  text-transform: uppercase;
+  letter-spacing: 0.15em;
+  font-size: clamp(9px, calc(0.022 * var(--size)), 12px);
+  font-weight: 800;
+  color: #8defc6;
+}
+.weapon-detail strong {
+  font: 700 calc(0.054 * var(--size))/1.2 var(--display);
+  color: #ffe6ab;
+}
+.weapon-detail p {
+  color: #c2dcd4;
+  font-size: clamp(10px, calc(0.026 * var(--size)), 14px);
+  line-height: 1.45;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.weapon-tips {
+  top: 103%;
+  font-size: clamp(11px, calc(0.027 * var(--size)), 14px);
+  font-weight: 700;
+}
+.weapon-tips span + span {
+  color: var(--gold);
+}
+.weapon-tips button {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 9px 16px;
+  border: 1px solid #efce8d8c;
+  border-radius: 20px;
+  background: #081f22;
+}
+@media (pointer: coarse) {
+  .weapon-tips > span {
+    display: none;
+  }
+  .weapon-tips button {
+    display: flex;
+  }
+  .weapon-ring {
+    --size: min(550px, 95vw, 100dvh - 118px);
+  }
+}
+@media (max-height: 470px) and (orientation: landscape) {
+  .weapon-ring {
+    --size: min(87dvh, 72vw);
+  }
+  .weapon-ring h2 {
+    display: none;
+  }
+  .weapon-tips {
+    top: 100%;
+    line-height: 1;
+  }
+  .weapon-tips button {
+    position: fixed;
+    right: -40vw;
+    bottom: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .weapon-overlay {
+    animation: weapon-appear 100ms ease-out;
+  }
+  @keyframes weapon-appear {
+    from {
+      opacity: 0;
+    }
+  }
+}

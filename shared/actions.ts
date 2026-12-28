@@ -1,15 +1,22 @@
 export type Stance = "stand" | "crouch" | "crawl"
-export type Weapon = 0 | 1 | 2 | 3 | 4
-export type Strike = "cut" | "spin" | "dash" | "airDash" | "punch"
-export type Attack = Strike | "arrow" | "fireArrow" | "bullet" | "orb" | "beam"
+export type Weapon = 0 | 1 | 2 | 3 | 4 | 5 | 6
+export type Strike = "cut" | "spin" | "dash" | "airDash" | "punch" | "cleave" | "whirl" | "plunge"
+export type Attack = Strike | "arrow" | "fireArrow" | "bullet" | "orb" | "beam" | "bomb" | "superBomb"
+export function isWeapon(value: unknown): value is Weapon {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6
+}
 export type Position = { x: number; y: number; z: number }
 type Launch = { id: string; owner: string; origin: Position }
 export type Missile = Launch & { velocity: Position } & (
     { kind: "arrow"; charged: boolean } | { kind: "bullet" } | { kind: "orb" }
   )
+export type Bomb = Launch & { kind: "bomb"; velocity: Position; charged: boolean }
 export type Effect =
   | { kind: Strike; id: string; yaw: number; variant: number }
   | Missile
+  | Bomb
+  | { kind: "throw"; id: string; charged: boolean }
+  | { kind: "fuse"; id: string; at: Position; age: number }
   | (Launch & { kind: "beam"; end: Position })
   | {
       kind: "impact"
@@ -21,8 +28,8 @@ export type Effect =
       attack?: Attack
     }
 
-export function ranged(weapon: number): weapon is 1 | 3 | 4 {
-  return weapon === 1 || weapon === 3 || weapon === 4
+export function ranged(weapon: number): weapon is 1 | 3 | 4 | 6 {
+  return weapon === 1 || weapon === 3 || weapon === 4 || weapon === 6
 }
 
 export const GRAVITY = 17
@@ -33,6 +40,15 @@ export const BULLET_PACE = 0.76
 export const BEAM_RANGE = 135
 export const BLAST_RADIUS = 3.25
 export const HOLD_MS = 280
+export const BOMB_THROW_MS = 1000
+export const BOMB_FUSE_MS = 1000
+export const BOMB_CHARGE_MS = 3000
+export const BOMB_RADIUS = 7
+export const BOMB_GRAVITY = 19
+export const BOMB_SPEED = 30
+export const SUPER_BOMB_SPEED = 88
+export const SUPER_BOMB_RANGE = 135
+export const PLUNGE_RADIUS = 5.4
 export const CUT_COUNT = 4
 export const ARROW_SPEED = 52
 export const ARROW_RANGE = 115
@@ -62,6 +78,9 @@ const swordTiming = {
   spin: { seconds: 1.18, contact: 0.25 },
   dash: { seconds: 0.62, contact: 0.24 },
   airDash: { seconds: 0.76, contact: 0.26 },
+  cleave: { seconds: 0.86, contact: 0.53 },
+  whirl: { seconds: 0.62, contact: 0 },
+  plunge: { seconds: 0.72, contact: 0.68 },
 }
 export function strikeTiming(kind: Strike, variant: number) {
   return kind === "punch" ? PUNCHES[variant] : swordTiming[kind]
@@ -70,6 +89,7 @@ export function strikeTiming(kind: Strike, variant: number) {
 export const rushes = {
   dash: { windup: 0.075, duration: 0.345, distance: 9.6 },
   airDash: { windup: 0.09, duration: 0.455, distance: 14.4 },
+  plunge: { windup: 0.025, duration: 0.415, distance: 11.8 },
 }
 
 export function speedFactor(stance: Stance, sprint: boolean) {
@@ -87,6 +107,20 @@ export function arrowPosition(origin: Position, velocity: Position, t: number) {
     y: origin.y + velocity.y * t,
     z: origin.z + velocity.z * t,
   }
+}
+
+export function bombPosition(origin: Position, velocity: Position, t: number, charged: boolean) {
+  const point = arrowPosition(origin, velocity, t)
+  if (!charged) point.y -= 0.5 * BOMB_GRAVITY * t * t
+  return point
+}
+
+// An uphill throw from a tall rooftop can be airborne much longer than
+// one from street level. Allow it to reach sea level before expiring.
+export function bombLifetime({ origin, velocity, charged }: Bomb) {
+  if (charged) return SUPER_BOMB_RANGE / SUPER_BOMB_SPEED
+  const v = velocity.y
+  return (v + Math.sqrt(v * v + 2 * BOMB_GRAVITY * Math.max(0, origin.y))) / BOMB_GRAVITY + 0.1
 }
 
 // The blade leaves the thrust at the right shoulder and sweeps one full turn.

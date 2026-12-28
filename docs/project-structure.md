@@ -30,6 +30,8 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Static menu art served at `/assets/ui/` | [client/public/assets/ui](../client/public/assets/ui/) |
 | Account and room connections | [network](../client/src/network/) |
 | Ranged attacks, melee, cover and damage | [actions](../shared/actions.ts), [combat](../server/combat.ts), [sight lines](../server/sight.ts), [weapon controls](weapons.md) |
+| Weapon wheel, Claymore and bombs | [wheel](../client/src/ui/WeaponWheel.tsx), [gesture](../client/src/input/weapon-wheel.ts), [poses](../client/src/animation/heavy-motion.ts), [grenades](../server/grenades.ts) |
+| World bosses | [zones](../shared/bosses.ts), [encounters](../server/bosses/), [models and warnings](../client/src/bosses/), [HUD](../client/src/ui/BossHud.tsx), [combat guide](bosses.md) |
 | Health, respawns and rankings | [battle rules](battle.md), [server](../server/battle.ts), [shared values](../shared/battle.ts), [HUD](../client/src/ui/BattleHud.tsx) |
 | World data, collision shapes and rules used by both sides | [shared](../shared/) |
 | Authoritative simulation, saves and hosting | [server](../server/), [cloudflare](../cloudflare/) |
@@ -76,3 +78,5 @@ The shared [mesh checks](../scripts/assets/mesh.ts) build each audited form twic
 Source coverage follows imports. It cannot measure a new function inside an existing module. Independent renderers such as characters and standalone props receive source checks only. Atlas views, masks and menu artwork have their own dimensions.
 
 Run `pnpm test` for the regression suite and `pnpm build` for type checks, asset checks and the production bundles. The [province tests](../tests/province.test.ts) check tree placement and the strandline on the extended shore. The [Bay City tests](../tests/baycity.test.ts) cover the offshore limit, pier, garage ramps and floor transitions.
+
+For combat changes, check [weapon timing and hit detection](../tests/heavy-weapons.test.ts), [boss behavior](../tests/boss-ai.test.ts), [model animation](../tests/boss-models.test.ts) and [multiplayer encounters](../tests/boss-room.test.ts). Run `pnpm test:e2e` to exercise the weapon wheel and a boss fight in the browser.

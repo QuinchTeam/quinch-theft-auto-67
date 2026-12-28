@@ -7,6 +7,8 @@ import { places } from "../shared/places.js"
 import type { Point } from "../shared/world.js"
 import { buildings } from "../shared/terrain.js"
 import { islandMap } from "../client/src/ui/map/minimap.js"
+import type { weaponNames } from "../client/src/input/weapon-wheel.js"
+import { bossSpecs } from "../shared/bosses.js"
 import { mayon } from "../shared/province/relief.js"
 import { crater } from "../shared/province/water.js"
 import { lift, skyDeck } from "../shared/bgc/blocks.js"
@@ -118,6 +120,15 @@ async function leave(page: Page) {
   await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible()
 }
 
+async function equip(page: Page, name: (typeof weaponNames)[number]) {
+  await page.keyboard.press("r")
+  const wheel = page.getByRole("dialog", { name: "Weapon wheel" })
+  await expect(wheel).toBeVisible()
+  await wheel.getByRole("button", { name, exact: true }).click()
+  await expect(wheel).toBeHidden()
+  await expect(page.locator(".weapon-chip")).toContainText(name)
+}
+
 test("the first click punches and the sword slashes without pointer lock", async ({ page, request }) => {
   // The browser can deny the initial request after sign-in and scene loading.
   await page.addInitScript(() => {
@@ -134,9 +145,82 @@ test("the first click punches and the sword slashes without pointer lock", async
     const world = page.getByLabel("Shared 3D world")
     await world.click()
     await expect.poll(() => effects, { timeout: 5000 }).toEqual(["punch"])
-    await page.keyboard.press("2")
+    await equip(page, "Sword")
     await world.click()
     await expect.poll(() => effects, { timeout: 5000 }).toEqual(["punch", "cut"])
+  })
+})
+
+test("R selects heavy weapons and server broadcasts the spin, plunge, fuse and impact", async ({ page, request }) => {
+  test.setTimeout(140_000)
+  await page.addInitScript(() => {
+    Element.prototype.requestPointerLock = async () => { throw new DOMException("No gesture", "NotAllowedError") }
+  })
+  const effects: string[] = []
+  page.on("websocket", (socket) => socket.on("framereceived", ({ payload }) => {
+    if (!payload.includes("effect")) return
+    for (const kind of ["whirl", "plunge", "fuse", "superBomb"])
+      if (payload.includes(kind)) effects.push(kind)
+  }))
+  await visit(page, request, { x: -2, z: -4 }, async () => {
+    const world = page.getByLabel("Shared 3D world")
+    await expect(page.locator(".weapon-chip")).toContainText("Unarmed")
+    for (const key of ["1", "2", "3", "4"]) await page.keyboard.press(key)
+    await page.waitForTimeout(200)
+    await expect(page.locator(".weapon-chip")).toContainText("Unarmed")
+    // Chromium can synthesize a stationary hover as the wheel mounts.
+    // A tap at the edge of the viewport must still wait for a selection.
+    await page.keyboard.down("r")
+    const wheel = page.getByRole("dialog", { name: "Weapon wheel" })
+    await wheel.dispatchEvent("pointermove", { pointerType: "mouse", clientX: 0, clientY: 0 })
+    await page.keyboard.up("r")
+    await expect(wheel).toBeVisible()
+    await page.keyboard.press("Escape")
+    await equip(page, "Claymore")
+    await page.mouse.down()
+    await expect.poll(() => effects.filter((k) => k === "whirl").length).toBeGreaterThanOrEqual(2)
+    await page.mouse.up()
+    await page.waitForTimeout(750)
+    await page.keyboard.down("Shift")
+    await page.keyboard.down("d")
+    await page.waitForTimeout(190)
+    await page.keyboard.press("Space")
+    await page.mouse.click(520, 335)
+    await page.keyboard.up("d")
+    await page.keyboard.up("Shift")
+    await expect.poll(() => effects.filter((k) => k === "plunge").length).toBeGreaterThanOrEqual(2)
+    await equip(page, "Bomb")
+    await world.click()
+    await expect(page.locator(".bomb-state")).toHaveText("Throwing")
+    await expect.poll(() => effects).toContain("fuse")
+    await page.mouse.down()
+    await expect(page.getByLabel("Bomb supercharged")).toBeVisible()
+    await page.mouse.up()
+    await expect.poll(() => effects).toContain("superBomb")
+    await page.keyboard.press("Backquote")
+    await expect(page.getByLabel("Bomb sight")).toBeVisible()
+    await equip(page, "Unarmed")
+  })
+})
+
+test("the island map marks four boss zones and a player can attack the Windmill Ogre", async ({ page, request }) => {
+  const { x, z, maxHealth } = bossSpecs.ogre
+  await visit(page, request, { x, z: z - 9 }, async () => {
+    const hp = page.getByRole("progressbar", { name: "Windmill Ogre health" })
+    await expect(hp).toHaveAttribute("max", String(maxHealth))
+    await expect(page.locator(".player-names .local")).toBeVisible()
+    await page.keyboard.press("v")
+    await expect(page.locator(".battle-note")).toContainText("Windmill Ogre zone")
+    await equip(page, "AK-47")
+    await page.mouse.down()
+    await expect.poll(() => hp.evaluate((bar: HTMLProgressElement) => bar.value)).toBeLessThan(maxHealth)
+    await page.mouse.up()
+    await page.keyboard.press("m")
+    const pin = page.getByLabel("Pin an island destination")
+    await expect(pin.locator("optgroup[label='World bosses'] option")).toHaveCount(4)
+    await pin.selectOption("Maiden of Burnham")
+    await page.keyboard.press("m")
+    await expect(page.locator(".pinned")).toContainText("Maiden of Burnham")
   })
 })
 
@@ -184,7 +268,7 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await guest.keyboard.down("s")
       await guest.waitForTimeout(520)
       await guest.keyboard.up("s")
-      await host.keyboard.press("3")
+      await equip(host, "AK-47")
       await expect(crosshair).toHaveAttribute("data-weapon", "3")
       await host.mouse.down()
       await expect.poll(() => hp(guest).evaluate((p: HTMLProgressElement) => p.value)).toBeLessThan(750)
@@ -197,7 +281,7 @@ test("two players fight, respawn on a private pin, break it and share standings"
 
       // A beam goes through a beacon. Check its damage against a fresh
       // health bar before the automatic burst that destroys the beacon.
-      await host.keyboard.press("4")
+      await equip(host, "Wand")
       await expect(crosshair).toHaveAttribute("data-weapon", "4")
       await host.mouse.down()
       await expect(host.getByLabel("Channeling wand")).toBeVisible()
@@ -214,7 +298,7 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await guest.keyboard.down("d")
       await expect.poll(offset).toBeGreaterThan(60)
       await guest.keyboard.up("d")
-      await host.keyboard.press("3")
+      await equip(host, "AK-47")
       await expect(crosshair).toHaveAttribute("data-weapon", "3")
 
       // Other players can attack while an overlay is open. A destruction
@@ -446,7 +530,7 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     const deniel = dialog.getByRole("button", { name: "Deniel" })
     const current = page.locator(".character-key")
     await expect(current).toContainText("Shabu")
-    await page.keyboard.press("1")
+    await equip(page, "Bow")
     await expect(page.getByLabel("Bow sight")).toBeVisible()
     await page.keyboard.press("k")
     await expect(shabu).toBeFocused()
@@ -464,7 +548,7 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     await dialog.getByRole("button", { name: "Portrait" }).click()
     await dialog.getByRole("button", { name: "Rotate" }).click()
     await dialog.getByRole("button", { name: "Full outfit" }).click()
-    await page.keyboard.press("2")
+    await page.keyboard.press("r")
     await page.keyboard.press("ArrowRight")
     await expect(camie).toBeFocused()
     await page.keyboard.press("Enter")
@@ -742,7 +826,7 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await expect(fire).toHaveText(previous)
 
     // The bow stays on the crosshair through backing up, strafing and low stances.
-    await first.keyboard.press("1")
+    await equip(first, "Bow")
     const sight = first.getByLabel("Bow sight")
     async function expectCentered() {
       await expect(sight).toBeVisible()
@@ -765,7 +849,7 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await first.keyboard.up("a")
     await expectCentered()
     await first.keyboard.press("z")
-    await first.keyboard.press("Backquote")
+    await equip(first, "Unarmed")
     // S moved the traveler south of camp. On the full map, scan across
     // the western tip so a fractional Y offset doesn't sample its outline.
     const westTip = () =>
@@ -806,4 +890,24 @@ test("friends join the same island, share the fire and resume after sign-in", as
   } finally {
     await cleanupVisitors({ db, headers, url }, created, [first, second])
   }
+})
+
+test("touch combat lets a swimmer dive and pick a weapon on Burnham Lake", async ({ browser, request }) => {
+  const page = await browser.newPage({ hasTouch: true, viewport: { width: 840, height: 500 } })
+  const stances: string[] = []
+  page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
+    if (!payload.includes("input") || !payload.includes("move")) return
+    for (const stance of ["crawl", "stand"]) if (payload.includes(stance)) stances.push(stance)
+  }))
+  const { x, z } = bossSpecs.maiden
+  await visit(page, request, { x, z: z - 30 }, async () => {
+    await expect(page.getByRole("progressbar", { name: "Maiden of Burnham health" })).toBeVisible()
+    await expect(page.locator(".player-names .local")).toBeVisible()
+    await page.getByRole("button", { name: "Dive", exact: true }).tap()
+    await expect.poll(() => stances.slice(-2)).toEqual(["crawl", "stand"])
+    await page.getByRole("button", { name: "Weapon wheel" }).tap()
+    const wheel = page.getByRole("dialog", { name: "Weapon wheel" })
+    await wheel.getByRole("button", { name: "Bomb", exact: true }).tap()
+    await expect(page.getByLabel("Bomb sight")).toBeVisible()
+  })
 })

@@ -42,10 +42,18 @@
 .weapon-chip {
   margin-left: auto;
   color: #ffefbd;
+  pointer-events: auto;
 }
 .spawn-hint {
   padding: 6px 1px 0;
 }
+.spawn-hint:disabled {
+  cursor: default;
+  color: #ffca96;
+  white-space: nowrap;
+  width: max-content;
+}
+.spawn-hint:disabled span::before { content: "· " }
 .spawn-hint svg {
   fill: #5effd9;
   stroke: #114443;
@@ -237,7 +245,48 @@
   filter: drop-shadow(0 1px 1px #031d1e);
 }
 .aim[data-weapon="4"] { background: #92ffff }
+.aim[data-weapon="6"] {
+  background: #ffe6a4;
+  color: #ffd683;
+}
+.aim[data-weapon="6"]::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border: 2px solid currentColor;
+  transform: rotate(45deg);
+  clip-path: polygon(0 0, 100% 0, 100% 30%, 30% 100%, 0 100%);
+  filter: drop-shadow(0 1px 2px #071b1d);
+}
+.aim[data-weapon="6"] b { left: -36px; width: 76px; transform-origin: left }
+.aim[data-weapon="6"][data-charged] {
+  color: #ff8e47;
+  background: #fffad2;
+  box-shadow: 0 0 10px 3px #ff923c;
+}
+.bomb-state {
+  position: absolute;
+  top: 26px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  border-radius: 4px;
+  padding: 3px 7px;
+  color: #fff6d9;
+  background: #03171cd6;
+  font-size: 11px;
+  font-weight: 800;
+}
+[data-charged] .bomb-state { color: #ffce71 }
 .touch-fire { display: none }
+.pad[data-stunned] { opacity: 0.5 }
+.touch-sprint {
+  grid-area: 1 / 3;
+  font-size: 10px;
+  font-weight: 800;
+  align-content: center;
+}
+.touch-sprint:active { background: #175658; color: #94ffdd }
 @media (max-width: 730px), (pointer: coarse) {
   .kill-list, .game:has(.dashboard, .floor) .kill-list {
     right: 10px;
@@ -248,8 +297,14 @@
   .vitals { left: 12px; width: 155px }
   .hp-value { gap: 4px }
   .vitals kbd, .kill-list kbd { display: none }
+  .spawn-hint:disabled { font-size: 10px; gap: 4px }
+  .spawn-hint:disabled span::before { content: none }
   .hp-value strong { font-size: 16px }
   .kill-list button svg { display: block }
+}
+@media (max-width: 730px) and (pointer: fine) {
+  .vitals { width: 176px }
+  .weapon-chip kbd { display: block }
 }
 @media (pointer: coarse) {
   .pad { bottom: 83px }
