@@ -1,4 +1,7 @@
 import { fieldEdge, MILL, trailDistance } from "../../../../../shared/geography.js"
+import { rockyCoast } from "../../../../../shared/baguio/coast.js"
+import { sandWidth } from "../../../../../shared/province/relief.js"
+import { fieldAt } from "../../../../../shared/province/crops.js"
 import { villageClearance } from "../../../../../shared/village.js"
 import { bank, inland, randomSequence, smooth, siteClearance } from "../../../../../shared/terrain.js"
 import { PaintedGeometry, TAU } from "../../../rendering/geometry.js"
@@ -6,6 +9,7 @@ import { groundSampler, terrainResolution } from "../../terrain/grid.js"
 import { wildflower } from "../flowers/wildflowers.js"
 import type { Detail } from "../trees/detail.js"
 import { cityTurf } from "./lawns.js"
+import { plantRows } from "./rows.js"
 
 export const patchSize = 12
 export const grassPalettes = {
@@ -229,14 +233,24 @@ export function meadowPatch(x: number, z: number, detail: Detail, software = fal
   const random = randomSequence(seed)
   const g = new PaintedGeometry()
   const ground = groundSampler(x, z, patchSize / 2 + 1, terrainResolution(software))
+  plantRows(
+    g,
+    ground,
+    x,
+    z,
+    patchSize / 2,
+    detail,
+    (px, pz, a, h, w, lean, tint) => blade(g, ground, px, pz, h, a, w, lean, tint, detail, false),
+    (px, pz, a, h) => spike(g, px, ground(px, pz), pz, h, a, false, detail),
+  )
   // Keep the centres and colour of each tuft independent of blade complexity.
   for (let i = 0; i < 352; i++) {
     const px = x + patchSize * (random() - 0.5),
       pz = z + patchSize * (random() - 0.5)
     const turf = cityTurf(px, pz)
-    if (turf === false) continue
-    const shore = inland(px, pz)
-    if (shore < 5.6) continue
+    if (turf === false || (fieldAt(px, pz)?.gap ?? 0) > 0.64) continue
+    const shore = inland(px, pz) - sandWidth(px, pz)
+    if (shore < 5.6 + 12 * rockyCoast(px, pz)) continue
     const water = bank(px, pz)
     if (water < -0.36) continue
     const field = fieldEdge(px, pz) < 0

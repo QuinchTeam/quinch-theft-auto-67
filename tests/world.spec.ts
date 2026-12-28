@@ -7,6 +7,8 @@ import { places } from "../shared/places.js"
 import type { Point } from "../shared/world.js"
 import { buildings } from "../shared/terrain.js"
 import { islandMap } from "../client/src/ui/map/minimap.js"
+import { mayon } from "../shared/province/relief.js"
+import { crater } from "../shared/province/water.js"
 import { lift, skyDeck } from "../shared/bgc/blocks.js"
 import { upperSquare } from "../shared/metro/transit.js"
 import { manilaLots } from "../shared/metro/blocks.js"
@@ -427,6 +429,41 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     await page.keyboard.press("k")
     await shabu.click()
     await expect(current).toContainText("Shabu")
+    await leave(page)
+  })
+})
+
+test("a swimmer can pin a volcano and resume inside Taal's elevated crater lake", async ({ page, request }) => {
+  const start = { x: crater.x, z: crater.z }
+  await visit(page, request, start, async (saved) => {
+    await expect(page.locator(".location")).toContainText("Lalawigan")
+    await expect(page.locator(".neighborhood")).toHaveText("Taal")
+    await expect(page.locator(".street")).toHaveText("Crater lake")
+    await page.keyboard.press("m")
+    const map = page.getByRole("dialog", { name: "Island map" })
+    const canvas = map.getByLabel("Whole island, players and landmarks")
+    await expect(canvas).toBeVisible()
+    const box = (await canvas.boundingBox())!
+    await canvas.click({
+      position: {
+        x: box.width * (0.5 + (mayon.x - islandMap.x) / (2 * islandMap.radius)),
+        y: box.height * (0.5 - (mayon.z - islandMap.z) / (2 * islandMap.radius)),
+      },
+    })
+    const pin = map.getByLabel("Pin an island destination")
+    await expect(pin).toHaveValue("Mayon")
+    await pin.selectOption("BGC Beach Park")
+    await expect(canvas).toHaveAttribute("data-destination", "BGC Beach Park")
+    await page.mouse.move(0, 0)
+    await page.keyboard.press("m")
+    await expect(page.locator(".pinned")).toHaveText("BGC Beach Park")
+    await page.keyboard.down("w")
+    await page.waitForTimeout(1500)
+    await page.keyboard.up("w")
+    await leave(page)
+    await expect.poll(async () => (await saved()).z).toBeGreaterThan(start.z + 1)
+    await play(page)
+    await expect(page.locator(".street")).toHaveText("Crater lake")
     await leave(page)
   })
 })

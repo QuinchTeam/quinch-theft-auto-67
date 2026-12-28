@@ -1,10 +1,38 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
-import { elevation, inland, LAND_RADIUS, smooth } from "../../../../shared/terrain.js"
+import { elevation, inland, LAND_RADIUS, smooth, surveyedElevation } from "../../../../shared/terrain.js"
+import { rockyCoast } from "../../../../shared/baguio/coast.js"
+import { ashCover } from "../../../../shared/smokey/grade.js"
+import { sandWidth } from "../../../../shared/province/relief.js"
+import { watercourse, whitewater, type Watercourse } from "../../../../shared/province/water.js"
 import { WORLD_NAME } from "../../../../shared/world.js"
 import { Geometry } from "../../rendering/geometry.js"
 
 const smallest = 40
+// Regional pigment is cheap per vertex, even on the distant landscape.
+// Alpha still holds the signed distance to the shoreline in metres.
+function pigment(x: number, z: number) {
+  return (
+    (Math.round(ashCover(x, z) * 255) << 16) |
+    (Math.round(rockyCoast(x, z) * 255) << 8) |
+    Math.round(sandWidth(x, z) * 4)
+  )
+}
+
+function surface(
+  water: Geometry,
+  x: number,
+  z: number,
+  h: number,
+  shore: number,
+  course: Watercourse | undefined,
+) {
+  const local = course && course.edge < 7
+  const level = local ? course.level : 0
+  const foam = local ? Math.round(255 * whitewater(course, x, z)) : 0
+  const shelter = Math.round(smooth(0, 10, shore) * 255)
+  water.point(x, level, z, (shelter << 16) | foam, 0, 1, 0, h - level)
+}
 const largest = 640
 const west = 1,
   east = 2,
@@ -82,16 +110,15 @@ export function gridIndex(i: number, j: number, n: number, stitch: number) {
 
 // Give Babylon small bounds to cull offscreen terrain and water. Neighboring
 // tiles sample the same edge vertices, including normals and wave phase.
-export function terrainGeometry(tile: Tile, n: number, focus?: Focus) {
+export function terrainGeometry(tile: Tile, n: number, focus?: Focus, previous?: Mesh) {
   const { x, z, size, stitch } = tile
-  const previous = focus?.previous
   const ground = new Geometry(),
     water = new Geometry()
   const step = size / n,
     row = n + 1
   const heights = new Float32Array(row * row),
     coast = new Float32Array(row * row)
-  // A temporary respawn patch reuses the active tile's original samples.
+  // Respawns and tiles with a new edge stitch reuse the original survey.
   const positions = previous?.getVerticesData("position"),
     normals = previous?.getVerticesData("normal"),
     colors = previous?.getVerticesData("color")
@@ -101,7 +128,9 @@ export function terrainGeometry(tile: Tile, n: number, focus?: Focus) {
         v = (z * n + size * j) / n,
         k = j * row + i
       coast[k] = colors?.[k * 4 + 3] ?? inland(u, v)
-      heights[k] = positions?.[k * 3 + 1] ?? elevation(u, v, coast[k])
+      const course = watercourse(u, v)
+      heights[k] = positions?.[k * 3 + 1] ?? surveyedElevation(u, v, coast[k], course)
+      surface(water, u, v, heights[k], coast[k], course)
     }
   for (let j = 0; j <= n; j++)
     for (let i = 0; i <= n; i++) {
@@ -115,8 +144,7 @@ export function terrainGeometry(tile: Tile, n: number, focus?: Focus) {
       const nz =
         normals?.[k * 3 + 2] ??
         (edge ? elevation(u, v - 1) - elevation(u, v + 1) : heights[k - row] - heights[k + row])
-      ground.point(u, heights[k], v, 0xffffff, nx, edge ? 2 : 2 * step, nz, coast[k])
-      water.point(u, 0, v, Math.round(smooth(0, 10, coast[k]) * 255) << 16, 0, 1, 0, heights[k])
+      ground.point(u, heights[k], v, pigment(u, v), nx, edge ? 2 : 2 * step, nz, coast[k])
     }
   const split = focus && refine(ground, water, n, focus)
   for (let j = 1; j <= n; j++)
@@ -130,14 +158,16 @@ export function terrainGeometry(tile: Tile, n: number, focus?: Focus) {
         split(a, c, d)
       } else {
         if (Math.max(heights[a], heights[b], heights[c], heights[d]) > -2) ground.quad(a, b, c, d)
-        if (Math.min(heights[a], heights[b], heights[c], heights[d]) < 1.3) water.quad(a, b, c, d)
+        const bed = water.colors
+        if (Math.min(bed[4 * a + 3], bed[4 * b + 3], bed[4 * c + 3], bed[4 * d + 3]) < 1.3)
+          water.quad(a, b, c, d)
       }
     }
   return { ground, water }
 }
 
 const focusRadius = 18 // 12 m camera boom plus room to move before the next patch
-type Focus = { x: number; z: number; sample: ReturnType<typeof groundSampler>; previous?: Mesh }
+type Focus = { x: number; z: number; sample: ReturnType<typeof groundSampler> }
 
 // At a distant respawn the old quadtree can span a steep cut with a single
 // triangle. Bisect just the edges touching the camera's footprint until
@@ -179,8 +209,8 @@ function refine(ground: Geometry, water: Geometry, n: number, focus: Focus) {
       shore = inland(u, v)
     const nx = sample(u - step, v) - sample(u + step, v)
     const nz = sample(u, v - step) - sample(u, v + step)
-    const k = ground.point(u, h, v, 0xffffff, nx, 2 * step, nz, shore)
-    water.point(u, 0, v, Math.round(smooth(0, 10, shore) * 255) << 16, 0, 1, 0, h)
+    const k = ground.point(u, h, v, pigment(u, v), nx, 2 * step, nz, shore)
+    surface(water, u, v, h, shore, watercourse(u, v))
     midpoints.set(key, k)
     return k
   }
@@ -194,7 +224,8 @@ function refine(ground: Geometry, water: Geometry, n: number, focus: Focus) {
         hb = p[b * 3 + 1],
         hc = p[c * 3 + 1]
       if (Math.max(ha, hb, hc) > -2) ground.indices.push(a, b, c)
-      if (Math.min(ha, hb, hc) < 1.3) water.indices.push(a, b, c)
+      const bed = water.colors
+      if (Math.min(bed[4 * a + 3], bed[4 * b + 3], bed[4 * c + 3]) < 1.3) water.indices.push(a, b, c)
       return
     }
     if (bc > ab && bc >= ca) [a, b, c] = [b, c, a]
@@ -206,8 +237,8 @@ function refine(ground: Geometry, water: Geometry, n: number, focus: Focus) {
   return triangle
 }
 
-function buildTile(tile: Tile, n: number, land: Material, ocean: Material, focus?: Focus) {
-  const { ground, water } = terrainGeometry(tile, n, focus)
+function buildTile(tile: Tile, n: number, land: Material, ocean: Material, focus?: Focus, previous?: Mesh) {
+  const { ground, water } = terrainGeometry(tile, n, focus, previous)
   const meshes = []
   if (ground.indices.length) meshes.push(ground.mesh(WORLD_NAME, land))
   if (water.indices.length) meshes.push(water.mesh("sea", ocean))
@@ -228,6 +259,12 @@ export function createTerrainGrid(land: Material, ocean: Material, resolution: n
   let active = new Map<string, Tile>(),
     desired = new Map<string, Tile>()
   let temporary: { x: number; z: number; clear: () => void } | undefined
+  function samePatch(tile: Tile) {
+    for (const [id, old] of active) {
+      if (old.x === tile.x && old.z === tile.z && old.size === tile.size)
+        return loaded.get(id)?.find((mesh) => mesh.material === land)
+    }
+  }
   function discard(id: string) {
     for (const mesh of loaded.get(id)!) mesh.dispose()
     loaded.delete(id)
@@ -258,7 +295,7 @@ export function createTerrainGrid(land: Material, ocean: Material, resolution: n
         const sample = groundSampler(x, z, focusRadius + (2 * largest) / resolution + 2, resolution)
         const fine = around.flatMap((tile) => {
           const previous = loaded.get(key(tile))!.find((mesh) => mesh.material === land)
-          return buildTile(tile, resolution, land, ocean, { x, z, sample, previous })
+          return buildTile(tile, resolution, land, ocean, { x, z, sample }, previous)
         })
         const coarse = around.flatMap((tile) => loaded.get(key(tile))!)
         for (const mesh of coarse) mesh.setEnabled(false)
@@ -279,7 +316,7 @@ export function createTerrainGrid(land: Material, ocean: Material, resolution: n
     const until = loaded.size ? performance.now() + 3 : Infinity
     while (pending.length) {
       const tile = pending.pop()!
-      loaded.set(key(tile), buildTile(tile, resolution, land, ocean))
+      loaded.set(key(tile), buildTile(tile, resolution, land, ocean, undefined, samePatch(tile)))
       if (performance.now() >= until) break
     }
     if (pending.length) return

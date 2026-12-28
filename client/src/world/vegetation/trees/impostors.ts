@@ -3,7 +3,8 @@ import type { Scene } from "@babylonjs/core/scene.js"
 import { TreeGeometry } from "./branches.js"
 import { pixelSampling, tilePixels } from "../../../rendering/pixels.js"
 import { common, shader, vertex } from "../../../rendering/shaders.js"
-import type { TreeSite } from "./species.js"
+import { conifer, species, type TreeSite } from "./species.js"
+import { terrainResolution } from "../../terrain/grid.js"
 import type { XYZ } from "../../../rendering/geometry.js"
 
 // Three slices along each local axis retain depth when seen from the side,
@@ -123,23 +124,30 @@ const forestVertex =
   vertex +
   `
 attribute vec2 uv;
-varying vec2 coord;
+varying vec3 coord;
 void main() {
-  coord=uv;
+  coord=vec3(uv,color.a);
   vPosition=position;
+  // A tile may be as wide as its distance from the viewer. Include one
+  // near tile for the camera boom, slice width and a pending terrain swap.
+  if(color.a>0. && color.g>0.) {
+    float span=min(640.,distance(cameraPosition.xz,position.xz)+40.);
+    vPosition.y-=span*color.g;
+    coord.y-=span*color.r;
+  }
   vNormal=normal;
-  gl_Position=viewProjection*vec4(position,1.);
+  gl_Position=viewProjection*vec4(vPosition,1.);
 }
 `
 const forestFragment =
   common +
   `
 uniform sampler2D woodlandMap;
-varying vec2 coord;
+varying vec3 coord;
 varying vec3 vPosition;
 varying vec3 vNormal;
 void main() {
-  vec4 sampleColor=texture2D(woodlandMap,coord);
+  vec4 sampleColor=texture2D(woodlandMap,vec2(coord.x,max(coord.y,coord.z)));
   float d=length(cameraPosition-vPosition);
   float facing=abs(dot(vNormal,normalize(cameraPosition-vPosition)));
   float angle=1.-smoothstep(.13,.63,facing);
@@ -151,6 +159,7 @@ void main() {
 
 export function distantForest(scene: Scene, shapes: TreeGeometry[], software: boolean) {
   const { layers, height } = atlasLayout(shapes.length, software, scene.getEngine().needPOTTextures)
+  const overlap = 1.1 / terrainResolution(software)
   const pixels = new Uint8Array(width * height * 4)
   const views = shapes.map((shape, i) => project(shape, i, pixels, layers))
   const texture = RawTexture.CreateRGBATexture(pixels, width, height, scene, true, false, pixelSampling)
@@ -160,6 +169,8 @@ export function distantForest(scene: Scene, shapes: TreeGeometry[], software: bo
     const g = new TreeGeometry()
     for (const site of sites) {
       const { rotation, width: spread, scale, x, y, z } = site
+      const kind = species[site.type]
+      const highland = x >= 190 && z >= -1152 && z < 820 && kind && conifer(kind)
       const c = Math.cos(rotation),
         s = Math.sin(rotation)
       const normals: XYZ[] = [
@@ -169,17 +180,28 @@ export function distantForest(scene: Scene, shapes: TreeGeometry[], software: bo
       ]
       for (const [j, { corners, u, v }] of views[site.type].entries()) {
         const start = g.positions.length / 3
+        // Coarse triangles cut below steep Baguio ridges. Only the two
+        // upright centre slices contain a trunk. Repeat a solid row of bark
+        // below the root, leaving all upper texels at their original height.
+        const trunk = highland && j < layers * 2 && j % layers === Math.floor(layers / 2)
+        const barkRow = trunk ? v + (padding + 3.5) / height : 0
         for (const [k, [dx, dy, dz]] of corners.entries()) {
-          g.point(
+          const i = g.point(
             x + (dx * c + dz * s) * spread,
             y + dy * scale,
             z + (dz * c - dx * s) * spread,
-            0xffffff,
+            trunk ? 0 : 0xffffff,
             ...normals[Math.floor(j / layers)],
-            0,
+            barkRow,
             u + (k === 1 || k === 2 ? pixelsWide / width : 0),
             v + (k >= 2 ? pixelsHigh / height : 0),
           )
+          if (trunk && k < 2) {
+            // Match the extra world-space length with an equal UV shift.
+            const sliceHeight = (corners[2][1] - dy) * scale
+            g.colors[i * 4] = (overlap * pixelsHigh) / (height * sliceHeight)
+            g.colors[i * 4 + 1] = overlap
+          }
         }
         g.quad(start, start + 1, start + 2, start + 3)
       }

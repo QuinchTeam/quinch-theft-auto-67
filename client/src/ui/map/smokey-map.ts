@@ -6,7 +6,8 @@ import {
   nearestCut,
   onRoad,
   summit,
-  summitDistance,
+  slopePoint,
+  slopeRadius,
   summitGate,
 } from "../../../../shared/smokey/route.js"
 import { yards } from "../../../../shared/smokey/grade.js"
@@ -26,7 +27,7 @@ export const mountainPins = [
   },
 ]
 export function mountainAddress(x: number, z: number, y: number) {
-  const r = summitDistance(x, z)
+  const r = slopeRadius(x, z)
   if (r > fenceRadius + 26) return
   const city = "Smokey Mountain"
   const altitude = Math.round(y) + " m"
@@ -50,7 +51,11 @@ export function paintSmokey(c: CanvasRenderingContext2D) {
   c.save()
   const gap = gateWidth / (2 * fenceRadius)
   c.beginPath()
-  c.arc(summit.x, summit.z, fenceRadius, -Math.PI / 2 + gap, 1.5 * Math.PI - gap)
+  for (let i = 0; i <= 256; i++) {
+    const p = slopePoint(fenceRadius, gap + ((Math.PI * 2 - 2 * gap) * i) / 256)
+    if (i) c.lineTo(p.x, p.z)
+    else c.moveTo(p.x, p.z)
+  }
   c.lineWidth = 3.1
   c.strokeStyle = "#3b3938"
   c.stroke()

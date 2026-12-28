@@ -1,4 +1,5 @@
 import { inBaguio, landmarks, properties, stops } from "../../../../shared/baguio/grade.js"
+import { hillsideHomes } from "../../../../shared/baguio/homes.js"
 import { mangostanX } from "../../../../shared/geography.js"
 import { closestRoute, highway, rotunda } from "../../../../shared/baguio/roads.js"
 import { lake, lakeEdge, lakeShore } from "../../../../shared/baguio/water.js"
@@ -26,7 +27,7 @@ function quarter(x: number, z: number) {
   return z > 175 ? "Malcolm Square" : z > -52 ? "Lower Session" : "Upper Session"
 }
 export function baguioAddress(x: number, z: number) {
-  if (x < 290 || z < -558 || z > 566 || x > 1640) return
+  if (x < 192 || z < -1152 || z > 768 || x > 1920) return
   for (const s of stops) if (lotDistance(s, x, z) < 6) return label("Kennon Road", s.name)
   const { route, gap } = closestRoute(x, z)
   if (route === highway && gap < 18) return label("Ernesto Global City", route.name)
@@ -90,6 +91,7 @@ export function paintBaguio(c: CanvasRenderingContext2D) {
     c.restore()
   }
   for (const b of properties) roof(b, "#" + b.trim.toString(16).padStart(6, "0"))
+  for (const b of hillsideHomes) roof(b, "#" + b.roof.toString(16).padStart(6, "0"))
   for (const b of [...pontoons, overlook]) roof(b, "#956535")
   for (const [name, b] of Object.entries(landmarks)) {
     if (["botanical", "bowl", "playground", "roses", "rink"].includes(name)) continue

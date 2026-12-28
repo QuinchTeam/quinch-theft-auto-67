@@ -23,9 +23,13 @@ export const sceneryBuilders = {
 } satisfies Record<Scenery["kind"], DrawScenery>
 
 export function scenerySites() {
-  const random = randomSequence(2748)
-  // Both passes share a seed and one mesh per zone. Keep their order stable.
-  return [...scatterRocks(random), ...scatterShells(random), ...waterLilies()]
+  // Start the beach at its original sequence position, independent of
+  // changes to the number of stones and clearings inland.
+  return [
+    ...scatterRocks(randomSequence(2748)),
+    ...scatterShells(randomSequence(3826684062)),
+    ...waterLilies(),
+  ]
 }
 
 export function sceneryGeometry(sites: Scenery[], detail: TreeDetail) {

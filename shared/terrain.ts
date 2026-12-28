@@ -25,14 +25,22 @@ import {
 } from "./village.js"
 import { randomSequence } from "./random.js"
 import { gradeBaguio, urbanEdge } from "./baguio/grade.js"
+import { slopeRocks } from "./baguio/coast.js"
 import { cut } from "./baguio/roads.js"
 import { basins, springBed } from "./basins.js"
 import { plantings } from "./baguio/pines.js"
 import { metroClearance, metroGrade } from "./bgc/roads.js"
 import { manilaClearance, manilaGrade } from "./metro/roads.js"
 import { crossingAt, sideWidth } from "./metro/crossings.js"
-import { approachGrade, ashGrade } from "./smokey/grade.js"
-import { fenceRadius, summitDistance, summitGate } from "./smokey/route.js"
+import { waterfrontClearance, waterfrontGrade } from "./waterfront/survey.js"
+import { footpathGrade, mayon, provinceRelief, provinceBed, sandWidth } from "./province/relief.js"
+import { channel, streams, taal, watercourse, type Watercourse } from "./province/water.js"
+import { ruralRoad, roadGrade, abutment } from "./province/roads.js"
+import { waysideClearance, laybyGrade } from "./province/laybys.js"
+import { fieldAt, paddyHeight } from "./province/crops.js"
+import { farmClearance, farmGrade } from "./province/villages.js"
+import { approachGrade, ashCover, ashGrade } from "./smokey/grade.js"
+import { fenceRadius, slopeRadius, summitGate } from "./smokey/route.js"
 export { randomSequence }
 
 export {
@@ -130,7 +138,7 @@ function relief(x: number, z: number) {
   return terrace(y, Math.hypot(x, z), CAMP_HEIGHT, 4, 47)
 }
 
-function landHeight(x: number, z: number, shore = inland(x, z)) {
+function landHeight(x: number, z: number, shore: number, course: Watercourse | undefined) {
   const oceanFloor =
     shore < 0 ? Math.max(-15, 0.128 * shore - 0.009 * shore * shore) : Math.min(1.2, 0.128 * shore)
   if (shore < -8) return oceanFloor
@@ -138,18 +146,42 @@ function landHeight(x: number, z: number, shore = inland(x, z)) {
   if (edge < 0 || shore < 0) {
     const ford = Math.min(Math.abs(z - FORDS[0]), Math.abs(z - FORDS[1]))
     const bed = Math.max(edge * 0.32, -0.14 - 3.2 * smooth(5, 18, ford))
-    return oceanFloor + smooth(-8, 0, shore) * (Math.min(oceanFloor, bed) - oceanFloor)
+    const ground = oceanFloor + smooth(-8, 0, shore) * (Math.min(oceanFloor, bed) - oceanFloor)
+    if (x > -950 && x < -835 && z < -831 && shore < 0) {
+      if (course && course.edge < 7) return provinceBed(x, z, ground, shore, course)
+    }
+    if (x < -357 && x > -461 && z > 45 && z < 157 && shore > 0) {
+      if (course && course.edge < 0 && !course.level)
+        return Math.min(ground, provinceBed(x, z, ground, shore, course))
+    }
+    return ground
   }
   // Bound slopes at the beach and on both banks, including where a mountain meets water.
-  const high = Math.max(2.3, relief(x, z))
-  const coast = oceanFloor + Math.max(0, shore - 11) * (0.31 + 0.22 * smooth(55, 212, shore))
+  const high = Math.max(2.3, provinceRelief(x, z, relief(x, z), shore))
+  // The usual beach grade would shave off the west-facing crater wall.
+  // Let Mayon's cone rise above it only within the inland summit area.
+  const volcano = x < -990 && z < -200 ? 1 - smooth(62, 254, Math.hypot(x - mayon.x, z - mayon.z)) : 0
+  const coast = oceanFloor + Math.max(0, shore - 11) * (0.31 + 0.22 * smooth(55, 212, shore) + 0.44 * volcano)
   const slope = edge * (0.19 + 0.21 * smooth(5, 59, edge) + 0.3 * smooth(84, 214, edge))
   let base = Math.min(high, coast, slope)
-  if (x >= 274 && z >= -558 && z < 756) {
-    const city = gradeBaguio(x, z, base)
-    const blend = smooth(18, 75, shore) * smooth(11, 41, edge)
-    base = blend === 1 ? city : base + (city - base) * blend
+  if (x < 137 && z < 785) {
+    const river = provinceBed(x, z, base + paddyHeight(x, z), shore, course)
+    const graded = roadGrade(x, z, river)
+    base = abutment(x, z, graded, river)
+    base = farmGrade(x, z, base)
+    base = laybyGrade(x, z, base)
+    base = footpathGrade(x, z, base)
+    // Blend earthworks back into the river and spring before reaching
+    // the shore. An elevated road shoulder must never dam the stream.
+    if (course) {
+      base += (river - base) * (1 - smooth(1, 9, course.edge))
+      if (course.kind === "Tinago" && course.level === 0) base = Math.min(base, slope)
+    }
+    if (x < -1590 && z > 184) {
+      base = terrace(base, Math.hypot(x - BEACON.x, z - BEACON.z), BEACON.height, 9, 8)
+    }
   }
+  if (x >= 190 && z >= -1152 && z < 820) base = gradeBaguio(x, z, base, shore, edge)
   // The market spur climbs into Kennon across both district boundaries.
   const spur = Math.abs(x - mangostanX - 1)
   if (z >= -576 && z < -530 && spur < 17) {
@@ -159,18 +191,28 @@ function landHeight(x: number, z: number, shore = inland(x, z)) {
   }
   const planned = metroGrade(x, z, base)
   const grade = ashGrade(x, z, base + (planned - base) * smooth(16, 54, shore) * smooth(0, 22, edge))
-  const district = manilaGrade(x, z, approachGrade(x, z, grade), shore)
+  const city = manilaGrade(x, z, approachGrade(x, z, grade), shore)
+  const district = waterfrontGrade(x, z, city, shore)
   const link = crossingAt(x, z, 18)
   if (!link) return district
   const across = Math.abs(z - link.z) - sideWidth(link)
   return district + (8 - district) * smooth(0, 34, edge) * (1 - smooth(0, 18, across))
 }
 
-export const buildings = lots.map((lot) => ({ ...lot, y: landHeight(lot.door.x, lot.door.z) }))
+export const buildings = lots.map((lot) => {
+  const { x, z } = lot.door
+  return { ...lot, y: landHeight(x, z, inland(x, z), watercourse(x, z)) }
+})
 export type Building = (typeof buildings)[number]
 
 export function elevation(x: number, z: number, shore = inland(x, z)) {
-  const ground = landHeight(x, z, shore)
+  return surveyedElevation(x, z, shore, watercourse(x, z))
+}
+
+// The map and terrain mesh already need the water table for each vertex.
+// Reuse that exact survey to cut the channel under the surface.
+export function surveyedElevation(x: number, z: number, shore: number, course: Watercourse | undefined) {
+  const ground = landHeight(x, z, shore, course)
   if (z > northWest.z || z < southEast.z || x < northWest.x || x > southEast.x) return ground
   const pool = basins.spring
   if (Math.abs(x - pool.x) < pool.rx && Math.abs(z - pool.z) < pool.rz) return springBed(x, z)
@@ -213,38 +255,67 @@ export function nearby(x: number, z: number) {
   return cells.get(key(cell(x), cell(z))) ?? empty
 }
 
-export function siteClearance(x: number, z: number) {
+export function siteClearance(x: number, z: number, coast?: number) {
+  if (
+    x < 130 &&
+    z < 780 &&
+    (ruralRoad(x, z).gap < 7 || farmClearance(x, z) < 4 || waysideClearance(x, z) < 2)
+  )
+    return -1
+  if (x < -357 && z < 547) {
+    const edge = watercourse(x, z)?.edge ?? Infinity
+    if (edge < 8 || (coast ?? inland(x, z)) < sandWidth(x, z) + 4) return -1
+  }
   return Math.min(
     Math.hypot(x - TOWER.x, z - TOWER.z) - 5,
     Math.hypot(x - BEACON.x, z - BEACON.z) - 6,
-    summitDistance(x, z) - fenceRadius - 6,
+    slopeRadius(x, z) - fenceRadius - 6,
     Math.max(Math.abs(x - summitGate.x) - 25, Math.abs(z - summitGate.z + 22) - 28),
     Math.hypot(x - ARCH.x, z - ARCH.z) - 23,
     fieldEdge(x, z),
     urbanEdge(x, z),
     metroClearance(x, z),
     manilaClearance(x, z),
+    waterfrontClearance(x, z),
     crossingAt(x, z, 7) ? -1 : Infinity,
   )
 }
 
-function clear(x: number, z: number, r: number) {
+function clear(x: number, z: number, r: number, coast = inland(x, z)) {
   return (
-    inland(x, z) > 11 &&
+    !fieldAt(x, z) &&
+    coast > 11 &&
     bank(x, z) > 4 &&
     Math.hypot(x, z) > 8 &&
-    siteClearance(x, z) > r &&
+    siteClearance(x, z, coast) > r &&
     villageClearance(x, z) > r &&
     trailDistance(x, z) > r
   )
 }
 
+// At the lip of a cascade one side of a trunk or rock can sit a full
+// waterfall above the other. Check the entire footprint, including both
+// diagonals, so only the cliff formations grow on those faces.
+function stableBank(x: number, z: number, radius: number, height?: number) {
+  if (x > -338 || z > 480 || !watercourse(x, z)) return true
+  const h = height ?? elevation(x, z)
+  const span = Math.max(1.6, radius)
+  const delta = span * 0.98
+  for (let i = 0; i < 8; i++) {
+    const angle = (i * Math.PI) / 4
+    if (Math.abs(elevation(x + span * Math.sin(angle), z + span * Math.cos(angle)) - h) > delta) return false
+  }
+  return true
+}
+
 function plantTrees() {
   const random = randomSequence(99)
   const grove: Trunk[] = []
-  function plant(x: number, z: number) {
-    if (!clear(x, z, 3.1) || elevation(x, z) > 117) return
+  function plant(x: number, z: number, coast = inland(x, z)) {
     if (nearby(x, z).trees.some(([tx, tz]) => (tx - x) ** 2 + (tz - z) ** 2 < 8.8 ** 2)) return
+    if (!clear(x, z, 3.1, coast)) return
+    const y = elevation(x, z, coast)
+    if (y > 117 || !stableBank(x, z, 2.5, y)) return
     const position: Trunk = [x, z]
     index(x, z, (cell) => cell.trees.push(position))
     grove.push(position)
@@ -292,6 +363,43 @@ function plantTrees() {
       if (Math.max(-x, z) < ORIGINAL_RADIUS + 5 || manilaClearance(x, z) < 9 || crossingAt(x, z, 12)) continue
       if (chance < 0.51 + 0.39 * noise(x, z, 112) + 0.2 * noise(x, z, 38)) plant(x, z)
     }
+  // Preserve open farmland between stands. Along the forest headwaters
+  // and coastal ridges the canopies close over the footpaths.
+  const forest = randomSequence(971641)
+  for (let u = -1730; u < -438; u += 10) {
+    for (let v = -934; v < 570; v += 10) {
+      const x = u + 10 * forest(),
+        z = v + 10 * forest()
+      const chance = forest()
+      const shore = inland(x, z)
+      if (shore < 11 || manilaClearance(x, z) < 9) continue
+      const ridges = Math.max(
+        hill(x + 744, z - 326, 243, 203),
+        hill(x + 871, z + 605, 214, 260),
+        hill(x + 1494, z + 331, 142, 417),
+      )
+      const extent = x < -1270 && z < 0 ? 0.21 : 0.04
+      const strand = 1 - smooth(23, 60, shore - sandWidth(x, z))
+      const cover = extent + 0.75 * ridges + 0.34 * strand + 0.49 * noise(x, z, 85) + 0.24 * noise(x, z, 32)
+      if (chance < cover) plant(x, z, shore)
+    }
+  }
+  // Forest returns in fingers along the damp gullies below the dump. Leave
+  // the exposed spoil faces, haul road, eroded river edge and gate visible.
+  const fringe = randomSequence(197103)
+  for (let u = 248; u < 879; u += 10) {
+    for (let v = 218; v < 842; v += 10) {
+      const x = u + 10 * fringe(),
+        z = v + 10 * fringe()
+      const radius = slopeRadius(x, z)
+      if (radius < fenceRadius + 11 || radius > 283 || bank(x, z) < 23 || trailDistance(x, z) < 8) continue
+      const cover = 0.33 + 0.62 * noise(x, z, 58) + 0.44 * noise(x, z, 24) - 0.48 * ashCover(x, z)
+      if (fringe() > cover) continue
+      const dy =
+        Math.hypot(elevation(x + 1, z) - elevation(x - 1, z), elevation(x, z + 1) - elevation(x, z - 1)) / 2
+      if (dy < 0.94) plant(x, z)
+    }
+  }
   for (const { x, z } of plantings) {
     const p: Trunk = [x, z]
     index(x, z, (c) => c.trees.push(p))
@@ -304,20 +412,67 @@ export const trees = plantTrees()
 function scatterBoulders() {
   const random = randomSequence(2104)
   const rocks: Rock[] = []
-  for (let i = 0; i < 3700; i++) {
-    const x = ORIGINAL_RADIUS * (2 * random() - 1),
-      z = ORIGINAL_RADIUS * (2 * random() - 1)
-    const radius = 0.68 + random() ** 2 * 2.5
-    if (!clear(x, z, radius + 1) || Math.hypot(x, z) < 20) continue
+  function place(x: number, z: number, radius: number) {
+    if (!stableBank(x, z, radius)) return
     const area = nearby(x, z)
     if (
       area.trees.some(([tx, tz]) => Math.hypot(tx - x, tz - z) < radius + 1.4) ||
       area.boulders.some((r) => Math.hypot(r.x - x, r.z - z) < r.radius + radius + 1)
     )
-      continue
+      return
     const rock = { x, z, radius }
     rocks.push(rock)
     index(x, z, (cell) => cell.boulders.push(rock))
+  }
+  for (let i = 0; i < 3700; i++) {
+    const x = ORIGINAL_RADIUS * (2 * random() - 1),
+      z = ORIGINAL_RADIUS * (2 * random() - 1)
+    const radius = 0.68 + random() ** 2 * 2.5
+    if (!clear(x, z, radius + 1) || Math.hypot(x, z) < 20) continue
+    place(x, z, radius)
+  }
+  // Basalt shoulders alternate across the river bends. Leave the
+  // thalweg, bridge openings and both approaches clear for swimming.
+  function bankRock(x: number, z: number) {
+    const r = 0.51 + random() ** 2 * 2.96
+    const w = watercourse(x, z)
+    if (!w || w.edge < -r * 1.44 || w.edge > r + 6 || inland(x, z) < 18 || bank(x, z) < 5) return
+    if (
+      ruralRoad(x, z).gap < r + 5 ||
+      trailDistance(x, z) < r + 1 ||
+      farmClearance(x, z) < r + 3 ||
+      waysideClearance(x, z) < r + 1 ||
+      fieldAt(x, z)
+    )
+      return
+    place(x, z, r)
+  }
+  for (const stream of streams) {
+    const north = stream === "Tinago"
+    for (let s = north ? -720 : 550; s < (north ? -411 : 892); s += 1.62) {
+      const { x, z, width, derivative } = channel(stream, s)
+      const offset =
+        (random() < 0.5 ? -1 : 1) * (width + 0.6 + 4.4 * random() - 1.9) * Math.hypot(1, derivative * 0.62)
+      bankRock(north ? x : x + offset, north ? z + offset : z)
+    }
+  }
+  for (let i = 0; i < 310; i++) {
+    const a = random() * 2 * Math.PI,
+      r = 0.94 + random() * 0.17
+    if (Math.sin(a * 6) + Math.cos(a * 9) > 0.16)
+      bankRock(taal.x + taal.rx * r * Math.cos(a), taal.z + taal.rz * r * Math.sin(a))
+  }
+  for (let i = 0; i < 248; i++) {
+    const a = random() * 2 * Math.PI,
+      r = 23 + random() * 201
+    const x = mayon.x + r * Math.cos(a),
+      z = mayon.z + r * Math.sin(a)
+    const radius = 0.82 + random() ** 2 * 3.6
+    if (clear(x, z, radius + 1)) place(x, z, radius)
+  }
+  for (const rock of slopeRocks) {
+    rocks.push(rock)
+    index(rock.x, rock.z, (bucket) => bucket.boulders.push(rock))
   }
   return rocks
 }

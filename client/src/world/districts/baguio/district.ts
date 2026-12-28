@@ -1,8 +1,7 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import { properties } from "../../../../../shared/baguio/grade.js"
-import { Geometry } from "../../../rendering/geometry.js"
-import type { Feature } from "../../sites.js"
+import { Geometry, PaintedGeometry } from "../../../rendering/geometry.js"
 import { propertyGeometry } from "../../buildings/baguio/facades.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
 import { lakeFeatures } from "./lake.js"
@@ -14,8 +13,11 @@ import { recreationFeatures } from "./recreation.js"
 import { gardenFeatures } from "./gardens.js"
 import { streetFeatures } from "./street.js"
 import { ridgeFeatures } from "./ridge.js"
+import { cottageFeatures } from "./cottages.js"
+import { cliffFeatures, type BaguioFeature } from "./crags.js"
+import { waysideFeatures } from "./guardrails.js"
 
-export const features: Feature[] = properties.map((b) => ({
+export const features: BaguioFeature[] = properties.map((b) => ({
   name: b.name,
   x: b.x,
   y: b.y,
@@ -34,24 +36,29 @@ features.push(
   ...civicFeatures(),
   ...highwayFeatures(),
   ...ridgeFeatures(),
+  ...cottageFeatures(),
+  ...cliffFeatures(),
+  ...waysideFeatures(),
 )
 
-function model(site: Feature, detail: Detail, material: Material) {
-  const g = new Geometry()
+function model(site: BaguioFeature, detail: Detail, material: Material, stone: Material) {
+  const g = site.stone ? new PaintedGeometry() : new Geometry()
   site.draw(g, detail)
   if (!g.indices.length) return
-  const mesh = g.mesh("Baguio / " + site.name, material)
-  mesh.position.set(site.x, site.y, site.z)
-  mesh.rotation.y = -site.angle
+  const mesh = g.mesh("Baguio / " + site.name, site.stone ? stone : material)
+  if (!site.stone) {
+    mesh.position.set(site.x, site.y, site.z)
+    mesh.rotation.y = -site.angle
+  }
   mesh.freezeWorldMatrix()
   return mesh
 }
 
 // The skyline stays resident. Build rooms and exhibits only when approaching a block.
-export function createBaguio(material: Material, software = false) {
+export function createBaguio(material: Material, software = false, stone = material) {
   const sites = features.map((feature) => ({
     feature,
-    skyline: model(feature, 0, material),
+    skyline: model(feature, 0, material, stone),
     near: undefined as Mesh | undefined,
     level: 0 as Detail,
   }))
@@ -71,7 +78,7 @@ export function createBaguio(material: Material, software = false) {
       s.skyline?.setEnabled(level === 0 && distance < (y > 166 ? 3000 : 1110))
       if (level === s.level) continue
       s.near?.dispose()
-      s.near = level ? model(f, level, material) : undefined
+      s.near = level ? model(f, level, material, stone) : undefined
       s.level = level
     }
   }

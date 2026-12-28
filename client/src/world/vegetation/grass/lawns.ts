@@ -1,11 +1,17 @@
 import { citySolids } from "../../../../../shared/baguio/city.js"
 import { urbanEdge } from "../../../../../shared/baguio/grade.js"
+import { homeClearance } from "../../../../../shared/baguio/homes.js"
 import { lake, lakeEdge } from "../../../../../shared/baguio/lake.js"
 import { grid, lanes, type Lane } from "../../../../../shared/baguio/roads.js"
 import { basins } from "../../../../../shared/basins.js"
 import { metroSolids } from "../../../../../shared/bgc/city.js"
+import { estatePaving } from "../../../../../shared/bgc/estates.js"
+import { ruralRoad } from "../../../../../shared/province/roads.js"
+import { farmClearance } from "../../../../../shared/province/villages.js"
+import { waysideClearance } from "../../../../../shared/province/laybys.js"
 import { metroClearance, metroLanes, promenade } from "../../../../../shared/bgc/roads.js"
 import { crossingAt } from "../../../../../shared/metro/crossings.js"
+import { waterfrontTurf } from "../../../../../shared/waterfront/survey.js"
 import { manilaWaterEdge } from "../../../../../shared/metro/estero.js"
 import { planted } from "../../../../../shared/metro/gardens.js"
 import { manilaClearance } from "../../../../../shared/metro/roads.js"
@@ -102,17 +108,27 @@ function pantalanTurf(x: number, z: number): Turf | false | undefined {
 
 // Undefined returns to the wild meadow's existing shore, trail and crop rules.
 export function cityTurf(x: number, z: number): Turf | false | undefined {
-  if (z < -576) return pantalanTurf(x, z)
+  if (
+    x < 112 &&
+    z < 752 &&
+    (ruralRoad(x, z).gap < 2.3 || farmClearance(x, z) < 0.6 || waysideClearance(x, z) < 0.2)
+  )
+    return false
+  if (x > 165 && z < 800 && homeClearance(x, z) < 4.5) return false
+  if (estatePaving(x, z)) return false
+  if (z < -576 && x < 720) return pantalanTurf(x, z)
   // The bridges run on top of the BGC lawn mask. Clear their full width,
   // including the two pedestrian strips and the longest wind-bent tip.
   if (crossingAt(x, z, 0.61) || manilaWaterEdge(x, z) <= 0.61) return false
-  if (manilaClearance(x, z) <= 0.61) {
-    if (!planted(x, z)) return false
+  const turf = waterfrontTurf(x, z)
+  if (turf === false) return false
+  if (turf || manilaClearance(x, z) <= 0.61) {
+    if (!turf && !planted(x, z)) return false
     return nearbyStructures(x, z).some((s) => s.bottom < 8.3 && s.y > 7.9 && lotDistance(s, x, z) < margin)
       ? false
       : "lawn"
   }
-  if (x < 285 || z > 1810) return
+  if (x < 173 || z > 1810) return
   if (Math.abs(x - lake.x) < lake.rx + 1 && Math.abs(z - lake.z) < lake.rz + 1 && lakeEdge(x, z) < 0.5)
     return false
   const plots = layers.near(x, z)

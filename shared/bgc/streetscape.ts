@@ -1,5 +1,6 @@
 import { plot } from "../plots.js"
 import { FORDS, riverHalfWidth, riverX } from "../geography.js"
+import { eastEnd, riverLinks, sideWidth } from "../metro/crossings.js"
 import {
   avenues,
   avenuesNS,
@@ -7,6 +8,7 @@ import {
   streetsEW,
   atDistance,
   descentLanes,
+  skyline,
   parkwayLength,
   campLanes,
   pathLength,
@@ -69,23 +71,13 @@ for (let i = 0; i < avenues.length; i++) {
     const name = j === 4 && i >= 2 ? "High Street" : cross.name
     for (const side of [-1, 1]) {
       if (wide || ((i + j) % 2 === 0 && j > 0 && j < 8)) {
-        place(
-          "signal",
-          x + side * (hw + 1.2),
-          z - side * (cross.width / 2 + 1.8),
-          side === 1 ? 0 : north,
-          name,
-          i,
-        )
+        // The west corners of First Avenue frame the full bridge deck.
+        // The narrower city street starts across the junction.
+        const link = x === eastEnd && side < 0 ? riverLinks.find((b) => b.z === z) : undefined
+        const offset = link ? sideWidth(link) + 1.2 : cross.width / 2 + 1.8
+        place("signal", x + side * (hw + 1.2), z - side * offset, side === 1 ? 0 : north, name, i)
         if (wide)
-          place(
-            "signal",
-            x + side * (hw + 1.2),
-            z + side * (cross.width / 2 + 1.8),
-            side === 1 ? west : east,
-            road.name,
-            j,
-          )
+          place("signal", x + side * (hw + 1.2), z + side * offset, side === 1 ? west : east, road.name, j)
       }
       if (j === 8) continue
       const sign = side === 1 ? west : east,
@@ -224,7 +216,7 @@ export const highwayRails: ReturnType<typeof plot>[] = []
 export const fordMarkers = FORDS.flatMap((z, i) =>
   [-1, 1].flatMap((side) =>
     Array.from({ length: 11 }, (_, n) => ({
-      x: riverX(z) + (n - 5) * (riverHalfWidth(z) + 2) / 5,
+      x: riverX(z) + ((n - 5) * (riverHalfWidth(z) + 2)) / 5,
       z: z + side * (i === 0 ? 4.6 : 5.3),
     })),
   ),
@@ -252,6 +244,7 @@ for (const side of [-1, 1]) {
   for (let i = 54; i < parkwayLength - 92; i += 6) {
     const a = atDistance(descentLanes, i, 13.2 * side),
       b = atDistance(descentLanes, i + 6, 13.2 * side)
+    if (skyline.exit((a.x + b.x) / 2, (a.z + b.z) / 2)) continue
     highwayRails.push(
       plot(
         (a.x + b.x) / 2,

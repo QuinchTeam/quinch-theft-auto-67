@@ -2,6 +2,7 @@ import { plans } from "../../../../../shared/bgc/interiors.js"
 import { cityY } from "../../../../../shared/bgc/roads.js"
 import { streetItems } from "../../../../../shared/bgc/streetscape.js"
 import { manilaTrees } from "../../../../../shared/metro/blocks.js"
+import { waterfrontTrees } from "../../../../../shared/waterfront/sites.js"
 import { places } from "../../../../../shared/places.js"
 import { baleteOrigin } from "../../../../../shared/balete.js"
 import { worldPoint } from "../../../../../shared/plots.js"
@@ -59,7 +60,7 @@ function streetSites(kind: keyof typeof streetTrees) {
   const type = register(forms[0])
   // Manila's raised courts and BGC's street beds share one atlas entry per
   // species. Use the surveyed floor for every court instead of sea-level BGC.
-  for (const item of [...streetItems, ...manilaTrees]) {
+  for (const item of [...streetItems, ...manilaTrees, ...waterfrontTrees]) {
     if (item.kind !== kind) continue
     const { x, z, angle, variant } = item
     const key = ((variant % forms.length) + forms.length) % forms.length

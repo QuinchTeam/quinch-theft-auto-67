@@ -11,6 +11,7 @@ import {
 } from "../../../../shared/basins.js"
 import { baleteLimbs, baleteOrigin, rootRadii } from "../../../../shared/balete.js"
 import { lake, lakeBed } from "../../../../shared/baguio/lake.js"
+import { skyline } from "../../../../shared/bgc/roads.js"
 import { LAND_RADIUS } from "../../../../shared/geography.js"
 import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
 import { districtDetail, lodRanges, type Detail } from "../../rendering/lod.js"
@@ -24,7 +25,7 @@ export type Jet = {
   show?: number
 }
 
-type SiteId = BasinId | "lake" | "dyers"
+type SiteId = BasinId | "lake" | "dyers" | `skyline-${number}`
 export type WaterSite = {
   id: SiteId
   pools: Basin[]
@@ -102,6 +103,7 @@ export const waterSites: WaterSite[] = [
     return { id, profile: profiles[id], pools: [pool, ...raised], jets: jets(id) }
   }),
   { id: "dyers", profile: "pantalan", jets: [], pools: dyePools },
+  ...skyline.pools.map((pool): WaterSite => ({ id: pool.id, profile: "bgc", pools: [pool], jets: [] })),
 ]
 
 export function waterDetail(site: WaterSite, software: boolean) {
@@ -111,6 +113,7 @@ export function waterDetail(site: WaterSite, software: boolean) {
     const distance = Math.hypot(x - px, z - pz)
     if (site.profile === "pantalan" && distance >= 330) return -1
     if (site.id === "highStreet" && Math.hypot(distance, level - py) >= 165) return -1
+    if (site.id.startsWith("skyline-") && distance >= 420) return -1
     if (site.id !== "lake" && site.profile === "baguio" && distance > (py > 166 ? 3000 : 1110)) return -1
     return districtDetail(ranges, distance - Math.hypot(rx, rz), previous)
   }

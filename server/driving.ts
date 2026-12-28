@@ -3,6 +3,7 @@ import { blocked, blockedByTerrain, canStand, canStep, insideWorld, type Point }
 import { elevation } from "../shared/terrain.js"
 import { afloat, FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
 import { deckHeight, streetDeck } from "../shared/surfaces.js"
+import { bridgeAt, roadStation, ruralRoad } from "../shared/province/roads.js"
 import { soffitOf, surfaceOf } from "../shared/baguio/city.js"
 import { crossingAt } from "../shared/metro/crossings.js"
 import { flyoverAt, isManilaDeck, type ManilaDeck } from "../shared/metro/transit.js"
@@ -40,12 +41,13 @@ import {
   type Pedals,
 } from "../shared/driving.js"
 import { feet } from "./movement.js"
+import { estateParking } from "../shared/bgc/estates.js"
 
 function navigable(x: number, z: number, y: number, flying: boolean) {
   const ground = elevation(x, z)
   // Overlapping concrete levels are checked against the full chassis in
   // roadClear. A point on a sloped ramp can lie above the centre axle.
-  if (manilaClearance(x, z) < 12 || crossingAt(x, z, 3))
+  if (manilaClearance(x, z) < 12 || crossingAt(x, z, 3) || bridgeAt(x, z))
     return insideWorld(x, z) && !blockedByTerrain(x, z, y - ground)
   const deck = deckHeight(x, z)
   // A raised platform can have a solid edge. A natural hillside or a
@@ -101,9 +103,13 @@ export function roadClear(p: CarPose, world: WorldState, ignore?: Car, flightY?:
 
 export function populate(world: WorldState, random = Math.random) {
   const pick = <T>(items: T[]) => items[Math.floor(random() * items.length)]
-  function insert(p: Point, yaw: number) {
-    if (manilaClearance(p.x, p.z) < 0 && avenueX.some((x) => Math.abs(x - p.x) < 22)
-      && streetZ.some((z) => Math.abs(z - p.z) < 22)) return false
+  function insert(p: Point, yaw: number, checkDoor = false) {
+    if (
+      manilaClearance(p.x, p.z) < 0 &&
+      avenueX.some((x) => Math.abs(x - p.x) < 22) &&
+      streetZ.some((z) => Math.abs(z - p.z) < 22)
+    )
+      return false
     if (
       p.z > 850 &&
       avenues.some((x) => Math.abs(x - p.x) < 18) &&
@@ -137,7 +143,7 @@ export function populate(world: WorldState, random = Math.random) {
       paint: Math.floor(random() * carPaint.length),
       driver: "",
     })
-    if (manilaClearance(p.x, p.z) < 0 && !exitPoint(car, world)) return false
+    if ((checkDoor || manilaClearance(p.x, p.z) < 0) && !exitPoint(car, world)) return false
     world.cars.set("q" + world.cars.size, car)
     return true
   }
@@ -153,6 +159,9 @@ export function populate(world: WorldState, random = Math.random) {
   alongRoute(campLanes, 482, 65, 2.65)
   for (let j = 0; j < 5; j++)
     alongRoute(climb, [22, 336, 702, 985, kennonLength - 167][j], j ? 112 : 48, 6.75, j % 2 === 0)
+  // Place the fixed guest bays before choosing positions on the parallel
+  // parkway. A roadside pickup can retry farther along the same lane.
+  for (const bay of estateParking) insert(bay, bay.yaw)
   for (let j = 0; j < 3; j++) alongRoute(descentLanes, 70 + (j * parkwayLength) / 3, 195, 7.25, j !== 1)
   function park(candidates: Lane[], number: number) {
     for (let i = 0; i < number; i++) {
@@ -195,12 +204,42 @@ export function populate(world: WorldState, random = Math.random) {
       if (insert(p, Math.atan2(r.dx, r.dz))) break
     }
   }
-  park(manilaLanes.filter((l) => l.route.style === "avenue" && l.route.width >= 14), 24)
+  park(
+    manilaLanes.filter((l) => l.route.style === "avenue" && l.route.width >= 14),
+    24,
+  )
+
+  // Each anchor marks a level stretch between junctions, clear of driveways,
+  // ramps and trailheads. Slide along the actual bend, keeping the driver's
+  // door toward the road and the outer wheels inside the painted edge.
+  function shoulder(x: number, z: number, spread: number, direction: 1 | -1) {
+    const { lane, fraction } = ruralRoad(x, z)
+    if (!lane) return
+    const station = lane.start + fraction * lane.length
+    const lateral = direction * (lane.route.width / 2 - 1.43)
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const p = roadStation(lane.route, station + (2 * random() - 1) * spread, lateral)
+      if (insert(p, Math.PI / 2 - p.angle + (direction < 0 ? Math.PI : 0), true)) break
+    }
+  }
+  shoulder(-1574, 266, 5, -1) // Lighthouse
+  shoulder(-1568, -555, 5, 1) // Habagat Cove
+  shoulder(-1326, -751, 3, 1) // South coast
+  shoulder(-1419, -126, 20, 1) // Taal Lake Road
+  shoulder(-1185, -10, 12, 1) // Taal Overlook
+  shoulder(-1017, -467, 5, -1) // Mayon Scenic Drive
+  shoulder(-722, 449, 5, 1) // Tinago trailhead
+  shoulder(-311, -36, 18, -1) // Lily Pond
+  shoulder(-219, -475, 28, 1) // Maharlika village
+  shoulder(-549, -45, 11, -1) // Sierra market
+  shoulder(-451, -253, 10, 1) // Windmill
+  shoulder(-206, 305, 15, -1) // Watchtower
 }
 function netAxis(axis: unknown) {
   return typeof axis === "number" && Number.isFinite(axis) ? Math.max(-1, Math.min(1, axis)) : 0
 }
 function paved({ x, y, z }: Car) {
+  if (x < 125 && z < 762 && ruralRoad(x, z).gap < 0.6) return true
   if (crossingAt(x, z) || manilaRoad(x, z, true).gap < 0.6) return true
   // The curved interchanges and loading quays extend beyond the mapped
   // roads. Check the deck height so a car below keeps its own grip.
@@ -224,7 +263,8 @@ function clearExit(p: Point, c: Car, world: WorldState) {
   const y = afloat(p.x, p.z, chassisY(p.x, p.z, seat))
   if (y > seat + 0.67) return false
   for (const t of [0.45, 0.6, 0.75, 0.9, 1]) {
-    const x = c.x + (p.x - c.x) * t, z = c.z + (p.z - c.z) * t
+    const x = c.x + (p.x - c.x) * t,
+      z = c.z + (p.z - c.z) * t
     if (streetDeck(x, z, seat) > -Infinity ? !canStep(x, z, seat) : !canStand({ x, z })) return false
   }
   for (const o of world.cars.values()) if (Math.abs(o.y - y) < 2 && insideCar(p, o, 0.38)) return false

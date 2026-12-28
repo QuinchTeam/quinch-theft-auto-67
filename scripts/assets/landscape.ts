@@ -81,7 +81,7 @@ const patches: Record<keyof typeof grassPalettes, [number, number]> = {
   meadow: [30, -42],
   upland: [-666, 342],
   wheat: [-534, -282],
-  dunes: [-1050, -486],
+  dunes: [-1241, -904],
   reeds: [-426, 66],
   lawn: [1062, 1338],
   pitch: [1050, -42],

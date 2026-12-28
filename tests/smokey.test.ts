@@ -17,6 +17,8 @@ import {
   lookout,
   nearestCut,
   onRoad,
+  slopePoint,
+  slopeRadius,
   summit,
   summitDistance,
   summitGate,
@@ -75,6 +77,29 @@ function hike(start: Point, saved?: number) {
   return { p, walk, climb, tick }
 }
 
+test("Smokey keeps its summit and merges into irregular foothills along the fence", () => {
+  assert.equal(elevation(summit.x, summit.z), 316)
+  const samples = 720
+  let areaRatio = 0,
+    shortest = Infinity,
+    longest = 0
+  for (let i = 0; i < samples; i++) {
+    const angle = (2 * Math.PI * i) / samples
+    const p = slopePoint(fenceRadius, angle)
+    const r = summitDistance(p.x, p.z)
+    shortest = Math.min(shortest, r)
+    longest = Math.max(longest, r)
+    areaRatio += (r / fenceRadius) ** 2 / samples
+    assert.ok(Math.abs(slopeRadius(p.x, p.z) - fenceRadius) < 1e-6)
+    const inside = slopePoint(fenceRadius - 0.01, angle)
+    const outside = slopePoint(fenceRadius + 0.01, angle)
+    const step = elevation(inside.x, inside.z) - elevation(outside.x, outside.z)
+    assert.ok(Math.abs(step) < 0.03, "Shelf at the fence near " + JSON.stringify(p))
+  }
+  assert.ok(areaRatio > 1.65)
+  assert.ok(longest - shortest > 120)
+})
+
 test("The KEEP OUT barrier has one traversable gap and no handholds, including at its seams", () => {
   const samples = 3600
   let entries = 0,
@@ -82,11 +107,8 @@ test("The KEEP OUT barrier has one traversable gap and no handholds, including a
     previous = canStand(summitGate)
   const empty = new WorldState()
   for (let i = 1; i <= samples; i++) {
-    const a = (2 * Math.PI * i) / samples,
-      s = Math.sin(a),
-      c = Math.cos(a)
-    const x = summit.x + s * fenceRadius,
-      z = summit.z - c * fenceRadius
+    const a = (2 * Math.PI * i) / samples
+    const { x, z } = slopePoint(fenceRadius, a)
     const pass = canStand({ x, z })
     if (pass) {
       assert.ok(Math.abs(x - summitGate.x) < gateWidth * 0.5 && z < summit.z)
@@ -114,7 +136,7 @@ test("The KEEP OUT barrier has one traversable gap and no handholds, including a
 
 test("The entire haul road clears walkers and the swept vehicle hull uphill and downhill", () => {
   const empty = new WorldState()
-  assert.ok(haulLength > 1200)
+  assert.ok(haulLength > 1600)
   for (let d = -24; d < haulLength; d += 1.25) {
     const p = onRoad(d)
     if (d < 0) p.z += d
@@ -146,7 +168,7 @@ test("A running jump at an intact panel cannot slip through or grab it", () => {
       if (tick === 3) runner.tick("jump")
       if (tick === 5) runner.tick("climb", { yaw: -panel.angle })
       assert.ok(!runner.p.climbing)
-      assert.ok(summitDistance(runner.p.x, runner.p.z) > fenceRadius)
+      assert.ok(slopeRadius(runner.p.x, runner.p.z) > fenceRadius)
     }
   }
 })
@@ -238,7 +260,7 @@ test("The snowfield and last 17 metres remain level, quiet and free of scattered
   )
   assert.ok(fires.length > 12)
   assert.ok([...mounds, ...treesOnTip, ...fires].every((p) => summitDistance(p.x, p.z) > 25))
-  assert.ok(trees.every(([x, z]) => summitDistance(x, z) > fenceRadius))
+  assert.ok(trees.every(([x, z]) => slopeRadius(x, z) > fenceRadius))
 })
 
 test("Mountain models and sign faces stay finite as the detail level changes", () => {

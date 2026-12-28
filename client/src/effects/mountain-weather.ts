@@ -2,6 +2,9 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { randomSequence } from "../../../shared/random.js"
 import { fires } from "../../../shared/smokey/sites.js"
+import { slopeRadius } from "../../../shared/smokey/route.js"
+import { mayon } from "../../../shared/province/relief.js"
+import { crater, falls, hotSpring } from "../../../shared/province/water.js"
 import { Geometry } from "../rendering/geometry.js"
 import { common, vertex } from "../rendering/shaders.js"
 
@@ -48,7 +51,7 @@ void main(){
    p.xz+=vec2(age*age*.89,0.)+vec2(sin(seed*132.+time),cos(seed*78.+time))*.62;
    p+=size*.032*(q.x*right+q.y*up*1.7);
    fade=1.-smoothstep(.52,.91,age);
- }else{
+ }else if(layer<4.5){
    vec3 wind=vec3(.72,-1.24-seed*.67,.22)*time;
    wind.x+=.22*sin(time*1.5);
    vec3 span=vec3(34.,18.,34.);
@@ -58,6 +61,21 @@ void main(){
    p=cameraPosition+f+size*(q.x*right+q.y*up);
    fade=smoothstep(.7,2.1,length(f))*(1.-smoothstep(10.,16.9,length(f)));
    fade*=smoothstep(193.,224.,cameraPosition.y)*(1.-smoothstep(7.,9.,abs(f.y)));
+ }else{
+   bool vent=layer<5.5;
+   bool cascade=layer>6.5;
+   float cycle=vent?.051:cascade?.51:.189;
+   float age=fract(time*cycle*(.81+.39*n)+seed);
+   float twist=seed*47.+age*4.7+time*(vent?.13:.59);
+   float height=vent?94.:cascade?4.6:6.9;
+   float h=age*(.79+.29*n);
+   p.y+=height*h;
+   p.xz+=size*vec2(sin(twist),cos(twist*.86))*(.15+h);
+   p.xz+=vec2(.81,.37)*height*h*h*(vent?.86:.54);
+   float width=size*(.7+age*(vent?2.17:1.13));
+   p+=width*(q.x*right+q.y*up);
+   fade=smoothstep(.0,.13,age)*(1.-smoothstep(.45,.98,age))*(vent?.41:cascade?.48:.32);
+   fade*=smoothstep(.7,3.,distance(position,cameraPosition));
  }
  vPosition=p;
  vNormal=normal;
@@ -98,8 +116,15 @@ void main(){
    alpha=smoothstep(-.11,.12,heat)*smoothstep(0.,.09,h);
  }else if(layer<2.5){
    alpha=.47*pow(1.-r,1.83);
- }else{
+ }else if(layer<4.5){
    alpha=(1.-smoothstep(.57,1.,r))*.88;
+ }else{
+   vec2 grain=floor(p*36.)/36.;
+   vec2 wind=vec2(seed*13.+.27*time,seed*17.-.32*time);
+   float density=noise(grain*2.72+wind)*.64+noise(grain*6.35-wind)*.36;
+   alpha=(1.-smoothstep(.33,.95,length(grain)+.43*(density-.41)))*(.49+.64*density);
+   tint+=.115*(density-.45)+.047*grain.y;
+   tint=mist(tint,vPosition);
  }
  if(layer<3.5){
    float d=length(vPosition-cameraPosition);
@@ -169,9 +194,75 @@ export function weather(scene: Scene, software: boolean) {
   const ash = fumes.mesh("Smoldering tips", material)
   const flakes = snow.mesh("Summit snowfall", material)
   ash.alwaysSelectAsActiveMesh = flakes.alwaysSelectAsActiveMesh = true
-  return (distance: number, y: number, now: number) => {
+  // Each bank of mist is a single GPU batch on the same weather clock.
+  // The cone's fumarole is visible from the lowland roads. Steam from
+  // hot water and spray at the base of the falls are local effects.
+  const mistBanks = [
+    {
+      name: "Mayon vent",
+      x: mayon.x,
+      z: mayon.z,
+      y: 252,
+      layer: 5,
+      size: 10.7,
+      radius: 8,
+      reach: 1120,
+      count: 38,
+    },
+    {
+      name: "Pansol steam",
+      ...hotSpring,
+      y: hotSpring.level,
+      layer: 6,
+      size: 1.6,
+      radius: 20,
+      reach: 226,
+      count: 55,
+    },
+    {
+      name: "Crater steam",
+      ...crater,
+      y: crater.level,
+      layer: 6,
+      size: 2.86,
+      radius: 12,
+      reach: 421,
+      count: 41,
+    },
+    ...falls
+      .filter((f) => f.drop > 10)
+      .map(({ base, drop, stream }) => ({
+        name: stream + " spray",
+        x: base.x,
+        z: base.z,
+        y: base.level,
+        layer: 7,
+        size: drop > 20 ? 2.14 : 1.57,
+        radius: base.width * 0.93,
+        reach: 262,
+        count: 58,
+      })),
+  ].map((bank) => {
+    const g = new Geometry()
+    const count = software ? Math.ceil(bank.count * 0.6) : bank.count
+    for (let i = 0; i < count; i++) {
+      const a = random() * Math.PI * 2,
+        d = Math.sqrt(random()) * bank.radius
+      const u = bank.x + d * Math.sin(a),
+        v = bank.z + d * Math.cos(a)
+      const tint = bank.layer === 5 ? (i % 2 ? 0xd7d1c2 : 0xaaa7a1) : i % 2 ? 0xe4f5f1 : 0xc5e5e4
+      particle(g, u, bank.y - 0.6, v, bank.size * (0.75 + 0.54 * random()), tint, bank.layer, i / count)
+    }
+    const mesh = g.mesh(bank.name, material)
+    mesh.alwaysSelectAsActiveMesh = true
+    return { ...bank, mesh }
+  })
+  return (x: number, y: number, z: number, now: number) => {
+    const distance = slopeRadius(x, z)
     ash.isVisible = distance < 568 && y < 330
     flakes.isVisible = distance < 176 && y > 188
-    if (ash.isVisible || flakes.isVisible) material.setFloat("time", now)
+    for (const b of mistBanks)
+      b.mesh.isVisible = (x - b.x) ** 2 + (z - b.z) ** 2 + (y - b.y) ** 2 < b.reach ** 2
+    material.setFloat("time", now)
   }
 }

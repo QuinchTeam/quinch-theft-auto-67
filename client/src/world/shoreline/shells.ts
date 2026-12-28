@@ -1,4 +1,5 @@
 import { bank, elevation, inland } from "../../../../shared/terrain.js"
+import { rockyCoast } from "../../../../shared/baguio/coast.js"
 import { TAU, type PaintedGeometry, type XYZ } from "../../rendering/geometry.js"
 import { finish, type DrawScenery, type Scenery } from "../terrain/scenery.js"
 
@@ -8,7 +9,10 @@ export function scatterShells(random: () => number): Scenery[] {
     const angle = random() * TAU,
       dx = Math.sin(angle),
       dz = Math.cos(angle)
-    const distance = inland(dx, dz) + 1 - (0.8 + random() * depth)
+    // Accept bearings against the original survey, then project their
+    // cross-shore offsets onto the new strand. A new cove on the west
+    // must not reshuffle the strandline on the opposite side of the island.
+    const distance = inland(dx, dz, true) + 1 - (0.8 + random() * depth)
     return { x: dx * distance, z: dz * distance }
   }
   for (let i = 0; i < 3400; i++) {
@@ -33,7 +37,10 @@ export function scatterShells(random: () => number): Scenery[] {
     const { x, z } = strand(wood ? 7.4 : 1.7)
     if (
       bank(x, z) < 2 ||
-      Math.hypot(inland(x + 0.5, z) - inland(x - 0.5, z), inland(x, z + 0.5) - inland(x, z - 0.5)) > 3
+      Math.hypot(
+        inland(x + 0.5, z, true) - inland(x - 0.5, z, true),
+        inland(x, z + 0.5, true) - inland(x, z - 0.5, true),
+      ) > 3
     )
       continue
     const radius = (wood ? 0.91 : 0.39) * (0.56 + random() * 0.94)
@@ -47,7 +54,20 @@ export function scatterShells(random: () => number): Scenery[] {
       seed: i,
     })
   }
-  return sites
+  return sites.filter((site) => {
+    const { x, z } = site
+    if (rockyCoast(x, z) >= 0.5) return false
+    if (x < 0) {
+      const delta = inland(x, z) - inland(x, z, true)
+      if (delta > 0) {
+        const scale = 1 + delta / Math.hypot(x, z)
+        site.x *= scale
+        site.z *= scale
+        site.y = elevation(site.x, site.z)
+      }
+    }
+    return true
+  })
 }
 
 // Project onto the local sand plane so neither tip of a star hangs in the air.

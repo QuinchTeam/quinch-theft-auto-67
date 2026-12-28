@@ -13,9 +13,10 @@ import {
 } from "./blocks.js"
 import { doorWidth, lobbyHeight, plans } from "./interiors.js"
 import { cityY } from "./roads.js"
+import { estateSolids } from "./estates.js"
 import { fordMarkers, highwayRails, motorwaySigns, ridgeBoards, streetItems } from "./streetscape.js"
 
-export const metroSolids: Solid[] = []
+export const metroSolids: Solid[] = [...estateSolids]
 function solid(r: Rectangle, y: number, bottom = -Infinity, climb = false) {
   const s = { ...r, y, bottom, climb }
   metroSolids.push(s)

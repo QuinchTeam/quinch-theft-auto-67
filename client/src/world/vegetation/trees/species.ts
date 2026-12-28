@@ -1,6 +1,7 @@
 import { elevation, inland, trees } from "../../../../../shared/terrain.js"
 import { northWest, southEast } from "../../../../../shared/village.js"
 import { plantings } from "../../../../../shared/baguio/pines.js"
+import { sandWidth } from "../../../../../shared/province/relief.js"
 
 // Tree sizes are in metres. The same proportions drive the silhouette, shade and camera.
 export const species = [
@@ -97,10 +98,33 @@ const lowland = [
   linden,
 ]
 
+// These trees were surveyed before the new plantings to the west. Keep the
+// original variation seeds in shoreline planting order, so shifting the
+// number of trees elsewhere never changes the windbreak's species or size.
+// prettier-ignore
+const windbreak = [
+  4759, 4769, 4770, 4772, 4776, 4779, 4797, 4802, 4803, 4804, 4810, 4812, 4814, 4815, 4818, 4819,
+  4833, 4835, 4837, 4841, 4844, 4845, 4852, 4860, 4861, 4864, 4866, 4870, 4876, 4884, 4887, 4891,
+  4902, 4909, 4911, 4912, 4917, 4918, 4931, 4937, 4938, 4943, 4947, 4950, 4953, 4957, 4966, 4967,
+  4969, 4974, 4977, 4983, 4991, 4992, 5000, 5001, 5002, 5004, 5007, 5021, 5026, 5027, 5031, 5034,
+  5040, 5047, 5048, 5049, 5050, 5051, 5056, 5057, 5062, 5066, 5069, 5077, 5087, 5088, 5089, 5094,
+  5102, 5104, 5110, 5111, 5120, 5125, 5134, 5140, 5141, 5152, 5159, 5163, 5165, 5171, 5176, 5177, 5186,
+  5188, 5191, 5195, 5197, 5205, 5209, 5218, 5235, 5236, 5239, 5244, 5247, 5251, 5256, 5261, 5265, 5268,
+  5272, 5277, 5283, 5285, 5288, 5294, 5297, 5298, 5307, 5308, 5315, 5316, 5319, 5320, 5328, 5338,
+  5357, 5358, 5365, 5368, 5370, 5377, 5380, 5385, 5386, 5388, 5392, 5399, 5412, 5418, 5420, 5421,
+  5425, 5428, 5431, 5437, 5443, 5447, 5453, 5455, 5469, 5473, 5479, 5482, 5483, 5491, 5493, 5495,
+  5501, 5504, 5505, 5506, 5511, 5515, 5517, 5524, 5525, 5527, 5528, 5530, 5537, 5539, 5552, 5553,
+  5561, 5562, 5568, 5572, 5574, 5583, 5584, 5585, 5592, 5594, 5598, 5601, 5602, 5603, 5607, 5608,
+  5619, 5626, 5628, 5631, 5632, 5635, 5636, 5656, 5658, 5663, 5667, 5674, 5677, 5679, 5681, 5688,
+  5689, 5692, 5703, 5707, 5709, 5714, 5716, 5728, 5729, 5733, 5735, 5737, 5741, 5743, 5746, 5761,
+  5762, 5763, 5766, 5771, 5775, 5778, 5779, 5782, 5793, 5796, 5798, 5802, 5804, 5809, 5811, 5812,
+  5828, 5831,
+]
+let coastalIndex = 0
 // Keep planting and trunk centres identical to the server's collision grid.
-export const woodland = trees.map(([x, z], i) => {
+export const woodland = trees.map(([x, z], index) => {
   const y = elevation(x, z)
-  const survey = plantings[i - trees.length + plantings.length]
+  const survey = plantings[index - trees.length + plantings.length]
   if (survey) {
     const type = species.findIndex((s) => s.name === survey.species)
     const scale = survey.height / species[type].height,
@@ -117,15 +141,25 @@ export const woodland = trees.map(([x, z], i) => {
       rotation: (x - z) * 0.31,
     }
   }
+  const i = x >= 1670 && z >= 850 ? (windbreak[coastalIndex++] ?? index) : index
   const village = x >= northWest.x && x <= southEast.x && z <= northWest.z && z >= southEast.z
+  const province = x < -405 && z < 560
   const type =
-    inland(x, z) < 44
+    inland(x, z) < (province ? 53 + sandWidth(x, z) : 44)
       ? palm
-      : y > 46 || (y > 31 && i % 3 !== 0)
-        ? i % 5 < 2
-          ? spruce
-          : fir
-        : lowland[i % lowland.length]
+      : province
+        ? i % 13 === 2
+          ? palm
+          : y > 46
+            ? i % 5 < 3
+              ? linden
+              : oak
+            : lowland[i % lowland.length]
+        : y > 46 || (y > 31 && i % 3 !== 0)
+          ? i % 5 < 2
+            ? spruce
+            : fir
+          : lowland[i % lowland.length]
   const tree = species[type]
   const orchard = fruitTree(tree)
   const width = (village ? 0.69 : 0.89) + (((i * 37 + 7) % 29) / 29) * (village ? 0.14 : 0.35)

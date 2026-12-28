@@ -13,6 +13,7 @@ import type { Point } from "../../../../shared/world.js"
 import { metroDestinations } from "./bgc-map.js"
 import { mountainStops } from "./smokey-map.js"
 import { crossRiverRoute } from "./metro-routes.js"
+import { beachPark, provinceRoute } from "./province-map.js"
 
 // Two signed itineraries from Camp. Keep the route on the road even when a
 // pin is inside a building or on the pedestrian part of High Street.
@@ -33,6 +34,7 @@ const routes = new Map<string, Point[]>([
 const cityTurns = new Map<string, Point[]>([
   ["BGC", [centre]],
   ["Skyline Parkway", []],
+  [beachPark.name, [{ x: fifth, z: streets.at(-1)! }, beachPark]],
 ])
 for (const [name, p] of metroDestinations) {
   if (cityTurns.has(name)) continue
@@ -83,12 +85,34 @@ const toFifth = new Map<string, Point[]>([["Baguio", downhill.toReversed()]])
 for (const [pin, path] of byParkway) toFifth.set(pin, path.toReversed())
 const toCamp = routes.get("BGC")!.toReversed()
 const fromPeak = routes.get("Summit tower")!.toReversed()
+// Keep the same gate, switchbacks and yard stops for the western approach.
+// Session Street is the common end of Kennon Road and the Ridge Road leg.
+const provinceLinks = {
+  service,
+  fromFifth: new Map<string, Point[]>([
+    ...byParkway,
+    ["BGC", [centre]],
+    ["Baguio", downhill],
+    ["Camp", toCamp],
+    ["Camp Drive", toCamp],
+    ["South ford", toCamp.slice(0, -campDrive.points.length)],
+    ["Ridge Road", [centre, ...parkway.points.toReversed()]],
+  ]),
+  routes: new Map<string, Point[]>([
+    ["Baguio", routes.get("Baguio")!],
+    ["Ridge Road", [...fromSession, ...eastRidge.points]],
+    ...mountainStops.map(({ name }) => [name, routes.get(name)!] as const),
+  ]),
+}
 export function routeFor(pin: string, me: Point) {
   if (!pin) return
+  const cityPin = pin === "BGC" ? centre : metroDestinations.get(pin)
+  const provincial = provinceRoute(pin, me, provinceLinks, cityPin)
+  if (provincial) return provincial
   const viaParkway =
     toFifth.get(pin) ??
     (me.z < 800 && me.x > 890 ? skyline : me.z > 340 && me.z < 700 && me.x > 480 ? backToRidge : undefined)
-  const crossing = crossRiverRoute(pin, me, pin === "BGC" ? centre : metroDestinations.get(pin), viaParkway)
+  const crossing = crossRiverRoute(pin, me, cityPin, viaParkway)
   if (crossing) return crossing
   if (pin === "Camp") return me.z > 70 && me.z < 810 && me.x < 760 ? fromPeak : toCamp
   if (me.x > 595 || me.z > 810) {

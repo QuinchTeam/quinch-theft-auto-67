@@ -3,6 +3,10 @@ import { basins, springRocks, steppingStones } from "../../../../shared/basins.j
 import { urbanEdge } from "../../../../shared/baguio/grade.js"
 import { metroClearance } from "../../../../shared/bgc/roads.js"
 import { villageClearance } from "../../../../shared/village.js"
+import { ruralRoad } from "../../../../shared/province/roads.js"
+import { farmClearance } from "../../../../shared/province/villages.js"
+import { waysideClearance } from "../../../../shared/province/laybys.js"
+import { fieldAt } from "../../../../shared/province/crops.js"
 import { bank, boulders, elevation, inland } from "../../../../shared/terrain.js"
 import { TAU, type PaintedGeometry } from "../../rendering/geometry.js"
 import { finish, type DrawScenery, type Scenery } from "../terrain/scenery.js"
@@ -35,6 +39,15 @@ export function scatterRocks(random: () => number): Scenery[] {
     )
       continue
     const radius = (0.08 + random() * 0.26) * (shore < 0.6 || bank(x, z) < 2 ? 2.1 : 1)
+    if (
+      x < 120 &&
+      z < 778 &&
+      (ruralRoad(x, z).gap < 1.6 ||
+        farmClearance(x, z) < 0.5 ||
+        waysideClearance(x, z) < 0.6 ||
+        fieldAt(x, z))
+    )
+      continue
     sites.push({ kind: "pebble", x, y: elevation(x, z), z, radius, angle: (i * 2.4) % TAU, seed: i })
   }
   for (const [seed, stone] of slabs.entries()) {
@@ -153,7 +166,10 @@ function crag(
 
 export const drawRock: DrawScenery = (g, site, detail) => {
   const { x, y, z, radius: r, angle, seed } = site
-  const color = minerals[seed % minerals.length]
+  const volcanic = x < -940 && z < 237 && z > -817
+  const color = volcanic
+    ? [0x615c58, 0x605756, 0x736862, 0x515252, 0x67645e][seed % 5]
+    : minerals[seed % minerals.length]
   if (site.kind === "pebble") {
     const sides = detail === "near" ? 9 : detail === "light" ? 7 : 5
     const rows = detail === "near" ? profile.middle : profile.far

@@ -43,7 +43,7 @@ float noise(vec2 p) {
              mix(hash(i + vec2(0., 1.)), hash(i + 1.), f.x), f.y);
 }
 float mountainCloud() {
-  float mountain = 1.-smoothstep(140.,222.,length(cameraPosition.xz-vec2(${summit.x}.,${summit.z}.)));
+  float mountain = 1.-smoothstep(149.,236.,length((cameraPosition.xz-vec2(${summit.x}.,${summit.z}.))*vec2(.81,1.)));
   return mountain*smoothstep(155.,211.,cameraPosition.y)*(1.-smoothstep(271.,314.,cameraPosition.y));
 }
 vec3 mist(vec3 col, vec3 p) {

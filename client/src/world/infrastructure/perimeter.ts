@@ -24,7 +24,9 @@ function chainLink(g: Kit, w: number, h: number, y: number, z: number) {
   for (let x = -w / 2 - h; x < w / 2; x += pitch) {
     const a = Math.max(0, -w / 2 - x),
       b = Math.min(h, w / 2 - x)
-    if (b <= a) continue
+    // A cut at the exact corner can leave a sub-millimetre sliver. Don't
+    // normalize the zero-length wire left by floating-point roundoff.
+    if (b - a < .001) continue
     for (const s of [-1, 1]) g.slab([s * (x + a), y + a, z], [s * (x + b), y + b, z], 0.026, ash)
   }
 }

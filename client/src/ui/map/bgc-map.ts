@@ -5,6 +5,7 @@ import {
   streetsEW,
   metroRoad,
   parkway,
+  skyline,
   campDrive,
   downtownEdge,
   highStreet,
@@ -75,6 +76,8 @@ export function metroAddress(x: number, z: number, height: number) {
   const { route, gap } = metroRoad(x, z)
   if (route === parkway && gap < 13 && z < 870)
     return tag("Skyline Parkway", "Baguio · 5th Avenue", "Ernesto Global City")
+  const estate = skyline.address(x, z)
+  if (estate) return estate
   if (downtownEdge(x, z) > 0) return
   const venue = insideVenue(x, z)
   if (venue)

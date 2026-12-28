@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { basins, dyePools, upperBowls } from "../../shared/basins.js"
+import { skyline } from "../../shared/bgc/roads.js"
 import { waterLevel } from "../../shared/baguio/water.js"
 import { inland, POND, riverX } from "../../shared/geography.js"
+import { tinago, hotSpring, crater, taal, falls } from "../../shared/province/water.js"
 import { linkCenter, riverLinks } from "../../shared/metro/crossings.js"
 import { canalZ, culvert, floodway } from "../../shared/metro/estero.js"
 import { lodRanges } from "../../client/src/rendering/lod.js"
@@ -33,6 +35,7 @@ const budgets: Record<WaterSite["id"], Budget> = {
   highStreet: { surface: [200, 900, 5_500], jets: [750, 2_100, 4_600] },
   dyers: { surface: [400, 400, 1_000] },
 }
+for (const pool of skyline.pools) budgets[pool.id] = { surface: [110, 300, 1800] }
 
 function checkSwitches(site: WaterSite) {
   const { x, z, rx, rz, level } = site.pools[0]
@@ -110,6 +113,8 @@ export function auditWater() {
     assert.deepEqual(byId.get(id as WaterSite["id"])?.pools, [pool, ...bowls], "Unregistered pool at " + id)
   }
   assert.deepEqual(byId.get("dyers")?.pools, dyePools, "Unregistered dye pool")
+  for (const pool of skyline.pools)
+    assert.deepEqual(byId.get(pool.id)?.pools, [pool], "Missing hillside pool " + pool.id)
   assert.equal(dyePools.length, dyes.length, "Missing dyed surface")
   let meshes = waterSites.reduce((total, site) => total + auditWaterSite(site), 0)
   checkMesh("open sea", openSea, 8, "projection")
@@ -123,6 +128,11 @@ export function auditWater() {
     ["open estero", -350, canalZ],
     ["covered estero", (culvert.west + culvert.east) / 2, canalZ],
     ["flood bypass", (floodway.west + floodway.east) / 2, floodway.z],
+    ["Taal lake", taal.x + 91, taal.z],
+    ["Volcano Island", crater.x, crater.z],
+    ["Tinago spring", tinago.x, tinago.z],
+    ["Pansol spring", hotSpring.x, hotSpring.z],
+    ...falls.map(({ stream, lip, top }) => [stream + " drop " + lip, top.x, top.z] as const),
   ] as const
   for (const software of [false, true]) {
     const n = terrainResolution(software)

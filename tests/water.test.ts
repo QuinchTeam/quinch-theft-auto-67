@@ -19,11 +19,12 @@ import { linkCenter, riverLinks } from "../shared/metro/crossings.js"
 import { canalZ, floodway, streetHeight } from "../shared/metro/estero.js"
 import { footing } from "../shared/surfaces.js"
 import { elevation, POND, riverX } from "../shared/terrain.js"
+import { falls } from "../shared/province/water.js"
 import { canResume, canStep } from "../shared/world.js"
 
 test("water budgets cover every rendered level, the coastal grid and both spray profiles", () => {
   const result = auditWater()
-  const tidalTiles = 8
+  const tidalTiles = 8 + 4 + falls.length
   assert.equal(result.sites, waterSites.length + tidalTiles + 1)
   assert.equal(
     result.meshes,

@@ -1,5 +1,15 @@
-import { ARCH, BEACON, MILL, POND, SUMMIT, TOWER, mangostanX, trails, trailWidth } from "../../../../shared/geography.js"
-import { elevation, inland, randomSequence, trees } from "../../../../shared/terrain.js"
+import {
+  ARCH,
+  BEACON,
+  MILL,
+  POND,
+  SUMMIT,
+  TOWER,
+  villageEntry,
+  trails,
+  trailWidth,
+} from "../../../../shared/geography.js"
+import { surveyedElevation, inland, randomSequence, trees } from "../../../../shared/terrain.js"
 import { availableCar } from "../../../../shared/driving.js"
 import { cityCenter, cityPins, destinations, districtMap, paintBaguio, paintGuide } from "./baguio-map.js"
 import { court, lots, walks, walkWidth } from "../../../../shared/village.js"
@@ -10,6 +20,11 @@ import { places } from "../../../../shared/places.js"
 import { paintPantalan } from "./pantalan-map.js"
 import { paintMetro } from "../../world/terrain/paving/bgc.js"
 import { paintManila } from "../../world/terrain/paving/manila.js"
+import { paintWaterfront } from "./waterfront-map.js"
+import { paintFields, paintProvince } from "../../world/terrain/paving/province.js"
+import { mayon, sandWidth } from "../../../../shared/province/relief.js"
+import { crater, watercourse, hotSpring } from "../../../../shared/province/water.js"
+import { beachPark, provinceStops, skylineHills, tinagoFalls, turnoutPins } from "./province-map.js"
 import { bridgeStops, manilaDestinations, manilaPins, manilaView, paintManilaGuide } from "./manila-map.js"
 import { crossingAt, eastEnd, riverLinks, westEnd } from "../../../../shared/metro/crossings.js"
 import { manilaCenter, manilaClearance } from "../../../../shared/metro/roads.js"
@@ -17,6 +32,8 @@ import { metroDestinations, metroPins, metroView, paintMetroGuide } from "./bgc-
 import { mountainStops, paintSmokey, mountainPins } from "./smokey-map.js"
 import { centre as metroCenter } from "../../../../shared/bgc/roads.js"
 import { summitGate } from "../../../../shared/smokey/route.js"
+import { ashCover } from "../../../../shared/smokey/grade.js"
+import { rockyCoast } from "../../../../shared/baguio/coast.js"
 import type { WorldConnection } from "../../network/room.js"
 import { paintRoute, routeFor } from "./route-guide.js"
 
@@ -55,8 +72,52 @@ const sites = [
     left: true,
     path: "M-11 8L-2 -10L2 -3L5 -7L12 8ZM-5 -1L-2 -3L1 -1L-2 -7Z",
   },
+  {
+    point: mayon,
+    name: "Mayon",
+    left: true,
+    lift: -34,
+    path: "M-12 8L-4 -7H4L12 8ZM-7 3L-2 -4H2L5 1L1 -1L-1 1L-3 -1Z",
+  },
+  {
+    point: crater,
+    name: "Taal",
+    left: true,
+    lift: -9,
+    path: "M-12 4L-4 -6H4L12 4ZM-12 7Q-6 3 0 7T12 7V10Q6 13 0 10T-12 10Z",
+  },
+  {
+    point: tinagoFalls,
+    name: "Tinago Falls",
+    lift: 17,
+    path: "M-11 -8H3Q8 -8 8 -1V5H5V-1Q5 -5 2 -5H-11ZM-11 -3H0V6H-4V0H-11ZM-11 8H12V10H-11Z",
+  },
+  {
+    point: hotSpring,
+    name: "Pansol",
+    path: "M-10 2Q0 7 10 2L8 8H-8ZM-7 1L-5 -3L-7 -7L-4 -10L-5 -7L-3 -3L-5 1ZM1 1L3 -3L1 -7L4 -11L3 -7L6 -3L3 1Z",
+  },
+  {
+    point: skylineHills,
+    name: skylineHills.name,
+    left: true,
+    lift: 14,
+    path: "M-11-3L4-10V-2H11V9H-11ZM-7 0V5H-3V0ZM1 2V6H8V2Z",
+  },
+  {
+    point: beachPark,
+    name: beachPark.name,
+    left: true,
+    lift: 17,
+    path: "M-11 0Q-8-10 0-10Q9-10 11 0H2V7H-1V0ZM-11 6L-2 8L11 5V9L-1 11L-11 9Z",
+  },
   { point: metroCenter, name: "BGC", path: "M-11 10V-3H-6V10ZM-4 10V-8H-1V-12H2V-8H5V10ZM7 10V-6H11V10Z" },
-  { point: manilaCenter, name: "Metro Manila", left: true, path: "M-12 10V-4L-6-8V10ZM-4 10V-12L3-8V10ZM5 10V-4H10V10ZM-9-2H9V2H-9Z" },
+  {
+    point: manilaCenter,
+    name: "Metro Manila",
+    left: true,
+    path: "M-12 10V-4L-6-8V10ZM-4 10V-12L3-8V10ZM5 10V-4H10V10ZM-9-2H9V2H-9Z",
+  },
   {
     point: cityCenter,
     name: "Baguio",
@@ -66,7 +127,7 @@ const sites = [
   {
     point: POND,
     name: "Lily Pond",
-    lift: -4,
+    lift: -18,
     path: "M-12 -1Q-5 -1 -2 5Q-6 -2 0 -10Q6 -2 2 5Q5 -1 12 -1Q10 8 0 8Q-10 8 -12 -1",
     left: true,
   },
@@ -79,9 +140,12 @@ const sites = [
   { point: harbor, name: "Fish Port", path: "M-11 1H11L6 8H-6ZM-1 -10H1V0H-1ZM2 -9L9 -1H2ZM-2 -7V-1H-8Z" },
 ]
 const nearbySites = [
-  ...sites.filter((site) => !["Pantalan", "Baguio", "BGC", "Metro Manila", "Smokey Mountain"].includes(site.name)),
+  ...sites.filter(
+    (site) => !["Pantalan", "Baguio", "BGC", "Metro Manila", "Smokey Mountain"].includes(site.name),
+  ),
   ...manilaPins,
   ...mountainPins,
+  ...turnoutPins,
   ...metroPins,
   ...cityPins,
   { point: court, name: "Court", path: "M-10 -7H10V7H-10ZM-8 -5V5H-1V-5ZM1 -5V5H8V-5Z" },
@@ -109,11 +173,14 @@ const nearbySites = [
 ]
 
 export const carPin = "Nearest available car"
+const accessStops = [{ name: "Pantalan", ...villageEntry }, ...provinceStops]
 export const islandDestinations = [
   { name: "Camp", x: 0, z: -3 },
   { name: "Camp Drive", x: 38, z: -30 },
   { name: "South ford", x: 329, z: -548 },
-  { name: "Pantalan", x: mangostanX, z: -595 },
+  ...accessStops,
+  beachPark,
+  skylineHills,
   { name: "Baguio", x: 1220, z: -52 },
   { name: "Ridge Road", x: 1220, z: 475 },
   { name: "BGC", ...metroCenter },
@@ -129,8 +196,11 @@ const placesByName = new Map<string, Point>([
 export function pickIsland(u: number, v: number) {
   const x = centre.x + (u - 0.5) * 2 * extent,
     z = centre.z + (0.5 - v) * 2 * extent
-  const site = sites.find((p) => Math.hypot(x - p.point.x, z - p.point.z) < 84)
-  if (site && placesByName.has(site.name)) return site.name
+  const distance = (p: Point) => Math.hypot(x - p.x, z - p.z)
+  const site = sites.reduce((a, b) => (distance(a.point) < distance(b.point) ? a : b))
+  const turnout = accessStops.reduce((a, b) => (distance(a) < distance(b) ? a : b))
+  if (distance(turnout) < Math.min(48, distance(site.point))) return turnout.name
+  if (distance(site.point) < 84 && placesByName.has(site.name)) return site.name
   if (Math.hypot(x - summitGate.x, z - summitGate.z) < 72) return "Smokey Mountain"
   const crossing = crossingAt(x, z, 36)
   if (crossing) return crossing.name
@@ -144,10 +214,10 @@ function layer(size: number) {
   return image.getContext("2d")!
 }
 
-// North is +Z. Paint once from the same height field used by the server.
-function relief() {
-  const size = 810,
-    step = (2 * extent) / size
+// North is +Z. Finish a row before yielding so the slope sample and
+// seeded colour sequence are identical regardless of the frame budget.
+function* relief(size: number) {
+  const step = (2 * extent) / size
   const brush = layer(size),
     image = brush.createImageData(size, size)
   const random = randomSequence(238),
@@ -158,9 +228,10 @@ function relief() {
       const x = centre.x + (i + 0.5 - size / 2) * step,
         z = centre.z + (size / 2 - j - 0.5) * step
       const coast = inland(x, z),
-        h = elevation(x, z, coast)
+        course = watercourse(x, z),
+        h = surveyedElevation(x, z, coast, course)
       const base =
-        h <= 0
+        h <= (course && course.edge < 7 ? course.level : 0)
           ? coast > 0
             ? [50, 146, 154]
             : coast > -12
@@ -170,21 +241,27 @@ function relief() {
                 : coast > -60
                   ? [35, 119, 139]
                   : [23, 86, 111]
-          : (x - SUMMIT.x) ** 2 + (z - SUMMIT.z) ** 2 < 183 ** 2
+          : ashCover(x, z) > 0.47
             ? h > 248
               ? [215, 230, 231]
               : h > 171
                 ? [144, 138, 126]
                 : [126, 107, 86]
-            : coast < 15
-              ? [248, 215, 149]
-              : h < 48
-                ? [119 + h * 0.88, 166 + h * 0.39, 86 + h * 0.55]
-                : h < 94
-                  ? [161 + (h - 48) * 0.62, 185 - (h - 48) * 0.45, 112 + (h - 48) * 0.38]
-                  : h < 128
-                    ? [188, 169, 138]
-                    : [225, 236, 225]
+            : coast < 15 + sandWidth(x, z)
+              ? rockyCoast(x, z) > 0.5
+                ? [103, 113, 112]
+                : [248, 215, 149]
+              : x < -400 && h > 92
+                ? h > 207
+                  ? [134, 91, 70]
+                  : [122, 123, 99]
+                : h < 48
+                  ? [119 + h * 0.88, 166 + h * 0.39, 86 + h * 0.55]
+                  : h < 94
+                    ? [161 + (h - 48) * 0.62, 185 - (h - 48) * 0.45, 112 + (h - 48) * 0.38]
+                    : h < 128
+                      ? [188, 169, 138]
+                      : [225, 236, 225]
       const slope = (h - 0.5 * (previous + above[i])) / step
       const line =
         h > 10 &&
@@ -196,6 +273,7 @@ function relief() {
       image.data[k + 3] = 255
       previous = above[i] = h
     }
+    yield
   }
   brush.putImageData(image, 0, 0)
   return brush.canvas
@@ -218,11 +296,11 @@ function roads(ctx: CanvasRenderingContext2D, paths: Point[][], width: number, f
 function landscape() {
   const size = 3072,
     brush = layer(size)
-  brush.drawImage(relief(), 0, 0, size, size)
   brush.translate(size / 2, size / 2)
   brush.scale(size / (2 * extent), -size / (2 * extent))
   brush.translate(-centre.x, -centre.z)
   brush.lineJoin = brush.lineCap = "round"
+  paintFields(brush, true)
   brush.fillStyle = "#e8bd57"
   brush.fillRect(MILL.x - 69, MILL.z - 47, 138, 94)
   for (const [x, z] of trees) {
@@ -242,18 +320,67 @@ function landscape() {
   brush.fillStyle = "#af7742"
   brush.fillRect(harbor.x - 3.6, harbor.z - 12, 7.2, 23)
   brush.fillRect(harbor.x - 15, harbor.z - 15, 30, 7)
+  paintProvince(brush, true)
   paintPantalan(brush)
   paintBaguio(brush)
   paintMetro(brush, true)
   paintManila(brush, true)
+  paintWaterfront(brush)
   for (const { z, width, walk } of riverLinks) {
-    const span = [[{ x: westEnd, z }, { x: eastEnd, z }]]
+    const span = [
+      [
+        { x: westEnd, z },
+        { x: eastEnd, z },
+      ],
+    ]
     roads(brush, span, width + walk * 2, "#c0bab0")
     roads(brush, span, width, "#454c59")
     roads(brush, span, 2.8, "#ffd386")
   }
   paintSmokey(brush)
-  return brush.canvas
+  brush.resetTransform()
+
+  // Roads, trees, coastline fixtures and buildings are sharp immediately.
+  // Replace only the terrain underlay once the full survey is ready.
+  const coarse = relief(270)
+  let row = coarse.next()
+  while (!row.done) row = coarse.next()
+  let preview: HTMLCanvasElement | undefined = row.value
+  const survey = relief(810)
+  function refine() {
+    if (!preview) return false
+    const end = performance.now() + 3
+    do {
+      const next = survey.next()
+      if (next.done) {
+        brush.globalCompositeOperation = "destination-over"
+        brush.drawImage(next.value, 0, 0, size, size)
+        preview = undefined
+        return true
+      }
+    } while (performance.now() < end)
+    return false
+  }
+  function paint(ctx: CanvasRenderingContext2D, focus: Point, radius: number) {
+    const width = ctx.canvas.width
+    function draw(image: HTMLCanvasElement) {
+      const ratio = image.width / (2 * extent)
+      ctx.drawImage(
+        image,
+        (focus.x - centre.x + extent - radius) * ratio,
+        (extent + centre.z - focus.z - radius) * ratio,
+        2 * radius * ratio,
+        2 * radius * ratio,
+        0,
+        0,
+        width,
+        width,
+      )
+    }
+    if (preview) draw(preview)
+    draw(brush.canvas)
+  }
+  return { refine, paint }
 }
 
 function symbol(
@@ -290,7 +417,11 @@ function symbol(
   ctx.restore()
 }
 
-export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sightings?: { current: BeaconView[] }) {
+export function createMap(
+  canvas: HTMLCanvasElement,
+  room: WorldConnection,
+  sightings?: { current: BeaconView[] },
+) {
   const ctx = canvas.getContext("2d")!
   const terrain = landscape(),
     atlas = layer(1024)
@@ -302,6 +433,10 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
   let lastPage = 0
   let last = 0
   return (facingYaw: number, now: number) => {
+    if (terrain.refine()) {
+      lastLabelSize = 0
+      guides.clear()
+    }
     if (now - last < 0.046) return
     const players = room.state.players,
       me = players.get(room.sessionId)
@@ -336,18 +471,7 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
       let guide = guides.get(chartName)
       if (!guide || (chartName === "manila" && route !== lastManilaRoute)) {
         const chart = guide?.getContext("2d") ?? layer(1024)
-        const ratio = terrain.width / (2 * extent)
-        chart.drawImage(
-          terrain,
-          (focus.x - centre.x + extent - radius) * ratio,
-          (extent + centre.z - focus.z - radius) * ratio,
-          2 * radius * ratio,
-          2 * radius * ratio,
-          0,
-          0,
-          1024,
-          1024,
-        )
+        terrain.paint(chart, focus, radius)
         if (chartName === "bgc") paintMetroGuide(chart, page)
         else if (chartName === "manila") {
           // Draw the route over the roads, beneath the labels and pins.
@@ -364,7 +488,7 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
       if (lastLabelSize !== labelSize || lastRoute !== route) {
         lastLabelSize = labelSize
         lastRoute = route
-        atlas.drawImage(terrain, 0, 0, 1024, 1024)
+        terrain.paint(atlas, centre, extent)
         if (route) paintRoute(atlas, route, px, py, true)
         // Draw the camp and the broken watchtower as inked map symbols.
         for (const site of sites)
@@ -372,20 +496,9 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
       }
       ctx.drawImage(atlas.canvas, 0, 0, size, size)
     } else {
-      const ratio = terrain.width / (2 * extent)
       ctx.fillStyle = "#17566f"
       ctx.fillRect(0, 0, size, size)
-      ctx.drawImage(
-        terrain,
-        (me.x - centre.x + extent - radius) * ratio,
-        (extent + centre.z - me.z - radius) * ratio,
-        2 * radius * ratio,
-        2 * radius * ratio,
-        0,
-        0,
-        size,
-        size,
-      )
+      terrain.paint(ctx, me, radius)
       if (route) paintRoute(ctx, route, px, py, false)
       for (const site of nearbySites) {
         const x = px(site.point.x),
@@ -493,7 +606,8 @@ export function createMap(canvas: HTMLCanvasElement, room: WorldConnection, sigh
     }
     const home = sightings?.current.find((b) => b.mine)
     if (home) {
-      const x = px(home.x), y = py(home.z)
+      const x = px(home.x),
+        y = py(home.z)
       if (x >= 0 && x <= size && y >= mapTop && y <= mapBottom) {
         ctx.save()
         ctx.translate(x, y)

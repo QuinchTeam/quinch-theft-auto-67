@@ -6,6 +6,14 @@ import { metroSolids } from "./bgc/city.js"
 import { siteSolids } from "./smokey/sites.js"
 import { crossingSolids } from "./metro/crossings.js"
 import { manilaSolids } from "./metro/city.js"
+import { waterfrontSolids } from "./waterfront/sites.js"
+import { farmSolids } from "./province/homes.js"
+import { homesteads } from "./province/villages.js"
+import { waysideSolids } from "./province/wayside.js"
+import { carabaos } from "./province/herds.js"
+import { fishingSolids } from "./province/fishing.js"
+import { adornmentSolids } from "./province/adornments.js"
+import { basaltSolids } from "./province/basalt.js"
 import { sidewalkHeight } from "./metro/sidewalks.js"
 
 export type Platform = Rectangle & { y: number }
@@ -69,6 +77,13 @@ for (const body of metroSolids) register(body)
 for (const body of siteSolids) register(body)
 for (const body of crossingSolids) register(body)
 for (const body of manilaSolids) register(body)
+for (const body of waterfrontSolids) register(body)
+for (const b of homesteads) for (const body of farmSolids(b)) register(body)
+for (const body of waysideSolids) register(body)
+for (const body of fishingSolids) register(body)
+for (const body of adornmentSolids) register(body)
+for (const body of basaltSolids) register(body)
+for (const b of carabaos) register({ ...b, bottom: -Infinity, y: b.y + 1.45 })
 
 structure("veranda", 0, -4.3, veranda.width, veranda.depth, 4.32, 4.02)
 structure("veranda", 0, -5.915, veranda.width, 0.14, 5.44, 4.32)
@@ -111,7 +126,8 @@ structure("wreck", 0, 6.7, 6.2, 5, 7.1)
 structure("wreck", 0, -2.787, 6.52, 4.58, 10.55)
 structure("wreck", -8.7, 11, 4.26, 0.2, 2.44)
 for (const pool of dyePools) {
-  const vat = pool.x - places.dyers.x, z = pool.z - places.dyers.z
+  const vat = pool.x - places.dyers.x,
+    z = pool.z - places.dyers.z
   structure("dyers", vat, z, pool.rx * 2, pool.rz * 2, pool.bed - places.dyers.y)
   for (const side of [-1, 1]) {
     structure("dyers", vat + pool.rx * side, z, 0.13, 1.63, 1.35)
@@ -122,7 +138,8 @@ structure("dyers", -6.38, -3.44, 2.61, 1.56, 1.12)
 structure("dyers", 6.837, 5, 2.61, 1.56, 1.12)
 structure("spring", 4, 4, 4.5, 4.4, 12)
 const plaza = basins.plaza
-const fx = plaza.x - places.plaza.x, fz = plaza.z - places.plaza.z
+const fx = plaza.x - places.plaza.x,
+  fz = plaza.z - places.plaza.z
 structure("plaza", fx, fz, 5.8, 5.8, plaza.bed - places.plaza.y)
 structure("plaza", fx, fz, 1.4, 1.4, 2.36)
 for (let i = 0; i < 16; i++) {
@@ -220,8 +237,10 @@ export function nearbyStructures(x: number, z: number) {
 export function intersectsStructure(x: number, z: number, low: number, high: number, padding: number) {
   return nearbyStructures(x, z).some(
     (s) =>
-      high > s.bottom && lotDistance(s, x, z) < padding &&
-      low < surfaceOf(s, x, z) && high > soffitOf(s, x, z),
+      high > s.bottom &&
+      lotDistance(s, x, z) < padding &&
+      low < surfaceOf(s, x, z) &&
+      high > soffitOf(s, x, z),
   )
 }
 
@@ -241,7 +260,12 @@ export function ceiling(x: number, z: number, feet: number) {
 export function upperSupport(x: number, z: number, feet: number) {
   let surface = sidewalkHeight(x, z, feet)
   for (const s of nearbyStructures(x, z)) {
-    if (s.bottom > -Infinity && feet >= s.bottom - 0.39 && lotDistance(s, x, z) <= 0 && feet >= surfaceOf(s, x, z) - 0.39)
+    if (
+      s.bottom > -Infinity &&
+      feet >= s.bottom - 0.39 &&
+      lotDistance(s, x, z) <= 0 &&
+      feet >= surfaceOf(s, x, z) - 0.39
+    )
       surface = Math.max(surface, surfaceOf(s, x, z))
   }
   return surface

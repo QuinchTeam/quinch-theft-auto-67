@@ -4,6 +4,7 @@ import { randomSequence } from "../random.js"
 import { baySites, baySolids } from "./bay.js"
 import { manilaLots, manilaTrees } from "./blocks.js"
 import { crossingAt } from "./crossings.js"
+import { ruralRoad } from "../province/roads.js"
 import { canalZ, streetHeight } from "./estero.js"
 import { civicFrontage, gardens, planted } from "./gardens.js"
 import { inRightOfWay, manilaLanes, manilaRoad, manilaRoads, plazas } from "./roads.js"
@@ -59,6 +60,8 @@ for (const tree of manilaTrees) keep(plot(tree.x, tree.z, 2.5, 2.5))
 for (const b of manilaLots) keep({ ...b, depth: b.depth + 2.2 })
 function place(kind: PropKind, x: number, z: number, angle = 0, y = streetHeight) {
   const [w, d, h] = sizes[kind]
+  // Do not cap the four southbound exits with a former curbside stall or lamp.
+  if (z < 751 && y === streetHeight && ruralRoad(x,z).gap < 1 + Math.hypot(w,d)/2) return
   const body = plot(x, z, w, d, angle)
   if (y === streetHeight && registry.near(x, z).some((o) => overlaps(body, o, 0.32))) return
   const key = Math.floor(x * 1e5) + Math.floor(z * 100) * 13007 + Math.floor(y * 10)

@@ -7,6 +7,39 @@ export const lookout = { x: summit.x, z: summit.z + 6, height: 360 }
 export const summitScope = { x: lookout.x + 3.97, z: lookout.z + 3.9, y: lookout.height }
 export const gateWidth = 11.6
 
+// Surveyed from the breach clockwise in 15 degree intervals. The south
+// saddle keeps the original gate. The long east spur points up the valley.
+const ridge = [
+  182, 187, 212, 209, 226, 274, 282, 260, 322, 305, 239, 199, 214, 229, 211, 252, 268, 223, 241, 233, 272,
+  296, 244, 192,
+]
+export function rimRadius(angle: number) {
+  const u = ((((angle / (2 * Math.PI)) % 1) + 1) % 1) * ridge.length
+  const i = Math.floor(u),
+    t = u - i
+  const a = ridge[(i + ridge.length - 1) % ridge.length],
+    b = ridge[i]
+  const c = ridge[(i + 1) % ridge.length],
+    d = ridge[(i + 2) % ridge.length]
+  return Math.max(
+    fenceRadius,
+    b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))),
+  )
+}
+
+// Stretch the original switchbacks and planting survey with the new
+// perimeter, leaving the flat lookout and its ladder landings untouched.
+export function slopePoint(r: number, angle: number) {
+  const distance = r + (Math.max(0, r - 24) * (rimRadius(angle) - fenceRadius)) / (fenceRadius - 24)
+  return { x: summit.x + distance * Math.sin(angle), z: summit.z - distance * Math.cos(angle) }
+}
+export function slopeRadius(x: number, z: number) {
+  const r = Math.hypot(x - summit.x, z - summit.z)
+  if (r <= 24 || r >= 480) return r
+  const rim = rimRadius(Math.atan2(x - summit.x, summit.z - z))
+  return 24 + ((r - 24) * (fenceRadius - 24)) / (rim - 24)
+}
+
 // Radius and clockwise heading from the breach, in metres and degrees.
 // East side has a long gentle bend for the old sorting yard. The last turn
 // tightens just before the snowfield to give the lookout a level approach.
@@ -82,9 +115,14 @@ function survey() {
     const t = Math.min(1, d / (length - 28))
     p[i].y = 98 + (summit.height - 98) * (0.61 * t + 0.39 * t * t)
   }
-  return p
+  const road = p.map(({ x, z, y }) => ({
+    ...slopePoint(Math.hypot(x - summit.x, z - summit.z), Math.atan2(x - summit.x, summit.z - z)),
+    y,
+  }))
+  return { road, chain }
 }
-export const haulRoad = survey()
+const { road: haulRoad, chain } = survey()
+export { haulRoad }
 let station = 0
 const lanes = segments([haulRoad]).map((s, i) => {
   const length = Math.sqrt(s.length2)
@@ -93,6 +131,14 @@ const lanes = segments([haulRoad]).map((s, i) => {
   return segment
 })
 export const haulLength = station
+// Keep hand-placed machinery, safety rails and yards at their surveyed
+// bends. All physics and rendering distances are actual metres on the road.
+export function roadStation(original: number) {
+  const i = chain.findIndex((s) => s > original)
+  if (i <= 0) return original <= 0 ? 0 : haulLength
+  const span = lanes[i - 1]
+  return span.station + (span.length * (original - chain[i - 1])) / (chain[i] - chain[i - 1])
+}
 type Cut = (typeof lanes)[number]
 const cells = new Map<number, Cut[]>()
 const at = (x: number) => Math.floor(x / 16)

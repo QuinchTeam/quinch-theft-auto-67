@@ -16,6 +16,9 @@ import { basins, upperBowls } from "../basins.js"
 import { furnished } from "./shops.js"
 import { furniture } from "./furniture.js"
 import { edges, arrows, directionsSites, roadLights, circle } from "./roadside.js"
+import { hillsideHomes } from "./homes.js"
+import { crags } from "./strata.js"
+import { guardrails } from "./wayside.js"
 
 export type Property = (typeof properties)[number]
 export type Solid = Rectangle & {
@@ -27,7 +30,7 @@ export type Solid = Rectangle & {
   climb?: boolean
 }
 type Origin = Rectangle & { y: number }
-export const citySolids: Solid[] = []
+export const citySolids: Solid[] = [...crags, ...guardrails.flat()]
 
 export function surfaceOf(s: Solid, x: number, z: number) {
   if (s.slope) return s.y + s.slope * localPoint(s, x, z).x
@@ -76,6 +79,11 @@ export function roofRise(b: Property) {
   }
 }
 export const door = 6.2
+for (const b of hillsideHomes) {
+  const body = part(b, 0, 0, b.width, b.depth, b.h)
+  body.climb = true
+  body.ridge = b.depth * 0.5 * b.pitch
+}
 for (const b of properties) {
   const w = b.width,
     d = b.depth

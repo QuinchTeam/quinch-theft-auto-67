@@ -4,7 +4,17 @@ import type { Solid } from "../baguio/city.js"
 import { randomSequence } from "../random.js"
 import { yards, type Yard } from "./grade.js"
 import { roadside } from "./shoulder.js"
-import { fenceRadius, gateWidth, lookout, nearestCut, onRoad, summit, summitDistance } from "./route.js"
+import {
+  fenceRadius,
+  gateWidth,
+  lookout,
+  nearestCut,
+  onRoad,
+  roadStation,
+  slopePoint,
+  slopeRadius,
+  summit,
+} from "./route.js"
 
 const tau = 2 * Math.PI
 export const barriers: (Rectangle & { angle: number; y: number; rise: number; index: number })[] = []
@@ -32,13 +42,13 @@ export const fenceHeight = 5.6
 const gapAngle = Math.asin((gateWidth * 0.5) / fenceRadius)
 function rim(t: number) {
   const a = gapAngle + (tau - 2 * gapAngle) * t
-  const x = summit.x + fenceRadius * Math.sin(a),
-    z = summit.z - fenceRadius * Math.cos(a)
+  const { x, z } = slopePoint(fenceRadius, a)
   return { x, z, y: elevation(x, z) }
 }
-for (let i = 0; i < 192; i++) {
-  const a = rim(i / 192),
-    b = rim((i + 1) / 192)
+const panelCount = 256
+for (let i = 0; i < panelCount; i++) {
+  const a = rim(i / panelCount),
+    b = rim((i + 1) / panelCount)
   const angle = Math.atan2(b.z - a.z, b.x - a.x)
   const body = plot((a.x + b.x) / 2, (a.z + b.z) / 2, Math.hypot(b.x - a.x, b.z - a.z), 0.42, angle)
   const y = Math.min(a.y, b.y)
@@ -49,14 +59,9 @@ for (let i = 0; i < 192; i++) {
 // The perimeter is a through barrier, not a roof surface or a handhold.
 // Joining the collision volume across panel seams also stops fast rushes.
 export function sealedRim(x: number, z: number, above: number) {
-  if (
-    above >= fenceHeight ||
-    Math.abs(x - summit.x) > fenceRadius + 1 ||
-    Math.abs(z - summit.z) > fenceRadius + 1
-  )
-    return false
+  if (above >= fenceHeight || Math.abs(x - summit.x) > 295 || Math.abs(z - summit.z) > 295) return false
   return (
-    Math.abs(summitDistance(x, z) - fenceRadius) < 0.63 &&
+    Math.abs(slopeRadius(x, z) - fenceRadius) < 0.63 &&
     (z >= summit.z || Math.abs(x - summit.x) > gateWidth / 2 - 0.36)
   )
 }
@@ -244,14 +249,12 @@ const noise = randomSequence(65998)
 function scatter() {
   const a = noise() * tau,
     r = Math.sqrt(noise()) * 175
-  const x = summit.x + r * Math.cos(a),
-    z = summit.z + r * Math.sin(a)
-  return { x, z, r }
+  return { ...slopePoint(r, a), r }
 }
 function clearCut(x: number, z: number, r: number) {
   const road = nearestCut(x, z)
-  if (summitDistance(x, z) <= 25 + r || summitDistance(x, z) >= 177 - r || road.distance <= 4.9 + r)
-    return false
+  const radius = slopeRadius(x, z)
+  if (radius <= 25 + r || radius >= 177 - r || road.distance <= 4.9 + r) return false
   return yards.every(
     (p) =>
       lotDistance(p, x, z) > r + 0.6 && (road.distance > 8 + r || Math.abs(road.metres - p.metres) > r + 4),
@@ -290,7 +293,7 @@ const charred = [
   -912, -960, -1057, -1155, 100, 129, 169, 232, 305, 328, 352, 405, 593, 663, 736, 793, 914,
 ]
 for (const station of charred) {
-  const { x, z, angle } = onRoad(Math.abs(station), Math.sign(station) * 6.4)
+  const { x, z, angle } = onRoad(roadStation(Math.abs(station)), Math.sign(station) * 6.4)
   const fallen = [-68, -250, -422, -598, -834, -960, 169, 405, 663].includes(station)
   const leaf = [-119, -323, -561, 129, 352].includes(station)
   const h = fallen ? 8.4 : 8.3 + (Math.abs(station) % 7)

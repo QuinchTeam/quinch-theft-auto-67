@@ -14,6 +14,8 @@ import type { BeaconView } from "../../shared/battle.js"
 import { orbitFrame, INITIAL_ALPHA, INITIAL_BETA, viewAngles, walkDirection } from "./camera/orbit.js"
 import { ranged, type Effect } from "../../shared/actions.js"
 import { createEffects } from "./effects/combat.js"
+import { weather } from "./effects/mountain-weather.js"
+import { createRapids } from "./world/water/cascades.js"
 import { landmarks } from "./world/landmarks.js"
 import { createCamp } from "./world/props/camp.js"
 import { canopyShade } from "./world/terrain/masks.js"
@@ -34,9 +36,14 @@ import { citySigns } from "./world/props/signs/bgc.js"
 import { createDestinations } from "./world/buildings/landmarks/destinations.js"
 import { climbViewYaw } from "./camera/collision.js"
 import { createVillage } from "./world/districts/pantalan/district.js"
+import { createProvince } from "./world/districts/province/district.js"
 import { createBaguio } from "./world/districts/baguio/district.js"
+import { createBreakers } from "./world/districts/baguio/breakers.js"
 import { createSmokey } from "./world/districts/smokey-mountain/district.js"
 import { createBGC } from "./world/districts/bgc/district.js"
+import { createWaterfront } from "./world/districts/waterfront/district.js"
+import { visitors } from "./world/districts/waterfront/people.js"
+import { streamEstates } from "./world/districts/bgc/estates.js"
 import { createManila } from "./world/districts/metro/district.js"
 import { catBillboard } from "./world/districts/bgc/cat.js"
 import { createCars } from "./vehicles/cars.js"
@@ -102,7 +109,7 @@ export function mountScene(
 
   // Keep the same physical island when the browser has to run WebGL on the CPU.
   const software = softwareRenderer.test(engine.getGlInfo().renderer)
-  const land = createLand(scene)
+  const land = createLand(scene, software)
   const waters = createOcean(scene, software)
   const ocean = waters.material
   const terrain = createTerrainGrid(land, ocean, terrainResolution(software))
@@ -117,10 +124,11 @@ export function mountScene(
   housing.setTexture("signMap", storefronts(scene))
   housing.setTexture("metroSigns", citySigns(scene))
   const showVillage = createVillage(housing, software)
-  const showBaguio = createBaguio(housing, software)
   const showSmokey = createSmokey(housing, software)
   const showBGC = createBGC(housing, software)
+  const showWaterfront = createWaterfront(housing, software)
   const manila = createManila(scene, software)
+  const showEstates = streamEstates(manila.material, software)
   const tabby = catBillboard(housing)
   const parade = skyParade(housing)
   const showCars = createCars(housing)
@@ -129,16 +137,31 @@ export function mountScene(
   const exhibits = createExhibits(housing)
   const cityArt = cityShows(housing)
   const crowd = crowdMaterial(scene)
-  const promenade = footTraffic(crowd, housing, software, [...promenaders(), ...commuters()])
+  const promenade = footTraffic(crowd, housing, software, [...promenaders(), ...commuters(), ...visitors()])
   const tide = createHarbor(housing)
   const turnSails = createDestinations(housing, stone)
   const scenery = landmarks(stone, housing, software)
+  const showProvince = createProvince(housing, software, scenery.material)
+  const showBaguio = createBaguio(housing, software, scenery.material)
+  const breakers = createBreakers(waters.contacts)
+  const rapids = createRapids(waters.contacts)
+  const atmosphere = weather(scene, software)
   const effects = createEffects(character, waters.contacts.impact)
   const { fire, glow } = createCamp(scene, stone)
   // Render the sky after opaque terrain so hidden clouds skip fragment shading.
   const sky = createHorizon(scene)
   const shade = canopyShade(scene)
-  for (const material of [land, ocean, meadow.material, scenery.material, stone, timber, housing, manila.material, crowd])
+  for (const material of [
+    land,
+    ocean,
+    meadow.material,
+    scenery.material,
+    stone,
+    timber,
+    housing,
+    manila.material,
+    crowd,
+  ])
     material.setTexture("shadeMap", shade)
   const materials = [
     sky,
@@ -163,7 +186,8 @@ export function mountScene(
   const drawNames = playerNames(labels, room, camera)
   let localDraw: number | null | undefined
   let backdrop = false
-  let nextBackdrop = 0
+  let submitted = false
+  let nextPaint = 0
   const removeEffect = room.onMessage("effect", (event: Effect) => {
     const actor = avatars.get("owner" in event ? event.owner : event.id)
     effects.play(event, actor)
@@ -323,7 +347,7 @@ export function mountScene(
       const dz = player.z - root.position.z
       root.position.x += blend * dx
       root.position.z += blend * dz
-      const speed = Math.hypot(dx, dz) * blend / Math.max(0.001, dt)
+      const speed = (Math.hypot(dx, dz) * blend) / Math.max(0.001, dt)
       const { x, z } = root.position
       if (player.car || player.ridingLift) {
         root.position.y = player.car ? elevation(x, z) + player.lift : skyLift.base + liftRise
@@ -386,7 +410,11 @@ export function mountScene(
     for (const material of receivers) material.setVector4("carFootprint", carFootprint)
     if (sightings) showBeacons(sightings.current, hero, now)
     showSmokey(hero.x, hero.z, now, hero.y)
+    atmosphere(hero.x, hero.y, hero.z, now)
     showBGC(hero.x, hero.z, hero.y)
+    showProvince(hero.x, hero.z, hero.y)
+    showWaterfront(hero.x, hero.z, hero.y, now)
+    showEstates(hero.x, hero.z, hero.y)
     manila.update(hero.x, hero.z, hero.y, now)
     cabin(hero.x, hero.z, hero.y, liftRise, state.liftDoors)
     portal(hero.x, hero.y, hero.z, feed)
@@ -407,14 +435,22 @@ export function mountScene(
       material.setFloat("fireLit", Number(state.fireLit))
       material.setVector3("hero", hero)
     }
+    breakers(hero.x, hero.y, hero.z, now)
+    rapids(hero.x, hero.y, hero.z, now)
     waters.update(hero.x, hero.y, hero.z, now, state.installations.get("fountain") ?? 0)
     scenery.material.setArray4("wakes", waters.contacts.wakes)
-    // Leave the map and simulation live while software rendering shares the
-    // CPU with a menu or the four animated character portraits.
-    if (backdrop && now < nextBackdrop) return
+    // Keep map and simulation updates live. On a software renderer, leave
+    // time for typing, scrolling and the animated character portraits.
+    if (software) {
+      // CPU compositing can block the browser *after* render() returns.
+      // Give pending input a turn before submitting another expensive frame.
+      if (submitted && engine.getDeltaTime() > 100) nextPaint = now + (backdrop ? 0.35 : 0.04)
+      submitted = now >= nextPaint
+      if (!submitted) return
+    }
     scene.render()
     drawNames(avatars, cars, now)
-    if (backdrop) nextBackdrop = performance.now() / 1000 + 0.35
+    if (backdrop) nextPaint = performance.now() / 1000 + 0.35
   })
   function view(sighting = false) {
     const angles = viewAngles(camera.alpha, camera.beta)
@@ -439,7 +475,8 @@ export function mountScene(
     },
     view,
     pause(mode: "chat" | "overlay" | null) {
-      backdrop = software && mode === "overlay"
+      backdrop = software && mode !== null
+      if (!mode) nextPaint = 0
       if (mode) camera.detachControl()
       else camera.attachControl(false)
     },

@@ -4,8 +4,8 @@ import { randomSequence } from "../../../../../shared/random.js"
 import { haulLength, onRoad, summit } from "../../../../../shared/smokey/route.js"
 import { fires, mounds } from "../../../../../shared/smokey/sites.js"
 
-const span = 400
-const size = 1024
+const span = 600
+const size = 1536
 
 // A local texture keeps wheel ruts and stains flush with both terrain grids.
 // R is the loaded truck's track, G the returning wheels, B the spoil shadow,

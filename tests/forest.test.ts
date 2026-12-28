@@ -4,6 +4,7 @@ import { Constants } from "@babylonjs/core/Engines/constants.js"
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js"
 import { Material } from "@babylonjs/core/Materials/material.js"
 import { Scene } from "@babylonjs/core/scene.js"
+import { groundSampler, terrainResolution, terrainTiles } from "../client/src/world/terrain/grid.js"
 import { TreeGeometry, fixedBark, lamp, solid } from "../client/src/world/vegetation/trees/branches.js"
 import { treeCatalog } from "../client/src/world/vegetation/trees/catalog.js"
 import { treeGeometry } from "../client/src/world/vegetation/trees/foliage.js"
@@ -21,6 +22,8 @@ import {
 import { plantings } from "../shared/baguio/pines.js"
 import { LAND_RADIUS, ORIGINAL_RADIUS } from "../shared/geography.js"
 import { manilaTrees } from "../shared/metro/blocks.js"
+import { waterfrontTrees } from "../shared/waterfront/sites.js"
+import { waterfrontClearance } from "../shared/waterfront/survey.js"
 import { crossingAt } from "../shared/metro/crossings.js"
 import { manilaBounds, manilaClearance } from "../shared/metro/roads.js"
 import { treesOnTip } from "../shared/smokey/sites.js"
@@ -54,7 +57,7 @@ test("the catalog accounts for all 18 designs, including both palms and the Bale
   for (const { group, placements } of catalog) totals[group] = (totals[group] ?? 0) + placements
   assert.deepEqual(totals, {
     Woodland: trees.length,
-    BGC: 1046 + manilaTrees.length,
+    BGC: 1046 + manilaTrees.length + waterfrontTrees.length,
     Pantalan: 16,
     "Smokey Mountain": 206,
     Indoor: 22,
@@ -81,11 +84,18 @@ test("the Metro Manila coast has woodland on every verge and keeps bridges and s
     ["east", east, 270, ORIGINAL_RADIUS, LAND_RADIUS],
     ["southwest", -LAND_RADIUS, -ORIGINAL_RADIUS, 0, south],
   ] as const) {
-    // Sample the dry strip. The headland beyond the ring road is less than a hectare.
+    // Only count the dry verge still available to woodland. The new river
+    // promenade reserves its planted and paved land just like the streets.
     let area = 0
     for (let x = x0 + 4; x < x1; x += 8)
       for (let z = z0 + 4; z < z1; z += 8)
-        if (inland(x, z) > 11 && bank(x, z) > 4 && manilaClearance(x, z) >= 9 && !crossingAt(x, z, 12))
+        if (
+          inland(x, z) > 11 &&
+          bank(x, z) > 4 &&
+          manilaClearance(x, z) >= 9 &&
+          waterfrontClearance(x, z) > 3.1 &&
+          !crossingAt(x, z, 12)
+        )
           area += 64
     const count = fringe.filter(([x, z]) => x0 < x && x < x1 && z0 < z && z < z1).length
     const perHectare = (count * 10000) / area
@@ -94,6 +104,7 @@ test("the Metro Manila coast has woodland on every verge and keeps bridges and s
   for (const trunk of fringe) {
     const [x, z] = trunk
     assert.ok(manilaClearance(x, z) >= 9 && !crossingAt(x, z, 12))
+    assert.ok(waterfrontClearance(x, z) > 3.1)
     assert.ok(inland(x, z) > 11 && bank(x, z) > 4)
     const area = nearby(x, z)
     assert.ok(area.trees.includes(trunk))
@@ -196,7 +207,7 @@ test("software detail follows steep slopes and resets street tree visibility on 
     // The bottom of this gully is over 60 metres below another tree in the same cell.
     const slope = regionalDesigns
       .find((design) => design.name === "standing")!
-      .sites.find(({ x, z }) => Math.hypot(x - 438.64, z - 625.19) < 1)!
+      .sites.find(({ x, z }) => Math.hypot(x - 531.8, z - 780.52) < 1)!
     function visit(site: typeof street, distance = 0) {
       const { x, y, z } = site
       const trees = render(x + distance, z, y).filter((tree) => tree.x === x && tree.z === z)
@@ -264,6 +275,66 @@ test("the camera clears a trunk or overhead crown but can look below the boughs"
   assert.equal(blocks(0, 0, 6), false)
   assert.equal(blocks(-6, 0, 0), false)
   assert.equal(blocks(1, 0, 0), false)
+})
+
+test("distant Kennon trunks meet coarse hillside triangles without stretching their crowns", (t) => {
+  const engine = new NullEngine()
+  try {
+    const scene = new Scene(engine)
+    const models = species.map((_, type) => treeGeometry(type, "middle"))
+    const pine = woodland.find((p) => p.x === 509 && p.z === -482)!
+    const spruce = woodland.find((p) => Math.hypot(p.x - 591.482, p.z + 463.678) < 0.01)!
+    const sites = [pine, spruce, { ...pine, x: 1710, z: 850 }]
+    const views = [terrainTiles(177, -550), terrainTiles(1000, -548)]
+    const upload = t.mock.method(engine, "createRawTexture")
+    for (const software of [false, true]) {
+      const mesh = distantForest(scene, models, software)(sites)
+      const pixels = upload.mock.calls.at(-1)!.arguments[0]
+      assert.ok(pixels instanceof Uint8Array)
+      const { width, height } = mesh.material!.getActiveTextures()[0].getSize()
+      const positions = mesh.getVerticesData("position")!
+      const uv = mesh.getVerticesData("uv")!
+      const colors = mesh.getVerticesData("color")!
+      const { layers } = atlasLayout(models.length, software)
+      for (const tiles of views)
+        for (const [index, site] of sites.entries()) {
+          const tile = tiles.find(
+            (q) => site.x >= q.x && site.x < q.x + q.size && site.z >= q.z && site.z < q.z + q.size,
+          )!
+          const sample = groundSampler(site.x, site.z, 15, (terrainResolution(software) * 40) / tile.size)
+          let stems = 0
+          for (let j = 0; j < layers * 3; j++) {
+            const i = (index * layers * 3 + j) * 4
+            const floor = colors[4 * i + 3]
+            if (!floor) continue
+            stems++
+            assert.ok(j < layers * 2)
+            const bottom = positions[3 * i + 1]
+            const span = positions[3 * (i + 2) + 1] - bottom
+            const dv = uv[2 * (i + 2) + 1] - uv[2 * i + 1]
+            const drop = colors[4 * i + 1]
+            assert.ok(Math.abs(colors[4 * i] / drop - dv / span) < 1e-7)
+            assert.equal(colors[4 * (i + 2) + 1], 0)
+            // The repeated texel row must contain opaque bark reaching
+            // the terrain even at the minimum distance for this tile.
+            let grounded = false
+            for (let u = 0; u < tilePixels; u++) {
+              const pixel = Math.floor(floor * height) * width + Math.round(uv[2 * i] * width) + u
+              if (!pixels[pixel * 4 + 3]) continue
+              const fraction = (u + 0.5) / tilePixels
+              const x = positions[3 * i] * (1 - fraction) + positions[3 * (i + 1)] * fraction
+              const z = positions[3 * i + 2] * (1 - fraction) + positions[3 * (i + 1) + 2] * fraction
+              if (bottom - drop * tile.size < sample(x, z)) grounded = true
+            }
+            assert.ok(grounded, `unsupported trunk at ${site.x}, ${site.z}`)
+          }
+          assert.equal(stems, site.z === 850 ? 0 : 2)
+        }
+      mesh.dispose()
+    }
+  } finally {
+    engine.dispose()
+  }
 })
 
 test("every distant tree slice fits its atlas, including the last overhead pine slice", (t) => {
@@ -354,7 +425,7 @@ test("returning to a grove reuses meshes and resets the camera cutaway", () => {
       assert.ok(camp.every((t) => t.tree.isVisible && t.tree.isEnabled()))
       assert.equal(new Set(camp.map((t) => t.tree)).size, camp.length)
       for (const { tree } of camp) tree.isVisible = false
-      const hills = grove(350, 400)
+      const hills = grove(320, 470)
       assert.ok(hills.some((t) => t.near))
       assert.ok(hills.every((t) => t.tree.isVisible && t.tree.isEnabled()))
     }

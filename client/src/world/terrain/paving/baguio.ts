@@ -14,7 +14,7 @@ import {
 import type { Site } from "../../../../../shared/streets.js"
 
 type Brush = CanvasRenderingContext2D
-const bound = { x: 288, z: -576, w: 1344, d: 1152 }
+const bound = { x: 192, z: -1152, w: 1728, d: 1920 }
 
 function stroke(c: Brush, points: Site[], width: number, color: string) {
   c.beginPath()

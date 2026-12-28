@@ -1,6 +1,6 @@
 import { plot } from "../plots.js"
 import { elevation } from "../terrain.js"
-import { onRoad } from "./route.js"
+import { onRoad, roadStation } from "./route.js"
 import type { Solid } from "../baguio/city.js"
 
 export const roadside: Solid[] = []
@@ -42,7 +42,9 @@ const banks: [number, number, number, number][] = [
   [1071, 1088, -1, 0.96],
   [1130, 1143, -1, 0.81],
 ]
-export const banksOfScrap = banks.map(([from, to, side, height]) => {
+export const banksOfScrap = banks.map(([start, end, side, height]) => {
+  const from = roadStation(start),
+    to = roadStation(end)
   const n = Math.ceil((to - from) / 2.4),
     length = (to - from) / n
   const sections = []
@@ -73,7 +75,10 @@ const warningSigns = [
   [1049, 1, "way"],
   [1149, 1, "peak"],
 ] as const
-export const warnings = warningSigns.map(([d, s, text]) => ({ ...stake(d, 4.95 * s, 0.43, 3.71), text }))
+export const warnings = warningSigns.map(([d, s, text]) => ({
+  ...stake(roadStation(d), 4.95 * s, 0.43, 3.71),
+  text,
+}))
 
 export const railRuns = [
   [32, 52],
@@ -90,7 +95,9 @@ export const railRuns = [
   [950, 983],
   [1054, 1087],
   [1125, 1145],
-].map(([from, to]) => {
+].map(([start, end]) => {
+  const from = roadStation(start),
+    to = roadStation(end)
   const n = Math.ceil((to - from) / 4.7)
   const rail = Array.from({ length: n + 1 }, (_, j) => stake(from + (j * (to - from)) / n, 4.78, 0.32, 1.35))
   for (let i = 1; i < rail.length; i++) {
@@ -116,7 +123,7 @@ export const feedLines = [
   [774, 802, 828, 862],
 ].map((line, i) =>
   line.map((d, j) => ({
-    ...stake(d, 5.95, 0.47, 8.1),
+    ...stake(roadStation(d), 5.95, 0.47, 8.1),
     derelict: (i === 2 && j === 4) || (i === 4 && j === 2),
   })),
 )

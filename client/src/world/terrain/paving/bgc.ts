@@ -12,6 +12,7 @@ import {
 } from "../../../../../shared/bgc/roads.js"
 import { buildingsBGC } from "../../../../../shared/bgc/blocks.js"
 import { bonifacioLots, bonifacioParks, paintPlots } from "./plots.js"
+import { paintEstates } from "./estate-map.js"
 import { streetItems } from "../../../../../shared/bgc/streetscape.js"
 import type { Site } from "../../../../../shared/streets.js"
 import type { Route } from "../../../../../shared/baguio/roads.js"
@@ -99,6 +100,7 @@ export function paintMetro(c: Brush, map = false) {
   c.save()
   c.lineCap = "round"
   c.lineJoin = "round"
+  paintEstates(c, map)
   paintPlots(c, bonifacioLots, map)
   for (const r of boulevards) {
     if (r === promenade || (!map && r === campDrive)) continue

@@ -3,6 +3,7 @@ import type { Scene } from "@babylonjs/core/scene.js"
 import { PLAYER_LIMIT } from "../../../../shared/world.js"
 import { canalZ, culvert, floodway } from "../../../../shared/metro/estero.js"
 import { manilaBounds } from "../../../../shared/metro/roads.js"
+import { crater } from "../../../../shared/province/water.js"
 import { surface } from "../../rendering/lighting.js"
 import {
   pixelGrain,
@@ -78,6 +79,10 @@ void main() {
   float area = max(.0000001, abs(dx.x * dz.y - dx.y * dz.x));
   float slope = length(dx * rise.y - dz * rise.x) / area;
   float inland = clamp(data.r, 0., 1.);
+  float falls = finish < .5 ? clamp(data.b,0.,1.) : 0.;
+  vec3 face = cross(dFdx(vPosition), dFdy(vPosition));
+  float drop = falls * (1.-smoothstep(.38,.94,abs(face.y)/max(.000001,length(face))));
+  float streaks = 0.;
   float wind = noise(p * vec2(1.45, 5.28) - time * vec2(.81, 1.17)) - .5;
   float crossWind = noise(vec2(p.x + p.y, p.x - p.y) * 3.52 - time * .87) - .5;
   float riffle = (.61 * wind + .39 * crossWind + .21 * grain.g + .09 * grain.r) * near;
@@ -132,6 +137,22 @@ void main() {
   float estuary = smoothstep(510., 690., -p.y);
   vec3 silt = mix(vec3(.51, .512, .32), vec3(.095, .337, .315), smoothstep(0., 1.81, depth));
   water = mix(water, mix(jade, silt, estuary * .74), inland);
+  if (p.x < -385. && p.y < 470. && at.y > .08 && finish == 0.) {
+    vec3 spring = mix(vec3(.32,.81,.73),vec3(.026,.423,.462),smoothstep(.13,3.2,depth));
+    float mineral = smoothstep(26.,33.,at.y)*(1.-smoothstep(20.,40.,length(p-vec2(${crater.x}.,${crater.z}.))));
+    water = mix(spring,vec3(.259,.75,.59)+.09*grain.a,mineral);
+    if(falls>.005){
+      float across = p.y>0.?p.y:p.x;
+      float height = floor(at.y*${pixelsPerMetre}.)/${pixelsPerMetre}.;
+      float streak = noise(vec2(across*2.93,height*.21+time*2.45));
+      float curtain = noise(vec2(across*.83+.031*height,height*.081+time*.53));
+      float rush = noise(vec2(across*6.4,height*1.25+time*10.+wind));
+      streaks = clamp(.66*streak+.72*curtain+.38*rush+.11*grain.b-.39,0.,1.);
+      float churning = .21+.62*streaks+.17*wind;
+      wake = max(wake,(falls-.62*drop)*churning);
+      water = mix(water,vec3(.63,.905,.915),falls*(.19+.57*streaks));
+    }
+  }
   if (finish > .5) {
     water = finish == 2. ? mix(vec3(.23,.735,.627), vec3(.045,.42,.409), smoothstep(.04,.53,depth))
                         : mix(vec3(.22,.675,.718), vec3(.042,.431,.537), smoothstep(.02,.36,depth));
@@ -141,6 +162,13 @@ void main() {
   // Broken sky highlights and cool reflections of the trees on sheltered water.
   vec3 reflection = mix(vec3(.165,.547,.772), vec3(.702,.898,.955), fresnel);
   float tree = smoothstep(.33, .71, noise(p * .103 + vec2(.12 * wind, .26 * crossWind)));
+  if (inland>.01 && (p.x<444. || p.y<800.)) {
+    vec2 reflected = vec2(.73*p.x+.68*p.y,.68*p.x-.73*p.y);
+    vec2 breeze = vec2(wind,crossWind) * (1.32+.93*near);
+    float foliage = .62*noise(reflected*vec2(.052,.171)+breeze)
+      + .38*noise(p*vec2(.316,.84)+breeze*.45);
+    tree = .46+.72*(foliage-.5)+.12*near*wind;
+  }
   reflection = mix(reflection, vec3(.064,.283,.268), tree * inland * .75);
   water = mix(water, reflection, .08 + .66 * fresnel);
   float glint = smoothstep(.987, .9998, max(dot(reflect(-sun, n), view), 0.)) * (.75 + .43 * grain.g);
@@ -150,6 +178,11 @@ void main() {
   water *= (.69 + .31 * groundShade(at)) * (1. - .32 * shadeAtFeet);
   float flash = step(.353, riffle + .12 * grain.r) * smoothstep(.075, .22, n.z + .43 * n.x);
   water += vec3(1., .985, .808) * (glint * .81 + flash * .78);
+  // The camera sees through thin ribbons into the dark face. Only the
+  // fastest strand tips and broken bubbles approach white.
+  vec3 sheet = mix(vec3(.09,.435,.501),vec3(.718,.941,.924),streaks);
+  sheet += vec3(.158,.113,.095)*smoothstep(.67,.85,streaks);
+  water = mix(water,sheet,.92*drop);
 
   // Rainbows of fuel on the estero, with a much darker roof reflection in
   // the buried section. Impacts and the rim still use the shared wave field.
@@ -176,9 +209,14 @@ void main() {
   float fringe = 1. - smoothstep(.014, .17, shore + .067 * swash + .087 * grain.g);
   float crest = step(.78, swash + .42 * wind) * (1. - smoothstep(.15, 1.63, shore));
   float wash = fringe * (.78 - .32 * calm + .47 * riffle) + crest * (finish > .5 ? .12 : .57 - .25 * inland);
-  float foam = max(wake, wash) * near;
+  // A receding breaker leaves broken bands of white between the sea stacks.
+  float headland = smoothstep(748.,848.,p.x)*(1.-smoothstep(682.,814.,p.y))*(1.-inland);
+  float surge = sin(1.83*shore - time*1.72 + 1.8*wind + .61*crossWind);
+  float spume = 1.-smoothstep(.26,3.85,shore + .84*surge + grain.r*.53);
+  wash += headland * spume * (.46 + .29*surge + .31*riffle);
+  float foam = max(wake, wash) * max(near,.58*falls*(1.-smoothstep(65.,217.,d)));
   float froth = .48 * smoothstep(.1, .9, foam) + .65 * step(.52, foam + bubbles) * step(.08, foam);
-  water = mix(water, vec3(.894, .994, .961), min(1., froth));
+  water = mix(water, vec3(.894, .994, .961), min(1., froth)*(1.-.67*drop));
   water = floor(water * 47. + .5) / 47.;
   water = mix(water, haze, .86 * smoothstep(132., 1100., d));
   // The bed remains visible through shallow water. Below the terrain cut-off

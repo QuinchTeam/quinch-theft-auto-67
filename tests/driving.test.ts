@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { populate, roadClear, exitPoint } from "../server/driving.js"
+import { Fleet, populate, roadClear, exitPoint } from "../server/driving.js"
+import { estateDriveway } from "../shared/bgc/estates.js"
 import { Simulation } from "../server/simulation.js"
 import { Car, Player, WorldState } from "../server/state.js"
 import {
@@ -14,16 +15,19 @@ import {
 } from "../shared/bgc/roads.js"
 import { climb, lanes, session, rotunda } from "../shared/baguio/roads.js"
 import { roads } from "../shared/streets.js"
+import { waysideClearance } from "../shared/province/laybys.js"
+import { farmLanes, ruralRoad, spans } from "../shared/province/roads.js"
+import { farmClearance } from "../shared/province/villages.js"
 import { randomSequence } from "../shared/random.js"
 import { projection, segments } from "../shared/paths.js"
 import { routeFor } from "../client/src/ui/map/route-guide.js"
 import { summit, summitDistance, summitGate } from "../shared/smokey/route.js"
 
-import { tipAccess } from "../shared/geography.js"
+import { tipAccess, trailDistance } from "../shared/geography.js"
 import { manilaLanes, manilaClearance } from "../shared/metro/roads.js"
 import { streetHeight } from "../shared/metro/estero.js"
 import { central, rizal } from "../shared/metro/skyways.js"
-import { worldPoint, overlaps } from "../shared/plots.js"
+import { lotDistance, worldPoint, overlaps } from "../shared/plots.js"
 import { canResume, canStand } from "../shared/world.js"
 import { elevation } from "../shared/terrain.js"
 import { FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
@@ -42,7 +46,18 @@ import {
 } from "../shared/driving.js"
 
 function vehicle(x = 959, z = 915, yaw = 0) {
-  return new Car({ x, y: chassisY(x, z), z, yaw, speed: 0, steer: 0, braking: false, paint: 0, driver: "", exiting: false })
+  return new Car({
+    x,
+    y: chassisY(x, z),
+    z,
+    yaw,
+    speed: 0,
+    steer: 0,
+    braking: false,
+    paint: 0,
+    driver: "",
+    exiting: false,
+  })
 }
 function setup() {
   const w = new WorldState(),
@@ -78,7 +93,7 @@ function setup() {
   return { w, c, sim, p, player, send, roll }
 }
 
-test("Every parked GT fits a motor road, outside structures, sidewalks, pedestrian paths and other pickups", () => {
+test("Every parked GT fits a motor road or driveway, outside structures, sidewalks, pedestrian paths and other pickups", () => {
   const streets = [
     ...[...lanes, ...metroLanes, ...manilaLanes]
       .filter((l) => l.route.walk > 0 && l.route !== promenade)
@@ -114,16 +129,85 @@ test("Every parked GT fits a motor road, outside structures, sidewalks, pedestri
         for (const b of [-1, 1]) {
           const q = worldPoint(carBody(c), (a * bodyWidth) / 2, (b * bodyLength) / 2)
           assert.ok(
-            streets.some((l) => {
-              const t = projection(l, q.x, q.z)
-              return Math.hypot(q.x - l.x - l.dx * t, q.z - l.z - l.dz * t) <= l.width * 0.5 + 0.05
-            }),
+            estateDriveway(q.x, q.z) ||
+              ruralRoad(q.x, q.z).gap <= 0.05 ||
+              streets.some((l) => {
+                const t = projection(l, q.x, q.z)
+                return Math.hypot(q.x - l.x - l.dx * t, q.z - l.z - l.dz * t) <= l.width * 0.5 + 0.05
+              }),
             "off asphalt at " + q.x + "," + q.z,
           )
         }
     }
   }
   assert.equal(positions.size, 6)
+})
+
+test("Twelve provincial GTs leave room for passing traffic and can pull out together", () => {
+  for (const seed of [19, 122, 581]) {
+    const world = new WorldState()
+    populate(world, randomSequence(seed))
+    const fleet = new Fleet(world)
+    const roadNames = new Set<string>()
+    const province = [...world.cars.entries()].slice(-12)
+    const riders = province.map(([id, c]) => {
+      const { x, z } = c
+      const { lane, gap } = ruralRoad(x, z)
+      assert.ok(lane && gap < -1 && gap > -1.6, id + " must be on a shoulder")
+      roadNames.add(lane.route.name)
+      const body = carBody(c)
+      assert.ok(spans.every((s) => lotDistance(s, x, z) > 28))
+      assert.ok(Math.min(waysideClearance(x, z), farmClearance(x, z), trailDistance(x, z)) > 4)
+      for (const cut of farmLanes) {
+        const t = projection(cut, x, z)
+        const a = cut.x + cut.dx * t,
+          b = cut.z + cut.dz * t
+        if (cut.route === lane.route) assert.ok(lotDistance(body, a, b) > bodyWidth / 2)
+        else assert.ok(Math.hypot(x - a, z - b) > cut.route.width / 2 + 15, id + " blocks a junction")
+      }
+      const heights = []
+      for (const u of [-bodyWidth / 2, bodyWidth / 2])
+        for (const v of [-bodyLength / 2, bodyLength / 2]) {
+          const p = worldPoint(body, u, v)
+          assert.ok(ruralRoad(p.x, p.z).gap < -0.2)
+          heights.push(elevation(p.x, p.z))
+        }
+      assert.ok(Math.max(...heights) - Math.min(...heights) < 0.07 * bodyLength)
+      const door = exitPoint(c, world)
+      assert.ok(door && canStand(door))
+      const driver = new Player({
+        ...door,
+        name: id,
+        yaw: c.yaw,
+        pitch: 0,
+        stance: "stand",
+        sprint: false,
+        lift: 0,
+        jump: 0,
+        climbing: false,
+        aiming: false,
+        weapon: 0,
+      })
+      world.players.set(id, driver)
+      assert.ok(fleet.enter(id, driver))
+      assert.equal(driver.car, id)
+      return { id, driver, x, z, c }
+    })
+    assert.equal(riders.length, 12)
+    assert.ok(roadNames.size >= 9)
+    for (const road of ["Mayon Scenic Drive", "Orchard Road", "Taal Lake Road", "Dagat Highway"])
+      assert.ok(roadNames.has(road), road)
+    for (let i = 0; i < 13; i++) {
+      for (const { id, driver } of riders) fleet.input(id, driver, { action: "move", wall: { x: 0, z: 1 } })
+      fleet.step(0.1)
+    }
+    for (const { id, driver } of riders) fleet.input(id, driver, { action: "ride" })
+    for (let i = 0; i < 9; i++) fleet.step(0.1)
+    for (const { driver, x, z, c } of riders) {
+      assert.ok(Math.hypot(c.x - x, c.z - z) > bodyLength)
+      assert.ok(!c.submerged && !c.airborne && !driver.car && canStand(driver))
+    }
+  }
 })
 
 test("A full chassis clears Camp Drive, Kennon, Victory Circle, the north route through Baguio and Skyline Parkway", () => {
@@ -140,14 +224,12 @@ test("A full chassis clears Camp Drive, Kennon, Victory Circle, the north route 
     }
   }
   for (const l of lanes) {
-    if (
-      !(
-        l.route === session ||
-        l.route === rotunda ||
-        (l.route.name === "Magsaysay Avenue" && l.x === 1220 && l.dx === 0) ||
-        (l.route.name === "Ridge Road" && l.x > 1210)
-      )
-    )
+    if (!(
+      l.route === session ||
+      l.route === rotunda ||
+      (l.route.name === "Magsaysay Avenue" && l.x === 1220 && l.dx === 0) ||
+      (l.route.name === "Ridge Road" && l.x > 1210)
+    ))
       continue
     for (let s = 0; s <= l.length; s += 1.6) {
       const q = atDistance([l], s + l.start)
@@ -341,7 +423,7 @@ test("Parked vehicles block footsteps and malformed inputs cannot poison steerin
 test("a fast GT carries momentum off a real crest, falls under gravity and lands on the downslope", () => {
   const { c, p, send, roll } = setup()
   send("ride")
-  Object.assign(c, { x: 762, z: 489, speed: 32 })
+  Object.assign(c, { x: 446, z: 314, speed: 32 })
   roll(4, 1)
   assert.ok(c.airborne)
   const { z, y, vy, speed, yaw } = c
@@ -364,10 +446,10 @@ test("a slow car follows the hill and can pull away on steep ground in either ge
   for (const gear of [1, -1]) {
     const { c, send, roll } = setup()
     send("ride")
-    Object.assign(c, { x: 477, z: 500, yaw: gear === 1 ? 0 : Math.PI })
+    Object.assign(c, { x: 318, z: 422, yaw: gear === 1 ? 0 : Math.PI })
     assert.ok(elevation(c.x, c.z + 2) - elevation(c.x, c.z) > 1.27)
     roll(48, gear)
-    assert.ok(c.z > 502 && c.speed * gear > 1)
+    assert.ok(c.z > 424 && c.speed * gear > 1)
     assert.ok(!c.airborne && !c.submerged)
     assert.equal(c.y, chassisY(c.x, c.z))
   }
@@ -377,7 +459,7 @@ test("requesting an exit waits for landing, and a disconnect cannot strand a car
   for (const disconnect of [true, false]) {
     const { c, p, sim, send, roll } = setup()
     send("ride")
-    Object.assign(c, { x: 762, z: 489, speed: 32 })
+    Object.assign(c, { x: 446, z: 314, speed: 32 })
     roll(8, 1)
     assert.ok(c.airborne)
     if (disconnect) {
@@ -401,7 +483,7 @@ test("a glancing hit during flight leaves enough room to land and reverse away",
     [468.001, 355.657, 1.66968, 30.08],
     [1037.123, 319.626, 3.34124, 25.19],
     [542.11, 213.457, 5.3819, 37.875],
-    [673.143, 723.801, 2.36238, 40.033],
+    [564, 675, 1.371, 38],
   ]) {
     const { w, c, send, roll } = setup()
     send("ride")
@@ -423,7 +505,7 @@ test("a glancing hit during flight leaves enough room to land and reverse away",
 test("a jump into the wider river stalls only after reaching float depth", () => {
   const { c, send, roll } = setup()
   send("ride")
-  Object.assign(c, { x: 542.11, z: 213.457, yaw: 5.4419, speed: 37.875 })
+  Object.assign(c, { x: 332, z: 382, yaw: 5.4419, speed: 37.875 })
   let jumped = false
   for (let i = 0; i < 200 && !c.submerged; i++) {
     roll(1, i < 45 ? 1 : 0)

@@ -2,8 +2,9 @@ import type { Player } from "./state.js"
 import { canStand, canStep, WALK_SPEED, type Point } from "../shared/world.js"
 import { elevation, smooth } from "../shared/terrain.js"
 import { deckHeight, footing } from "../shared/surfaces.js"
+import { nearbyStructures } from "../shared/passages.js"
 import { speedFactor, type Stance } from "../shared/actions.js"
-import { waterLevel } from "../shared/baguio/water.js"
+import { afloat, waterLevel } from "../shared/baguio/water.js"
 import { inBaguio } from "../shared/baguio/grade.js"
 import { downtownEdge } from "../shared/bgc/roads.js"
 import { manilaClearance } from "../shared/metro/roads.js"
@@ -45,13 +46,22 @@ export function move(
   const step = (stride * (1 - 0.48 * smooth(0, 1.25, depth))) / Math.hypot(1, rise / (stride * length || 1))
   let level = height
   // A first riser can start on bare ground. Swimmers board from the waterline.
-  const city = inBaguio(player.x, player.z) || downtownEdge(player.x, player.z) < 0 ||
-    manilaClearance(player.x, player.z) < 0 || !!crossingAt(player.x, player.z, 2)
-  const stepped = feet !== undefined || city
+  const city =
+    inBaguio(player.x, player.z) ||
+    downtownEdge(player.x, player.z) < 0 ||
+    manilaClearance(player.x, player.z) < 0 ||
+    !!crossingAt(player.x, player.z, 2)
+  // A rural structure or hillside house can start in a dry grass cell.
+  // Test the first footfall against its actual slabs, just as the later
+  // footfalls are checked once the player has a non-zero lift.
+  const stepped =
+    feet !== undefined || city || nearbyStructures(player.x, player.z).some((body) => body.bottom > -Infinity)
   let grounded = stepped && Math.abs(footing(player.x, player.z, undefined, level) - level) < 0.001
+  // A swimmer's support stays on the bed. Test floating obstacles at the
+  // visible feet without turning buoyancy into a jump or a raised deck.
   const free = (x: number, z: number) =>
     stepped
-      ? canStep(x, z, city ? Math.max(level, waterLevel(x, z)) : level)
+      ? canStep(x, z, city ? Math.max(level, waterLevel(x, z)) : afloat(x, z, level))
       : deckHeight(x, z) <= height + 0.39 && canStand({ x, z })
   const steps = Math.ceil((length * step) / 0.22)
   for (let i = 0; i < steps; i++) {
@@ -86,7 +96,7 @@ export function push(p: Player, x: number, z: number) {
   const steps = Math.ceil(Math.hypot(x, z) / 0.25)
   for (let i = 0; i < steps; i++) {
     const next = { x: p.x + x / steps, z: p.z + z / steps }
-    if (!canStep(next.x, next.z, y)) break
+    if (!canStep(next.x, next.z, afloat(next.x, next.z, y))) break
     Object.assign(p, next)
   }
   settle(p, y, p.jump > 0)

@@ -1,10 +1,8 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
-import { summitDistance } from "../../../../../shared/smokey/route.js"
 import { perimeter } from "../../infrastructure/perimeter.js"
 import { settlement } from "./settlement.js"
 import { spoil } from "./spoil.js"
-import { weather } from "../../../effects/mountain-weather.js"
 import { roadsidePatches } from "../../infrastructure/haul.js"
 import { plateMaterial } from "../../props/signs/smokey-mountain.js"
 import type { Patch } from "../../props/smokey-mountain/kit.js"
@@ -17,7 +15,6 @@ export function createSmokey(material: Material, software = false) {
   const ranges = lodRanges("smokey", software)
   const scene = material.getScene()
   const type = plateMaterial(scene)
-  const animate = weather(scene, software)
   const cells: Cell[] = patches.map((site) => ({ site, meshes: [], level: -1, target: -1, distance: 0 }))
   let x0 = Infinity,
     z0 = Infinity,
@@ -39,8 +36,7 @@ export function createSmokey(material: Material, software = false) {
     }
   }
   return (x: number, z: number, now: number, y: number) => {
-    const distance = summitDistance(x, z)
-    animate(distance, y, now)
+    type.setFloat("time", now)
     if (Math.abs(x - x0) + Math.abs(y - y0) + Math.abs(z - z0) > 3.2) {
       for (const c of cells) {
         const f = c.site
@@ -59,6 +55,5 @@ export function createSmokey(material: Material, software = false) {
       place(pending.pop()!)
       if (performance.now() > end) break
     }
-    if (distance < 655) type.setFloat("time", now)
   }
 }

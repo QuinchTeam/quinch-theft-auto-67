@@ -18,13 +18,15 @@ const tiered = {
   ],
   meadow: ["world/vegetation/grass/meadow"],
   baguio: ["world/districts/baguio/district"],
-  pantalan: ["world/districts/pantalan/district"],
+  pantalan: ["world/districts/pantalan/district", "world/districts/province/district"],
   bgc: ["world/districts/bgc/district"],
   bgcDense: [
     "world/infrastructure/bgc-streets",
     "world/infrastructure/lanes",
     "world/districts/metro/district",
     "world/districts/metro/material",
+    "world/districts/bgc/estates",
+    "world/districts/waterfront/district",
   ],
   smokey: ["world/districts/smokey-mountain/district"],
 } satisfies Record<LodProfile, [string, ...string[]]>
@@ -37,7 +39,13 @@ const surfaces = {
     "world/landmarks",
     "world/vegetation/flowers/water-lilies",
   ],
-  water: ["world/water/ocean", "world/water/jets", "world/water/splashes"],
+  water: [
+    "world/water/ocean",
+    "world/water/jets",
+    "world/water/splashes",
+    "world/water/cascades",
+    "world/districts/baguio/breakers",
+  ],
 }
 
 // These existing features have different visibility and material rules.
@@ -46,7 +54,13 @@ const independent = {
   shared: ["world/sites", "rendering/geometry", "rendering/shaders", "rendering/pixels"],
   materials: ["rendering/materials/architecture", "rendering/materials/painted", "world/terrain/masks"],
   signs: ["world/props/signs/atlas", "world/props/signs/bgc", "world/props/signs/smokey-mountain"],
-  paving: ["world/terrain/paving/baguio", "world/terrain/paving/bgc", "world/terrain/paving/smokey-mountain", "world/terrain/paving/manila"],
+  paving: [
+    "world/terrain/paving/baguio",
+    "world/terrain/paving/bgc",
+    "world/terrain/paving/smokey-mountain",
+    "world/terrain/paving/manila",
+    "world/terrain/paving/province",
+  ],
   scenery: [
     "world/buildings/landmarks/destinations",
     "world/buildings/landmarks/watchtower",
@@ -70,6 +84,7 @@ const independent = {
     "world/districts/people",
     "world/districts/bgc/people",
     "world/districts/metro/people",
+    "world/districts/waterfront/people",
   ],
   installations: [
     "world/districts/bgc/cat",

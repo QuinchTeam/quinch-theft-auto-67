@@ -1,4 +1,5 @@
 import { smooth } from "../geography.js"
+import { surveySkyline } from "./skyline.js"
 import { projection, segments } from "../paths.js"
 import { bends, grid, along, type Lane, type Route } from "../baguio/roads.js"
 
@@ -83,23 +84,27 @@ export const promenade = road(
 // Ridge Road, then eases into the coastal grid at the foot of Fifth Avenue.
 export const descent = bends([
   [1220, 493, 108.77],
-  [1220, 533, 106],
-  [1276, 562, 100],
-  [1420, 543, 87],
-  [1516, 554, 77],
-  [1580, 594, 70],
-  [1596, 656, 64],
-  [1550, 713, 57],
-  [1462, 728, 49],
-  [1385, 703, 42],
-  [1230, 637, 28],
-  [1128, 641, 21],
-  [1029, 683, 14.8],
-  [960, 752, 9.5],
+  [1220, 533, 105.3],
+  [1276, 562, 97.4],
+  [1362, 551, 83.1],
+  [1416, 543, 80.6],
+  [1516, 554, 67.6],
+  [1580, 594, 60],
+  [1596, 656, 57.7],
+  [1550, 713, 51.3],
+  [1462, 743, 43.6],
+  [1385, 718, 40.5],
+  [1308, 677, 34.6],
+  [1230, 668, 31.8],
+  [1128, 659, 21],
+  [1029, 692, 16.6],
+  [960, 752, 9.6],
   [956, 806, 8],
   [956, 880, 8],
 ])
 export const parkway = road("Skyline Parkway", 20, 3.6, descent, "highway")
+export const skyline = surveySkyline(descent)
+boulevards.push(...skyline.roads)
 export const campPath = bends([
   [34, -18, 22.7],
   [46, -58, 24],
@@ -162,29 +167,26 @@ export function metroRoad(x: number, z: number, driving = false) {
 export function roadCut(x: number, z: number, route: Route) {
   let d2 = Infinity,
     y = 0
-  const profile = route === campDrive ? campPath : descent
+  const profile: { y?: number; x: number; z: number }[] = route.points
   for (const l of vicinity.near(x, z)) {
     if (l.route !== route) continue
     const t = projection(l, x, z)
     const r = (x - l.x - t * l.dx) ** 2 + (z - l.z - t * l.dz) ** 2
     if (r >= d2) continue
     d2 = r
-    y = profile[l.index].y + t * (profile[l.index + 1].y - profile[l.index].y)
+    const start = profile[l.index].y ?? cityY
+    y = start + t * ((profile[l.index + 1].y ?? cityY) - start)
   }
   return { distance: Math.sqrt(d2), y }
 }
 export function metroGrade(x: number, z: number, base: number) {
-  if (z > 481 && x > 265) {
+  if ((z > 481 && x > 265) || (z > 410 && x > 1250 && x < 1565)) {
     const city = 1 - smooth(0, 112, downtownEdge(x, z))
     if (city === 1) return cityY
     let y = base + (cityY - base) * city
     if (z < 888 && x > 873 && x < 1690) {
       const cut = roadCut(x, z, parkway)
-      if (cut.distance < 78) {
-        const width = 8 + 7 * smooth(493, 518, z)
-        const w = (1 - smooth(width, 78, cut.distance)) * smooth(488, 495, z)
-        y += (cut.y - y) * w
-      }
+      y = skyline.grade(x, z, y, cut)
     }
     return y
   }
@@ -197,7 +199,8 @@ export function metroGrade(x: number, z: number, base: number) {
 }
 
 export function metroClearance(x: number, z: number) {
-  if (z > 470) return Math.min(downtownEdge(x, z) - 3, roadCut(x, z, parkway).distance - 17)
+  if (z > 470)
+    return Math.min(downtownEdge(x, z) - 3, roadCut(x, z, parkway).distance - 17, skyline.clearance(x, z))
   if (x > 0 && x < 343 && z < 2 && z >= -565) return roadCut(x, z, campDrive).distance - 7.6
   return Infinity
 }

@@ -3,7 +3,8 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
 import { isStreetTree } from "../vegetation/trees/bgc.js"
 import { stampTreeShadows } from "../vegetation/trees/shade.js"
 import { boulders, buildings, LAND_RADIUS, smooth } from "../../../../shared/terrain.js"
-import { lotDistance, parking, walks, walkWidth } from "../../../../shared/village.js"
+import { parking, walks, walkWidth } from "../../../../shared/village.js"
+import type { Rectangle } from "../../../../shared/plots.js"
 import { places } from "../../../../shared/places.js"
 import { structures } from "../../../../shared/passages.js"
 import { roads, type Road } from "../../../../shared/streets.js"
@@ -14,8 +15,36 @@ import { landmarks as baguio, properties } from "../../../../shared/baguio/grade
 import { haulRoad } from "../../../../shared/smokey/route.js"
 import { mounds, yardParts, lookDeck } from "../../../../shared/smokey/sites.js"
 import { buildingsBGC } from "../../../../shared/bgc/blocks.js"
+import { estateShadows } from "../../../../shared/bgc/estates.js"
+import { homesteads } from "../../../../shared/province/villages.js"
+import { carabaos } from "../../../../shared/province/herds.js"
+import { fishingSites } from "../../../../shared/province/fishing.js"
+import { fieldCorners } from "../../../../shared/province/adornments.js"
+import { viewpoints, waitingSheds } from "../../../../shared/province/laybys.js"
+import { hillsideHomes } from "../../../../shared/baguio/homes.js"
+import { waterfrontSites } from "../../../../shared/waterfront/sites.js"
 import { manilaLots } from "../../../../shared/metro/blocks.js"
 import { streetItems } from "../../../../shared/bgc/streetscape.js"
+
+// Transform the afternoon sun once per roof. Sample its trail in the lot's
+// own axes, stopping as soon as a footprint gives full shade. This covers
+// both the island and the higher resolution Pantalan mask.
+function roofShade(lot: Rectangle, height: number, steps: number, umbra: number, edge: number) {
+  const { x, z, cos, sin, width, depth } = lot
+  const du = (height * (0.76 * cos - 0.53 * sin)) / steps
+  const dv = (height * (-0.53 * cos - 0.76 * sin)) / steps
+  return (px: number, pz: number) => {
+    const u = (px - x) * cos + (pz - z) * sin
+    const v = (pz - z) * cos - (px - x) * sin
+    let gap = edge
+    for (let step = 0; step <= steps; step++) {
+      const d = Math.max(Math.abs(u - step * du) - width / 2, Math.abs(v - step * dv) - depth / 2)
+      if (d <= umbra) return 1
+      gap = Math.min(gap, d)
+    }
+    return 1 - smooth(umbra, edge, gap)
+  }
+}
 
 // Bake soft overlapping tree shadows in world coordinates once. Grass samples
 // this map too, so the canopy shade follows the hills under the blades.
@@ -49,8 +78,32 @@ export function canopyShade(scene: Scene) {
     if (!isStreetTree(f.kind) && f.width > 1.6)
       stamp(f.x + 0.5, f.z - 0.3, Math.min(4, Math.max(f.width, f.depth) * 0.57), 124)
   }
+  for (const s of waterfrontSites) {
+    if (s.kind === "parasol") {
+      stamp(s.x, s.z, 2.16, 138)
+      stamp(s.x + 1.81, s.z - 1.25, 2.55, 214)
+    } else if (s.kind === "bench" || s.kind === "planter" || s.kind === "lantern") {
+      stamp(s.x + 0.47, s.z - 0.26, s.kind === "lantern" ? 0.85 : 1.72, 162)
+    }
+  }
   for (const b of [
     ...properties,
+    ...estateShadows,
+    ...homesteads.map((b) => ({ ...b, height: b.roof })),
+    ...carabaos.map((b) => ({ ...b, height: 1.45 })),
+    ...fieldCorners.map((b) => ({ ...b, height: b.kind === "shelter" ? 3.25 : 1.54 })),
+    ...[...viewpoints, ...waitingSheds].map((b) => ({ ...b, height: 3.36 })),
+    ...fishingSites
+      .filter((s) => s.beached)
+      .map((s) => ({
+        ...s,
+        depth: s.kind === "rack" ? 0.65 : 1.31,
+        height: s.kind === "rack" ? 1.7 : 0.95,
+      })),
+    ...hillsideHomes.map((b) => ({ ...b, height: b.h + b.pitch })),
+    ...waterfrontSites
+      .filter((s) => ["hut", "warehouse", "kiosk", "rescue", "awning", "letters"].includes(s.kind))
+      .map((s) => ({ ...s, height: s.kind === "rescue" ? 6.2 : 4.1 })),
     ...manilaLots.map((b) => ({ ...b, height: Math.min(65, b.height) })),
     ...buildingsBGC.map((b) => ({
       ...b,
@@ -69,6 +122,7 @@ export function canopyShade(scene: Scene) {
     baguio.boats,
   ]) {
     const h = "height" in b ? b.height : b === baguio.cathedral ? 29 : b === baguio.cityHall ? 19 : 10
+    const shade = roofShade(b, h, 6, 0.1, 1.85)
     const r = Math.hypot(b.width, b.depth) / 2 + 2
     for (
       let j = Math.floor((b.z - r - 0.53 * h + LAND_RADIUS) * density);
@@ -82,11 +136,8 @@ export function canopyShade(scene: Scene) {
       ) {
         const x = (i + 0.5) / density - LAND_RADIUS,
           z = (j + 0.5) / density - LAND_RADIUS
-        let d = Infinity
-        for (let n = 0; n <= 6; n++)
-          d = Math.min(d, lotDistance(b, x - (0.76 * n * h) / 6, z + (0.53 * n * h) / 6))
         const k = (j * size + i) * 4
-        pixels[k] = Math.max(pixels[k], 218 * (1 - smooth(0.1, 1.85, d)))
+        pixels[k] = Math.max(pixels[k], 218 * shade(x, z))
       }
     }
   }
@@ -119,7 +170,9 @@ export function canopyShade(scene: Scene) {
           const x = (i + 0.5) / scale - radius + cx,
             z = (j + 0.5) / scale - radius + cz
           const t = projection(s, x, z)
-          const gap = Math.hypot(x - s.x - t * s.dx, z - s.z - t * s.dz) - width / 2
+          const d2 = (x - s.x - t * s.dx) ** 2 + (z - s.z - t * s.dz) ** 2
+          if (d2 >= margin * margin) continue
+          const gap = Math.sqrt(d2) - width / 2
           const k = (j * size + i) * 4 + channel
           pixels[k] = Math.max(pixels[k], tone * smooth(-blur, blur, -gap))
         }
@@ -148,6 +201,7 @@ export function canopyShade(scene: Scene) {
     .filter((s) => s.width * s.depth > 4)
     .map((s) => ({ ...s, eaves: Math.min(10, s.y - places[s.place].y) }))
   for (const house of [...buildings, ...parking.map((b) => ({ ...b, eaves: 2.43 })), ...roofs]) {
+    const shade = roofShade(house, house.eaves, 4, 0.05, 0.63)
     const r = Math.hypot(house.width, house.depth) / 2 + 1
     const dx = house.eaves * 0.76,
       dz = -house.eaves * 0.53
@@ -155,12 +209,8 @@ export function canopyShade(scene: Scene) {
       for (let i = texel(house.x - r - cx); i <= texel(house.x + r + dx - cx); i++) {
         const x = world(i) + cx,
           z = world(j) + cz
-        let gap = lotDistance(house, x, z)
-        for (let step = 1; step <= 4; step++) {
-          gap = Math.min(gap, lotDistance(house, x - (dx * step) / 4, z - (dz * step) / 4))
-        }
         const k = (j * size + i) * 4 + 2
-        pixels[k] = Math.max(pixels[k], 255 * (1 - smooth(0.05, 0.63, gap)))
+        pixels[k] = Math.max(pixels[k], 255 * shade(x, z))
       }
     }
   }

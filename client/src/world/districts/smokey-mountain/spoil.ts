@@ -1,7 +1,14 @@
 import { lotDistance } from "../../../../../shared/plots.js"
+import { riverHalfWidth, riverX, trailDistance } from "../../../../../shared/geography.js"
 import { randomSequence } from "../../../../../shared/random.js"
 import { yards } from "../../../../../shared/smokey/grade.js"
-import { haulLength, nearestCut, onRoad, summit, summitDistance } from "../../../../../shared/smokey/route.js"
+import {
+  haulLength,
+  nearestCut,
+  onRoad,
+  slopePoint,
+  slopeRadius,
+} from "../../../../../shared/smokey/route.js"
 import { mounds } from "../../../../../shared/smokey/sites.js"
 import { elevation } from "../../../../../shared/terrain.js"
 import { concrete, glass, metal } from "../../../rendering/frame.js"
@@ -9,6 +16,7 @@ import { TAU, type XYZ } from "../../../rendering/geometry.js"
 import { Kit, type Patch } from "../../props/smokey-mountain/kit.js"
 import { frost, iron, ore, rust, snow, soot, tin } from "../../palettes/smokey-mountain.js"
 import { junk, scrap } from "../../props/smokey-mountain/salvage.js"
+import { driftLines } from "./washout.js"
 
 type Heap = (typeof mounds)[number]
 type Clutter = { x: number; z: number; y: number; seed: number; shoulder: boolean }
@@ -228,7 +236,7 @@ export function spoil(): Patch[] {
   for (const m of mounds) cell(m).heaps.push(m)
   const random = randomSequence(583919)
   function drop(x: number, z: number, shoulder: boolean) {
-    const r = summitDistance(x, z)
+    const r = slopeRadius(x, z)
     if (r < 25 || r > 176 || nearestCut(x, z).distance < (shoulder ? 3.85 : 5.38)) return
     if (yards.some((p) => lotDistance(p, x, z) < 0.67)) return
     const y = elevation(x, z)
@@ -246,9 +254,42 @@ export function spoil(): Patch[] {
   for (let j = 0; j < 2900; j++) {
     const a = random() * TAU,
       r = Math.sqrt(random()) * 176
-    drop(summit.x + r * Math.cos(a), summit.z + r * Math.sin(a), false)
+    const p = slopePoint(r, a)
+    drop(p.x, p.z, false)
   }
-  return [...cells.values()].map((c) => {
+  // Floods comb the foot of the dump into narrow strands with quiet gaps
+  // between the outlets. Pin each heap to the bank, even around its bends.
+  const debris = randomSequence(501618)
+  for (let z = 347; z < 787; z += 3 + debris() * 6) {
+    const reach = riverX(z) + riverHalfWidth(z)
+    const plume = 0.47 + 0.23 * Math.sin(z * 0.18) + 0.27 * Math.cos(z * 0.057)
+    if (plume < 0.26 || trailDistance(reach, z) < 9) continue
+    const r = 1 + 2.2 * plume * debris()
+    const x = reach + 1 + r + 5 * plume * debris()
+    const mound = {
+      x,
+      z,
+      y: elevation(x, z),
+      r,
+      h: r * (0.48 + debris() * 0.31),
+      angle: debris() * TAU,
+      seed: Math.floor(2147483647 * debris()),
+    }
+    cell(mound).heaps.push(mound)
+    for (let i = 0; i < 3 + 6 * plume; i++) {
+      const v = z + (debris() - 0.5) * 11
+      const u = riverX(v) + riverHalfWidth(v) + 0.25 + 16 * debris() ** 2
+      const p = {
+        x: u,
+        z: v,
+        y: elevation(u, v),
+        seed: Math.floor(2147483647 * debris()),
+        shoulder: i % 3 !== 1,
+      }
+      cell(p).loose.push(p)
+    }
+  }
+  const patches: Patch[] = [...cells.values()].map((c) => {
     const { x, z } = c,
       y = (c.low + c.high) * 0.5
     return {
@@ -276,4 +317,5 @@ export function spoil(): Patch[] {
       },
     }
   })
+  return [...patches, ...driftLines()]
 }

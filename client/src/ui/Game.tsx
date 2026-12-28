@@ -39,6 +39,7 @@ import { CharacterMenu } from "./CharacterMenu.js"
 import { rememberCharacter } from "../preferences/character-preference.js"
 import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
 import { addressAt } from "./map/pantalan-map.js"
+import { provinceAddress } from "./map/province-map.js"
 import { baguioAddress, guidePick, guideSites, shopDoors } from "./map/baguio-map.js"
 import { carPin, createMap, islandDestinations, pickIsland } from "./map/minimap.js"
 import { metroAddress, pickMetro, metroDoors, metroSites, stampCount, stampStops } from "./map/bgc-map.js"
@@ -179,7 +180,8 @@ export default function Game({ room, account }: { room: WorldConnection; account
               mountainAddress(me.x, me.z, level) ??
               metroAddress(me.x, me.z, me.lift) ??
               baguioAddress(me.x, me.z) ??
-              addressAt(me.x, me.z, me.lift))
+              addressAt(me.x, me.z, me.lift) ??
+              provinceAddress(me.x, me.z))
           : undefined,
       )
       if (car) setDestination((previous) => (previous === carPin ? "" : previous))

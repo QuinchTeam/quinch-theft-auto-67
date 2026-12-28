@@ -49,6 +49,9 @@ function gridPath(start: Point, end: Point, xs: number[], zs: number[]) {
   const x = nearest(xs, (a.x + b.x) / 2)
   return [a, { x, z: a.z }, { x, z: b.z }, b]
 }
+export function bgcApproach(start: Point, end: Point) {
+  return gridPath(start, end, avenues, throughStreets)
+}
 // A ramp cuts through its host street at both ends. Keep surface traffic
 // on through streets until the final turn onto the selected approach.
 const throughX = avenueX.filter((x) => !skyways.some((r) => r.points.every((p) => p.x === x)))
@@ -144,6 +147,19 @@ function toRamp(start: Point, lift: number, target: Point) {
   return a.cost < b.cost ? a.path : b.path
 }
 
+// The rural highways meet the same surveyed junctions used by the grid
+// planner. Stay on the current bridge or skyway until a legal exit.
+export function toManilaGate(start: Point & { lift?: number }, gate: Point) {
+  const bridge = crossingAt(start.x, start.z)
+  if (!bridge && manilaClearance(start.x, start.z) < 15) {
+    const ramp = toRamp({ x: start.x, z: start.z }, start.lift ?? 0, gate)
+    return [...ramp, ...westGrid(ramp.at(-1) ?? start, gate)]
+  }
+  const z = bridge?.z ?? links[0]
+  const east = bridge ? [{ x: start.x, z }] : bgcApproach(start, { x: eastEnd, z })
+  return [...east, ...westGrid({ x: westEnd, z }, gate)]
+}
+
 // A chart is cached while the player stays in roughly the same place.
 // Regenerate the short in-city itinerary on changing blocks or pins.
 let last: { pin: string; x: number; z: number; lift: number; path: Point[] } | undefined
@@ -193,7 +209,7 @@ export function crossRiverRoute(
   const east = viaParkway?.at(-1) ?? bgcPin ?? me
   const manila = dest ?? origin
   const z = toLink?.z ?? nowOn?.z ?? nearest(links, manila.z)
-  const fromEast = gridPath(east, { x: eastEnd, z }, avenues, throughStreets)
+  const fromEast = bgcApproach(east, { x: eastEnd, z })
   const path = [...(viaParkway ?? []), ...fromEast]
   if (toLink) return save([...path, toLink])
   if (!nowOn) path.push(...westGrid({ x: westEnd, z }, manila))

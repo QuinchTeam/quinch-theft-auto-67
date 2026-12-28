@@ -1,6 +1,6 @@
 import { landmarks } from "./baguio/grade.js"
 import { baleteRootHeight } from "./balete.js"
-import { cityY, highStreet } from "./bgc/roads.js"
+import { cityY, highStreet, skyline } from "./bgc/roads.js"
 import { smooth } from "./geography.js"
 import { places } from "./places.js"
 
@@ -69,6 +69,11 @@ export const raisedPools = Object.values(upperBowls)
   .sort((a, b) => b.level - a.level)
 
 export function basinAt(x: number, z: number, height = -Infinity) {
+  if (x > 900 && x < 1690 && z > 510 && z < 846) {
+    for (const site of skyline.nearby.near(x, z)) {
+      if (site.pool && inside(site.pool, x, z)) return site.pool
+    }
+  }
   if (Math.abs(x - places.dyers.x) < 10 && Math.abs(z - places.dyers.z) < 14) {
     for (const pool of dyePools) if (inside(pool, x, z)) return pool
   }

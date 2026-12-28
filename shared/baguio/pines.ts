@@ -1,5 +1,8 @@
-import { trailDistance } from "../geography.js"
-import { lotDistance, worldPoint } from "../plots.js"
+import { bank, inland, riverHalfWidth, riverX, trailDistance } from "../geography.js"
+import { randomSequence } from "../random.js"
+import { mountainEdge, rockClearance, shoreDistance } from "./coast.js"
+import { homeClearance } from "./homes.js"
+import { lotDistance, worldPoint, type Rectangle } from "../plots.js"
 import { landmarks, properties, stops } from "./grade.js"
 import { closestRoute, grid, station, type Pair } from "./roads.js"
 import { lakeEdge, lakeShore } from "./water.js"
@@ -12,11 +15,16 @@ type Plant = {
 }
 export const plantings: Plant[] = []
 const spacing = grid<Plant>()
-const sites = [...properties, ...Object.values(landmarks), ...stops]
+const sites = grid<Rectangle>()
+for (const site of [...properties, ...Object.values(landmarks), ...stops]) {
+  const r = Math.hypot(site.width, site.depth) / 2 + 2.45
+  sites.add(site.x, site.z, r, r, site)
+}
 function tree(x: number, z: number, height: number, species: Plant["species"] = "pine") {
   if (z > 485 && Math.abs(x - 1220) < 18) return
+  if (homeClearance(x, z) < 4.7 || rockClearance(x, z) < 2.7) return
   if (lakeEdge(x, z) < 4 || trailDistance(x, z) < 2 || closestRoute(x, z, 1.45).route) return
-  if (sites.some((b) => lotDistance(b, x, z) < 2.45)) return
+  if (sites.near(x, z).some((b) => lotDistance(b, x, z) < 2.45)) return
   if (spacing.near(x, z).some((b) => (b.x - x) ** 2 + (b.z - z) ** 2 < 7.6 ** 2)) return
   const p = { x, z, height, species }
   plantings.push(p)
@@ -165,3 +173,26 @@ stand("pine", [28,35,30,32],
   [548,-375], [557,-397], [430,-342], [683,-453], [753,-494], [747,-503],
   [878,-516], [951,-527], [934,-503], [1042,-511], [1122,-501],
 )
+
+// The approaches are planted in groves, with thinner wind-bent stands
+// near the water and taller trees on sheltered spurs. Keep broad views
+// open below the timber lookout and to either side of the ford.
+function woodlands() {
+  const random = randomSequence(234721)
+  for (let i = 0; i < 14200; i++) {
+    const west = i < 3300,
+      south = i >= 3300 && i < 8300
+    const x = west ? 196 + 283 * random() : south ? 697 + 1023 * random() : 1363 + 500 * random()
+    const z = west ? -472 + 704 * random() : south ? -670 + 275 * random() : -481 + 1201 * random()
+    if (mountainEdge(x, z) > -9 || x < riverX(z) + riverHalfWidth(z) + 9) continue
+    if (x > 1500 && x < 1624 && Math.abs(z - 134) < 19 + (x - 1500) * 0.17) continue
+    if (bank(x, z) < 10 || inland(x, z) < 12) continue
+    if (x >= 816 && shoreDistance(x, z) < 14) continue
+    const shade = Math.sin(x * 0.043 + z * 0.031) + 0.7 * Math.sin(z * 0.082 - x * 0.014)
+    if (random() > 0.64 + 0.32 * shade) continue
+    const exposure = Math.min(1, bank(x, z) / 54, shoreDistance(x, z) / 90)
+    const height = (18 + 11.8 * random() + 2.4 * shade) * (0.64 + exposure * 0.42)
+    tree(x, z, height, random() < 0.14 ? "spruce" : "pine")
+  }
+}
+woodlands()

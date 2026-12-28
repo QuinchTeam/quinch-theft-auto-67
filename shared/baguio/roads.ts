@@ -1,5 +1,6 @@
 import { lakeShore } from "./lake.js"
-import { mangostanX } from "../geography.js"
+import { surveyScenic } from "./scenic.js"
+import { mangostanX, smooth } from "../geography.js"
 import { projection, segments, type Segment } from "../paths.js"
 import type { Site } from "../streets.js"
 
@@ -274,6 +275,8 @@ line("Pavilion Walk", "garden", 4, 0, [975, -121], [1018, -171], [1112, -162])
 line("Rink Walk", "garden", 5, 0, [884, -221], [935, -243], [1018, -249], [1058, -229], [1112, -224])
 line("Scout Trail", "garden", 4, 0, [775, -148], [754, -196], [730, -235], [724, -284])
 
+export const scenicRoutes = surveyScenic(bends)
+routes.push(...scenicRoutes)
 export type Lane = Segment & { route: Route; start: number; length: number; index: number }
 export const lanes = routes.flatMap((r) => {
   let start = 0
@@ -285,6 +288,7 @@ export const lanes = routes.flatMap((r) => {
   })
 })
 export const climb = lanes.filter((l) => l.route === highway)
+export const scenicLanes = lanes.filter((l) => scenicRoutes.some((r) => l.route === r))
 export const kennonLength = climb.at(-1)!.start + climb.at(-1)!.length
 
 export function along(l: Lane, t: number, side = 0) {
@@ -361,4 +365,26 @@ export function cut(x: number, z: number) {
     level = kennon[s.index].y + t * (kennon[s.index + 1].y - kennon[s.index].y)
   }
   return { distance: Math.sqrt(d2), level }
+}
+
+// Opposite arms of a hairpin can be thirty metres apart vertically.
+// Keep the pavement on its surveyed grade, then interpolate the exposed
+// slope from both arms, with each segment weighted by its length.
+export function kennonGround(x: number, z: number) {
+  const nearest = cut(x, z)
+  const blend = smooth(highway.width / 2 + highway.walk, 19, nearest.distance)
+  if (!blend || nearest.distance >= 46) return nearest
+  let sum = 0,
+    height = 0
+  for (const s of slopes.near(x, z)) {
+    const t = projection(s, x, z)
+    const sq = (x - s.x - t * s.dx) ** 2 + (z - s.z - t * s.dz) ** 2
+    if (sq >= 56 ** 2) continue
+    const w = s.length * (56 ** 2 / sq - 1) ** 2
+    const y = kennon[s.index].y + t * (kennon[s.index + 1].y - kennon[s.index].y)
+    sum += w
+    height += y * w
+  }
+  nearest.level += (height / sum - nearest.level) * blend
+  return nearest
 }
