@@ -35,7 +35,7 @@ function detailed(b: Building, material: Material) {
 
 export function createVillage(material: Material, software = false) {
   community(material)
-  createLandmarks(material, software)
+  const showLandmarks = createLandmarks(material, software)
   const dressStreets = createStreets(material, software)
   const groups = new Map<number, Building[]>()
   const size = 32
@@ -59,6 +59,7 @@ export function createVillage(material: Material, software = false) {
       lastX = x
       lastZ = z
       lastY = y
+      showLandmarks(x, z)
       for (const b of blocks) {
         const distance = Math.hypot(b.x - x, b.z - z)
         const close = distance < near + (b.close ? retain.near : 0)

@@ -31,7 +31,9 @@ export const landmarks: Record<Exclude<Place, "court">, (g: Geometry, detail?: D
 
 export function createLandmarks(material: Material, software = false) {
   const ranges = lodRanges("pantalan", software)
-  for (const [key, build] of Object.entries(landmarks)) {
+  const pending = new Map(Object.entries(landmarks))
+  const range = 330
+  function place(key: string, build: (g: Geometry, detail?: Detail) => void) {
     const p = places[key as Place]
     const model = (detail: Detail) => {
       const g = new Geometry()
@@ -46,7 +48,7 @@ export function createLandmarks(material: Material, software = false) {
       mesh.addLODLevel(ranges.near, model(1))
       mesh.addLODLevel(ranges.middle, model(0))
     }
-    mesh.addLODLevel(330, null)
+    mesh.addLODLevel(range, null)
   }
   for (const [name, build] of [
     ["Tabing-Ilog", riverWalk],
@@ -57,5 +59,13 @@ export function createLandmarks(material: Material, software = false) {
     const mesh = g.mesh(name, material)
     mesh.freezeWorldMatrix()
     mesh.addLODLevel(245, null)
+  }
+  return (x: number, z: number) => {
+    for (const [key, build] of pending) {
+      const p = places[key as Place]
+      if (Math.hypot(x - p.x, z - p.z) > range + Math.hypot(p.width, p.depth) / 2 + 24) continue
+      place(key, build)
+      pending.delete(key)
+    }
   }
 }

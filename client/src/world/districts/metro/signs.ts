@@ -310,7 +310,7 @@ export function signAtlas() {
   const canvas = document.createElement("canvas")
   canvas.width = signColumns * w
   canvas.height = signRows * h
-  const c = canvas.getContext("2d")!
+  const c = canvas.getContext("2d", { willReadFrequently: true })!
   for (const [i, b] of boards.entries()) {
     c.save()
     c.translate((i % signColumns) * w, Math.floor(i / signColumns) * h)

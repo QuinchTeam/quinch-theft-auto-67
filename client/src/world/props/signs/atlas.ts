@@ -92,7 +92,7 @@ export function storefronts(scene: Scene) {
   const sheet = document.createElement("canvas")
   sheet.width = 2048
   sheet.height = 4096
-  const c = sheet.getContext("2d")!
+  const c = sheet.getContext("2d", { willReadFrequently: true })!
   c.scale(sheet.width / (signColumns * 512), sheet.height / (signRows * 256))
   for (const [i, [title, small, bg, fg]] of boards.entries()) {
     const x = (i % signColumns) * 512,

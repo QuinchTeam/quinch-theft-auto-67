@@ -52,7 +52,7 @@ function texture(scene: Scene) {
   const canvas = document.createElement("canvas")
   canvas.width = 2048
   canvas.height = 2048
-  const c = canvas.getContext("2d")!,
+  const c = canvas.getContext("2d", { willReadFrequently: true })!,
     noise = randomSequence(830)
   order.forEach((id, n) => {
     const [title, sub, kind] = plates[id]

@@ -1,7 +1,7 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import { distantForest } from "./impostors.js"
-import { treeDetail, type Detail } from "./detail.js"
+import { treeDetail } from "./detail.js"
 import { treeGeometry } from "./foliage.js"
 import { growRegionalTrees } from "./regional.js"
 import { TreePool } from "./pool.js"
@@ -18,27 +18,20 @@ export function growTrees(material: Material, software: boolean) {
   const shapes = [...models, ...regionalModels.map((build) => build("middle"))]
   const buildGrove = distantForest(material.getScene(), shapes, software)
   const regional = growRegionalTrees(material, software, buildGrove)
-  function templates(level: Detail) {
-    return species.map((_, i) => {
-      const shape = level === "middle" ? models[i] : treeGeometry(i, level)
-      return new TreePool(shape.mesh("wind tree", material))
-    })
-  }
-  const near = templates(detail.closeMesh),
-    middle = templates("middle")
+  const near: TreePool[] = []
+  const middle = models.map((shape) => new TreePool(shape.mesh("wind tree", material)))
   const groups = new Map<number, TreeSite[]>()
   const width = software ? 42 : 72
+  const range = software ? 690 : 1010
   for (const site of woodland) {
     const key = Math.floor(site.x / width) * 128 + Math.floor(site.z / width)
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(site)
   }
   const grove = Array.from(groups.values(), (sites) => {
-    const distant = buildGrove(sites)
-    distant.addLODLevel(software ? 690 : 1010, null)
     const x = (Math.floor(sites[0].x / width) + 0.5) * width,
       z = (Math.floor(sites[0].z / width) + 0.5) * width
-    return { x, z, distant, sites, trees: [] as Tree[] }
+    return { x, z, distant: undefined as Mesh | undefined, sites, trees: [] as Tree[] }
   })
 
   function recycle({ tree, type, near: full }: Tree) {
@@ -47,6 +40,7 @@ export function growTrees(material: Material, software: boolean) {
   }
   function create(site: TreeSite, full: boolean): Tree {
     const { x, y, z, type, scale, width, rotation } = site
+    if (full && !near[type]) near[type] = new TreePool(treeGeometry(type, detail.closeMesh).mesh("wind tree", material))
     const pool = (full ? near : middle)[type]
     const tree = pool.take()
     tree.position.set(x, y, z)
@@ -65,15 +59,22 @@ export function growTrees(material: Material, software: boolean) {
     active = regional(x, z, y)
     for (const group of grove) {
       const close = group.trees.length > 0
-      if (!detail.individual(Math.hypot(group.x - x, group.z - z), close)) {
+      const distance = Math.hypot(group.x - x, group.z - z)
+      if (!detail.individual(distance, close)) {
+        // Build each batch once, with room for the whole cell and camera boom
+        // before Babylon crosses the existing draw-distance threshold.
+        if (!group.distant && distance < range + width + 24) {
+          group.distant = buildGrove(group.sites)
+          group.distant.addLODLevel(range, null)
+        }
         if (close) {
-          group.distant.setEnabled(true)
+          group.distant?.setEnabled(true)
           for (const tree of group.trees) recycle(tree)
           group.trees = []
         }
         continue
       }
-      if (!close) group.distant.setEnabled(false)
+      if (!close) group.distant?.setEnabled(false)
       for (let i = 0; i < group.sites.length; i++) {
         const site = group.sites[i],
           old = group.trees[i]

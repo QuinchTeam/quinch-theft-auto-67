@@ -3,6 +3,7 @@ import { test } from "node:test"
 import { Constants } from "@babylonjs/core/Engines/constants.js"
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js"
 import { Material } from "@babylonjs/core/Materials/material.js"
+import { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import { Scene } from "@babylonjs/core/scene.js"
 import { groundSampler, terrainResolution, terrainTiles } from "../client/src/world/terrain/grid.js"
 import { TreeGeometry, fixedBark, lamp, solid } from "../client/src/world/vegetation/trees/branches.js"
@@ -413,6 +414,30 @@ test("every distant tree slice fits its atlas, including the last overhead pine 
         )
       }
     }
+  } finally {
+    engine.dispose()
+  }
+})
+
+test("distant woodland batches are built on approach and reused on return", () => {
+  const engine = new NullEngine()
+  try {
+    const scene = new Scene(engine)
+    const grove = growTrees(new Material("test", scene), false)
+    // Regional trees use the same atlas but retire their batches outside each district.
+    const batches = () => new Set(scene.meshes
+      .filter((mesh) => mesh.name === "woodland" && mesh instanceof Mesh && mesh.getLODLevels().length)
+      .map((mesh) => mesh.uniqueId))
+    assert.equal(batches().size, 0)
+    grove(0, 0)
+    const camp = batches()
+    assert.ok(camp.size > 0)
+    const coast = woodland.find((tree) => tree.x > 1670 && tree.z > 850)!
+    grove(coast.x, coast.z, coast.y)
+    const visited = batches()
+    assert.ok(visited.size > camp.size)
+    grove(0, 0)
+    assert.deepEqual(batches(), visited)
   } finally {
     engine.dispose()
   }

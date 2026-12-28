@@ -150,7 +150,7 @@ export function citySigns(scene: Scene) {
   const sheet = document.createElement("canvas")
   sheet.width = 2048
   sheet.height = 4096
-  const c = sheet.getContext("2d")!
+  const c = sheet.getContext("2d", { willReadFrequently: true })!
   if (all.length > 224) throw new Error("Bonifacio lettering atlas is full")
   for (const [i, b] of all.entries()) {
     c.save()

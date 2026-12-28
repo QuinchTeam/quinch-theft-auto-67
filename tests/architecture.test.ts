@@ -13,9 +13,30 @@ import { hagdan, riverWalk } from "../client/src/world/infrastructure/walkways.j
 import { directory } from "../client/src/world/props/signs/directory.js"
 import { shopSigns, signColumns, signRows } from "../client/src/world/props/signs/atlas.js"
 import { holdDistance } from "../shared/climbing.js"
+import { places } from "../shared/places.js"
 import { buildings, elevation } from "../shared/terrain.js"
 import { roads } from "../shared/streets.js"
 import { walks, worldPoint } from "../shared/village.js"
+
+test("Pantalan landmarks are built once on approach, outside the camp startup path", () => {
+  const engine = new NullEngine()
+  try {
+    const scene = new Scene(engine)
+    const visit = createVillage(new Material("test", scene))
+    const { garden } = places
+    visit(0, 0)
+    assert.ok(!scene.getMeshByName(garden.name))
+    visit(garden.x, garden.z)
+    const model = scene.getMeshByName(garden.name)
+    assert.ok(model)
+    visit(0, 0)
+    visit(garden.x, garden.z)
+    assert.ok(scene.getMeshByName(garden.name) === model)
+    assert.equal(scene.meshes.filter((mesh) => mesh.name === garden.name).length, 1)
+  } finally {
+    engine.dispose()
+  }
+})
 
 test("camera stops before houses and leaves nearby geometry visible", () => {
   const engine = new NullEngine()
