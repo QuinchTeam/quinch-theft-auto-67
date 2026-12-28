@@ -32,7 +32,7 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Ranged attacks, melee, cover and damage | [actions](../shared/actions.ts), [combat](../server/combat.ts), [sight lines](../server/sight.ts), [weapon controls](weapons.md) |
 | Weapon wheel, Claymore and bombs | [wheel](../client/src/ui/WeaponWheel.tsx), [gesture](../client/src/input/weapon-wheel.ts), [poses](../client/src/animation/heavy-motion.ts), [grenades](../server/grenades.ts) |
 | World bosses | [zones](../shared/bosses.ts), [encounters](../server/bosses/), [models and warnings](../client/src/bosses/), [HUD](../client/src/ui/BossHud.tsx), [combat guide](bosses.md) |
-| Health, respawns and rankings | [battle rules](battle.md), [server](../server/battle.ts), [shared values](../shared/battle.ts), [HUD](../client/src/ui/BattleHud.tsx) |
+| Health, respawns, recall and rankings | [battle rules](battle.md), [server](../server/battle.ts), [shared values](../shared/battle.ts), [beacon effects](../client/src/effects/beacon.ts), [HUD](../client/src/ui/BattleHud.tsx) |
 | World data, collision shapes and rules used by both sides | [shared](../shared/) |
 | Authoritative simulation, saves and hosting | [server](../server/), [cloudflare](../cloudflare/) |
 

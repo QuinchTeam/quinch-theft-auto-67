@@ -263,6 +263,26 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await host.keyboard.press("m")
       await guest.keyboard.press("m")
 
+      // Observe the other client's nameplate. The server must keep moving
+      // Tala while the wheel stays open and snap her back after recall.
+      const offset = () => host.getByRole("progressbar", { name: "Tala health" }).evaluate((bar) => {
+        const r = bar.getBoundingClientRect()
+        return Math.abs(r.x + r.width / 2 - innerWidth / 2)
+      })
+      await guest.keyboard.press("r")
+      const wheel = guest.getByRole("dialog", { name: "Weapon wheel" })
+      await expect(wheel).toBeVisible()
+      await guest.keyboard.down("d")
+      await expect.poll(offset).toBeGreaterThan(80)
+      await guest.keyboard.up("d")
+      await wheel.getByRole("button", { name: "Sword", exact: true }).click()
+      await expect(guest.locator(".weapon-chip")).toContainText("Sword")
+      await guest.keyboard.press("b")
+      await expect(guest.locator(".recall-meter")).toBeVisible()
+      await expect(guest.locator(".battle-note")).toContainText("Returned to your spawn point")
+      await expect.poll(offset).toBeLessThan(20)
+      await expect(guest.locator(".weapon-chip")).toContainText("Sword")
+
       // Walk between the shooter and the beacon. After respawn, the beacon
       // shields Tala from any rounds already in flight.
       await guest.keyboard.down("s")
@@ -270,9 +290,13 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await guest.keyboard.up("s")
       await equip(host, "AK-47")
       await expect(crosshair).toHaveAttribute("data-weapon", "3")
+      await guest.keyboard.press("b")
       await host.mouse.down()
+      await expect(guest.locator(".battle-note")).toContainText("Damage interrupted your teleport")
       await expect.poll(() => hp(guest).evaluate((p: HTMLProgressElement) => p.value)).toBeLessThan(750)
-      await expect(host.getByRole("log")).toContainText("Alon killed Tala")
+      // The beacon offsets most of the burst. Sustained rifle fire still wins.
+      await expect(guest.locator(".heal-label")).toBeVisible()
+      await expect(host.getByRole("log")).toContainText("Alon killed Tala", { timeout: 35_000 })
       await host.mouse.up()
       await expect(guest.locator(".battle-note")).toContainText("Respawned at your spawn point")
       await expect(hp(guest)).toHaveAttribute("value", "750")
@@ -288,13 +312,11 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await expect(host.getByLabel("Wand sight")).toBeVisible()
       await host.mouse.up()
       await expect.poll(() => hp(guest).evaluate((p: HTMLProgressElement) => p.value)).toBeLessThan(500)
+      await expect(guest.locator(".heal-label")).toBeVisible()
+      await expect(hp(guest)).toHaveAttribute("value", "750", { timeout: 4000 })
 
       // Step clear of the line of fire. On slow renderers the rifle can
       // fire several extra rounds before the destruction notice is drawn.
-      const offset = () => host.getByRole("progressbar", { name: "Tala health" }).evaluate((bar) => {
-        const r = bar.getBoundingClientRect()
-        return Math.abs(r.x + r.width / 2 - innerWidth / 2)
-      })
       await guest.keyboard.down("d")
       await expect.poll(offset).toBeGreaterThan(60)
       await guest.keyboard.up("d")
@@ -890,6 +912,48 @@ test("friends join the same island, share the fire and resume after sign-in", as
   } finally {
     await cleanupVisitors({ db, headers, url }, created, [first, second])
   }
+})
+
+test("a second thumb can change weapon and recall without releasing Sprint", async ({ browser, request }) => {
+  const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } })
+  const session = await page.context().newCDPSession(page)
+  const finger = async (name: string, id: number) => {
+    const button = page.getByRole("button", { name, exact: true })
+    await expect(button).toBeVisible()
+    const rect = (await button.boundingBox())!
+    return { id, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  }
+  const touch = (type: "touchStart" | "touchEnd", ...touchPoints: Awaited<ReturnType<typeof finger>>[]) =>
+    session.send("Input.dispatchTouchEvent", { type, touchPoints })
+  let moves = 0
+  page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
+    if (payload.includes("input") && payload.includes("move")) moves++
+  }))
+  const start = { x: -2, z: 1 }
+  await visit(page, request, start, async (saved) => {
+    await expect(page.locator(".player-names .local")).toBeVisible()
+    await touch("touchStart", await finger("Hold to set spawn point", 1))
+    await expect(page.locator(".spawn-hint")).toContainText("2000 HP")
+    await touch("touchEnd")
+    const sprint = await finger("Sprint forward", 1)
+    const tap = async (name: string) => {
+      const second = await finger(name, 2)
+      await touch("touchStart", sprint, second)
+      await touch("touchEnd", second)
+    }
+    await touch("touchStart", sprint)
+    await tap("Weapon wheel")
+    await expect(page.getByRole("dialog", { name: "Weapon wheel" })).toBeVisible()
+    const opened = moves
+    await expect.poll(() => moves - opened).toBeGreaterThan(4)
+    await tap("Claymore")
+    await expect(page.locator(".weapon-chip")).toContainText("Claymore")
+    await tap("Teleport to spawn point")
+    await expect(page.locator(".battle-note")).toContainText("Returned to your spawn point")
+    await touch("touchEnd")
+    await leave(page)
+    await expect.poll(async () => (await saved()).z).toBeCloseTo(start.z)
+  })
 })
 
 test("touch combat lets a swimmer dive and pick a weapon on Burnham Lake", async ({ browser, request }) => {

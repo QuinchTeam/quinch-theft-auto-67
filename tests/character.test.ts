@@ -25,6 +25,7 @@ import {
   type Weapon,
 } from "../shared/actions.js"
 import { characters, defaultCharacter, isCharacter, type Character } from "../shared/characters.js"
+import { recallMs } from "../shared/battle.js"
 import { elevation } from "../shared/terrain.js"
 import { FLOAT_DEPTH, lake, lakeBed } from "../shared/baguio/water.js"
 import { SPAWN } from "../shared/world.js"
@@ -75,6 +76,47 @@ function poseTest(description: string, run: (equip: (weapon: Weapon) => ReturnTy
     test(character + " — " + description, (t) => run((weapon) => rig(t, weapon, character)))
   }
 }
+
+poseTest("recall lifts the body without moving the camera and releases the gate on interruption", (equip) => {
+  const { avatar, player, pose, scene, at, mesh } = equip(5)
+  const effects = createEffects(new Material("recall", scene))
+  const root = avatar.root
+  const base = root.position.clone()
+  const pivot = scene.getTransformNodeByName("footwork")!
+  const initial = scene.meshes.length
+  const frame = (time: number, remaining: number) => {
+    player.recallMs = remaining
+    pose(time)
+    effects.beacon.follow(root, player, time)
+    effects.update(time)
+    assert.ok(Vector3.DistanceSquared(root.position, base) < 0.000001)
+  }
+  frame(2, recallMs)
+  const strands = mesh("recall strands")
+  const start = strands.scaling.y
+  frame(3.4, 100)
+  assert.ok(strands.scaling.y > start * 4)
+  assert.ok(at(pivot).y > 0.3)
+  frame(3.45, 0)
+  assert.ok(strands.isDisposed())
+  assert.ok(Math.abs(at(pivot).y) < 0.0001)
+  effects.beacon.flash({ x: base.x - 70, y: base.y, z: base.z }, 4, false)
+  effects.beacon.flash(base, 4, true)
+  avatar.arrive(4)
+  frame(4, 0)
+  assert.ok(at(pivot).y > 0.3)
+  assert.equal(scene.meshes.length, initial + 4)
+  player.healing = true
+  for (let i = 1; i <= 180; i++) {
+    frame(4 + i / 60, 0)
+    assert.ok(scene.meshes.length <= initial + 9)
+  }
+  assert.ok(mesh("healing pixels").isEnabled())
+  assert.ok(Math.abs(at(pivot).y) < 0.0001)
+  player.healing = false
+  frame(8, 0)
+  assert.equal(scene.meshes.length, initial)
+})
 
 test("all characters fit the GT, holster their gear and recover their standing pose", (t) => {
   const { avatar, player, at, pose } = rig(t, 3)

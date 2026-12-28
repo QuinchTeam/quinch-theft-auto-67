@@ -12,7 +12,8 @@
   left: 20px;
   width: clamp(202px, 18vw, 266px);
 }
-.hp-value, .spawn-hint, .weapon-chip, .kill-list header,
+.game:has(.weapon-overlay) :is(.vitals, .hurt-flash) { z-index: 11 }
+.hp-value, .spawn-hint, .spawn-actions, .recall-hint, .weapon-chip, .kill-list header,
 .kill-list button, .kill-list footer, .score-sheet header {
   display: flex;
   align-items: center;
@@ -33,7 +34,7 @@
   font-weight: 830;
   color: white;
 }
-.weapon-chip, .spawn-hint {
+.weapon-chip, .spawn-hint, .recall-hint {
   text-shadow: inherit;
   font-weight: 750;
   font-size: 11.5px;
@@ -44,8 +45,36 @@
   color: #ffefbd;
   pointer-events: auto;
 }
-.spawn-hint {
+.spawn-actions {
+  justify-content: space-between;
+  white-space: nowrap;
+}
+.spawn-hint, .recall-hint {
   padding: 6px 1px 0;
+}
+.recall-hint { color: #adebff }
+.recall-hint svg { display: none }
+.recall-hint:disabled { color: #ffe8a6 }
+.heal-label {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  bottom: 100%;
+  gap: 3px;
+  padding-bottom: 4px;
+  color: #afffd2;
+  font-size: 12px;
+  text-shadow: 0 1px 3px #003628, 0 0 3px #003628;
+}
+.heal-label svg { stroke-width: 4 }
+.vitals[data-healing] progress {
+  --fill: #9bff9c;
+  box-shadow: 0 0 8px #43ffafcc, 0 1px 3px #001415;
+}
+.vitals[data-healing] .hp-value svg { color: #acffb5 }
+@media (prefers-reduced-motion: no-preference) {
+  .vitals[data-healing] .hp-value svg { animation: heal-pulse 620ms ease-in-out infinite alternate }
+  @keyframes heal-pulse { to { transform: scale(1.23); filter: drop-shadow(0 0 5px #33ff8f) } }
 }
 .spawn-hint:disabled {
   cursor: default;
@@ -218,6 +247,7 @@
   transform-origin: left;
   animation: summon linear forwards;
 }
+.battle-note i.recall-meter { animation: none; transition: transform 50ms linear; background: #84dfff }
 @keyframes summon { from { transform: scaleX(0) } to { transform: scaleX(1) } }
 .hit-points {
   top: calc(50% - 30px);
@@ -309,9 +339,15 @@
 @media (pointer: coarse) {
   .pad { bottom: 83px }
   .vitals { bottom: 7px }
-  .weapon-chip, .spawn-hint, .kill-list button { pointer-events: auto }
+  .weapon-chip, .spawn-hint, .recall-hint, .kill-list button { pointer-events: auto }
   .weapon-chip { padding: 6px; margin-block: -5px }
-  .spawn-hint { padding: 7px 0; min-width: 110px }
+  .spawn-hint, .recall-hint { padding: 8px 0; gap: 3px }
+  .spawn-hint { flex: 1 }
+  .spawn-hint:disabled:has(svg) span { display: none }
+  .recall-hint svg { display: block }
+  .heal-label { position: static; font-size: 0; padding: 0; gap: 0 }
+  .heal-label svg { width: 18px; height: 18px }
+  .heal-label + svg { display: none }
   .touch-fire {
     display: grid;
     place-items: center;
@@ -348,4 +384,8 @@
 @media (pointer: coarse) and (max-width: 356px) {
   .pad { grid-template: repeat(2, 40px) / repeat(3, 40px) }
   .touch-fire { right: 113px }
+  .weapon-chip { font-size: 10px; padding-inline: 2px }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .battle-note { bottom: 54dvh; max-width: 80vw }
 }

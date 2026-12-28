@@ -5,11 +5,11 @@
   display: grid;
   place-items: center;
   color: #fff3d9;
-  background: radial-gradient(ellipse at center, #05181c65 14%, #04161fc4 83%);
+  background: radial-gradient(ellipse at center, #05181c1a 14%, #04161f75 83%);
   touch-action: none;
 }
 .weapon-ring {
-  --size: min(550px, 95vw, 79dvh);
+  --size: min(490px, 95vw, 70dvh);
   position: relative;
   width: var(--size);
   aspect-ratio: 1;
@@ -51,6 +51,7 @@
   height: 100%;
   position: absolute;
   inset: 0;
+  opacity: 0.88;
 }
 .weapon-slot {
   position: absolute;
@@ -126,8 +127,11 @@
 .weapon-tips span + span {
   color: var(--gold);
 }
-.weapon-tips button {
+.weapon-cancel {
   display: none;
+  position: absolute;
+  top: 14px;
+  right: 14px;
   align-items: center;
   gap: 5px;
   padding: 9px 16px;
@@ -136,15 +140,28 @@
   background: #081f22;
 }
 @media (pointer: coarse) {
-  .weapon-tips > span {
+  .weapon-overlay ~ .pad {
+    z-index: 11;
+  }
+  .weapon-tips {
     display: none;
   }
-  .weapon-tips button {
+  .weapon-cancel {
     display: flex;
   }
   .weapon-ring {
-    --size: min(550px, 95vw, 100dvh - 118px);
+    --size: min(490px, 95vw, 100dvh - 118px);
   }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .weapon-overlay { padding-bottom: 134px }
+  .weapon-ring { --size: min(490px, 95vw, 100dvh - 265px) }
+}
+@media (pointer: coarse) and (max-width: 540px) {
+  .weapon-ring h2 { display: none }
+}
+@media (pointer: coarse) and (max-width: 650px) {
+  .weapon-cancel { padding: 9px; font-size: 0; gap: 0 }
 }
 @media (max-height: 470px) and (orientation: landscape) {
   .weapon-ring {
@@ -157,11 +174,13 @@
     top: 100%;
     line-height: 1;
   }
-  .weapon-tips button {
-    position: fixed;
-    right: -40vw;
-    bottom: 0;
-  }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .weapon-overlay { padding-left: clamp(0px, 650px - 100vw, 145px) }
+  .weapon-ring { --size: min(490px, 100vw - 194px, 100dvh - 118px) }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 470px) {
+  .weapon-ring { --size: min(87dvh, 100vw - 186px) }
 }
 @media (prefers-reduced-motion: no-preference) {
   .weapon-overlay {

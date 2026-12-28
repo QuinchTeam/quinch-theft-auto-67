@@ -55,9 +55,15 @@ export function WeaponWheel({ controls, state: { equipped, selected, held } }: P
     <div
       className="weapon-overlay"
       role="dialog"
-      aria-modal="true"
       aria-label="Weapon wheel"
       onContextMenu={cancel}
+      onPointerUp={(event) => {
+        // A second thumb can switch or cancel without lifting the movement thumb.
+        if (event.pointerType !== "touch" || event.isPrimary) return
+        const button = (event.target as Element).closest("button")
+        if (button) button.click()
+        else controls.current?.closeWheel(pick(event))
+      }}
       onClick={(event) => controls.current?.closeWheel(pick(event))}
       onPointerMove={(event) => {
         // Browsers can dispatch a stationary hover when the overlay mounts.
@@ -132,11 +138,11 @@ export function WeaponWheel({ controls, state: { equipped, selected, held } }: P
         <div className="weapon-tips">
           <span>{held ? "Aim and release R" : "Click or use ← → and Enter"}</span>
           <span>Esc to cancel</span>
-          <button type="button" onClick={cancel}>
-            <X aria-hidden="true" /> Cancel
-          </button>
         </div>
       </div>
+      <button type="button" className="weapon-cancel" onClick={cancel}>
+        <X aria-hidden="true" /> Cancel
+      </button>
     </div>
   )
 }

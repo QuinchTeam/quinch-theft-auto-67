@@ -1,10 +1,12 @@
 # Weapons
 
-Tap **R** and click a weapon. You can also move the selection with the arrow keys or scroll wheel and confirm with **Enter**. To switch in one motion, hold **R**, flick toward a weapon and release. **Esc** cancels. The wheel replaces the number keys and backquote.
+Tap **R** and click a weapon. Keep moving with **WASD** and hold **Shift** to sprint while the wheel is open. Use the arrow keys or scroll wheel to change your selection and **Enter** to confirm. For a quick switch, hold **R**, flick toward a weapon and release. **Esc** cancels.
 
 [![The seven-slot weapon wheel with the Claymore selected](screenshots/weapon-wheel.webp)](screenshots/weapon-wheel.webp)
 
-Click the left mouse button to attack. On touchscreens, tap the weapon beside your health to open the wheel. Drag the view to aim and use the attack button to fire. Fighting continues while you choose.
+Click the left mouse button to attack. Opening the wheel cancels a held attack. Press again after the switch to resume. Combat continues while you choose.
+
+On touchscreens, keep one thumb on a direction or **Sprint**. With your other thumb, tap the weapon beside your health and choose a slot. Drag the view to aim and use the attack button to fire.
 
 | Weapon | Tap | Hold |
 | --- | --- | --- |

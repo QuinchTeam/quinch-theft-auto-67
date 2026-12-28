@@ -12,6 +12,7 @@ import { claymoreTip } from "../characters/heavy.js"
 import { heavyStrike } from "../animation/heavy-motion.js"
 import { createRanged, timed } from "./ranged.js"
 import { createHeavy } from "./heavy.js"
+import { beaconEffects } from "./beacon.js"
 
 type Actor = ReturnType<typeof createTraveler>
 type Impact = Extract<Effect, { kind: "impact" }>
@@ -176,6 +177,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
   glow.alpha = 0.99
   const ranged = createRanged(material, glow, impact)
   const heavy = createHeavy(material, glow)
+  const beacon = beaconEffects(glow)
   const arcs = new Set<ReturnType<typeof ribbon>>()
   const whirls = new Set<Actor>()
   const fading = new Map<Mesh, number>()
@@ -419,8 +421,10 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     }
     ranged.update(time)
     heavy.update(time)
+    beacon.update(time)
   }
   return {
+    beacon,
     charge(actor: Actor) {
       if (actor.bomb.isVisible) heavy.charge(actor)
       else ranged.charge(actor)

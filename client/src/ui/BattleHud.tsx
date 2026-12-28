@@ -1,5 +1,5 @@
-import { memo, useEffect, useRef, useState, type RefObject } from "react"
-import { Crosshair, Diamond, HeartPulse, RadioTower, Trophy, X } from "lucide-react"
+import { memo, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react"
+import { Crosshair, Diamond, HeartPulse, Orbit, Plus, RadioTower, Trophy, X } from "lucide-react"
 import {
   BOMB_CHARGE_MS,
   BOMB_THROW_MS,
@@ -11,6 +11,7 @@ import {
 import {
   maxHealth,
   rankings,
+  recallMs,
   summonMs,
   type BattleEvent,
   type BeaconView,
@@ -20,6 +21,11 @@ import { bossZone } from "../../../shared/bosses.js"
 import type { bindGame, GameOverlay } from "../input/bindings.js"
 import { weaponNames } from "../input/weapon-wheel.js"
 import type { WorldConnection } from "../network/room.js"
+
+// Browsers skip click for a second finger while the movement pad is held.
+function secondFinger(event: PointerEvent<HTMLButtonElement>) {
+  if (event.pointerType === "touch" && !event.isPrimary) event.currentTarget.click()
+}
 
 type Props = {
   room: WorldConnection
@@ -132,6 +138,8 @@ export const BattleHud = memo(function BattleHud({
 }: Props) {
   const [rows, setRows] = useState<Score[]>([])
   const [hp, setHp] = useState(maxHealth)
+  const [healing, setHealing] = useState(false)
+  const [recalling, setRecalling] = useState(0)
   const [weapon, setWeapon] = useState(0)
   const [throwing, setThrowing] = useState(false)
   const [charged, setCharged] = useState(false)
@@ -152,13 +160,13 @@ export const BattleHud = memo(function BattleHud({
   // Keep a destroyed-beacon warning through a simultaneous respawn. The
   // notice can time out only when the player can actually read it.
   useEffect(() => {
-    if (overlay || casting || (!message && !destroyed)) return
+    if (overlay || casting || recalling || (!message && !destroyed)) return
     const timer = window.setTimeout(() => {
       setMessage("")
       setDestroyed("")
     }, 3600)
     return () => window.clearTimeout(timer)
-  }, [casting, destroyed, message, overlay])
+  }, [casting, destroyed, message, overlay, recalling])
   useEffect(() => {
     if (onFoot && !scope && !overlay) return
     setThrowing(false)
@@ -169,6 +177,7 @@ export const BattleHud = memo(function BattleHud({
   useEffect(() => {
     let health = maxHealth
     let deaths = 0
+    let teleports = 0
     let stunned = false
     let scores: Score[] = []
     let hitTimer: number
@@ -178,17 +187,21 @@ export const BattleHud = memo(function BattleHud({
       const me = players?.get(room.sessionId)
       if (!me) return
       const respawned = me.deaths !== deaths
+      const arrived = me.teleports !== teleports
       if (me.health < health || respawned) setHurt(++serial.current)
       health = me.health
       setHp(health)
+      setHealing(me.healing)
+      setRecalling(me.recallMs)
       deaths = me.deaths
-      if (respawned) controls.current?.reset("respawn")
+      teleports = me.teleports
+      if (respawned || arrived) controls.current?.reset("respawn")
       else if (me.stunned && !stunned) controls.current?.reset("stun")
       stunned = me.stunned
       setWeapon(me.weapon)
       setInZone(!!bossZone(me))
       setOnFoot(!me.car && !me.ride && !me.climbing && !me.ridingLift && !stunned)
-      if (respawned || stunned || me.weapon !== 6) setThrowing(false)
+      if (respawned || arrived || stunned || me.weapon !== 6) setThrowing(false)
       if (
         scores.length !== players.size ||
         scores.some(({ id, kills, deaths }) => {
@@ -276,23 +289,33 @@ export const BattleHud = memo(function BattleHud({
         <Scores rows={rows} id={room.sessionId} expanded={overlay === "scores"} controls={controls} />
       )}
       {hurt > 0 && <div key={hurt} className="hurt-flash" onAnimationEnd={() => setHurt(0)} />}
-      {!overlay && (
+      {(!overlay || overlay === "weapons") && (
         <>
           {hit && (
             <div key={hit.key} className={"hit-points" + (hit.lethal ? " lethal" : "")}>
               {hit.beacon && <RadioTower size={12} />} {hit.points}
             </div>
           )}
-          <aside className={"vitals" + (hp < maxHealth / 4 ? " critical" : "")} aria-label="Player health">
+          <aside
+            className={"vitals" + (hp < maxHealth / 4 ? " critical" : "")}
+            aria-label="Player health"
+            data-healing={healing || undefined}
+          >
             <div className="hp-value">
+              {healing && (
+                <span className="heal-label" role="status">
+                  <Plus size={14} /> Healing
+                </span>
+              )}
               <HeartPulse size={18} /> <strong>{hp}</strong> / {maxHealth}
-              {onFoot && !scope && (
+              {!overlay && onFoot && !scope && (
                 <button
                   className="weapon-chip"
                   aria-label="Weapon wheel"
                   aria-keyshortcuts="R"
                   aria-haspopup="dialog"
                   title={weaponNames[weapon] + " equipped"}
+                  onPointerUp={secondFinger}
                   onClick={() => controls.current?.openWheel()}
                 >
                   <kbd>R</kbd> {weaponNames[weapon]}
@@ -300,32 +323,48 @@ export const BattleHud = memo(function BattleHud({
               )}
             </div>
             <progress aria-label="Your health" max={maxHealth} value={hp} />
-            {onFoot && !scope && (
-              <button
-                className="spawn-hint"
-                aria-label={inZone ? undefined : "Hold to set spawn point"}
-                disabled={inZone}
-                tabIndex={-1}
-                onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId)
-                  controls.current?.summon("start")
-                }}
-                onPointerCancel={() => controls.current?.summon("cancel")}
-                onLostPointerCapture={() => controls.current?.summon("release")}
-              >
-                <kbd>V</kbd>
-                {inZone && <span>No spawns in boss zone</span>}
+            {!overlay && onFoot && !scope && (
+              <div className="spawn-actions">
+                <button
+                  className="spawn-hint"
+                  aria-label={inZone ? undefined : "Hold to set spawn point"}
+                  disabled={inZone}
+                  tabIndex={-1}
+                  onPointerDown={(e) => {
+                    e.currentTarget.setPointerCapture(e.pointerId)
+                    controls.current?.summon("start")
+                  }}
+                  onPointerCancel={() => controls.current?.summon("cancel")}
+                  onLostPointerCapture={() => controls.current?.summon("release")}
+                >
+                  <kbd>V</kbd>
+                  {inZone && <span>{home ? "Boss zone" : "No spawns in boss zone"}</span>}
+                  {home && (
+                    <>
+                      <Diamond size={11} />
+                      {home.health} HP
+                    </>
+                  )}
+                  {!inZone && !home && "Hold to set spawn"}
+                </button>
                 {home && (
-                  <>
-                    <Diamond size={11} /> {inZone ? "" : "Spawn · "}
-                    {home.health} HP
-                  </>
+                  <button
+                    type="button"
+                    className="recall-hint"
+                    aria-label="Teleport to spawn point"
+                    aria-keyshortcuts="B"
+                    disabled={!!recalling}
+                    tabIndex={-1}
+                    onPointerUp={secondFinger}
+                    onClick={() => controls.current?.recall()}
+                  >
+                    <kbd>B</kbd> <Orbit size={13} /> {recalling ? "Returning" : "Recall"}
+                  </button>
                 )}
-                {!inZone && !home && "Hold to set spawn"}
-              </button>
+              </div>
             )}
           </aside>
-          {onFoot && !scope && (
+          {!overlay && onFoot && !scope && (
             <button
               className="touch-fire"
               tabIndex={-1}
@@ -339,12 +378,20 @@ export const BattleHud = memo(function BattleHud({
               <Crosshair size={23} />
             </button>
           )}
-          {(casting || destroyed || message) && (
+          {!overlay && (casting || recalling > 0 || destroyed || message) && (
             <div role="status" className="battle-note">
-              {casting ? (
+              {recalling > 0 ? (
+                <>
+                  <Orbit size={16} /> Teleporting · Avoid damage
+                  <i
+                    className="recall-meter"
+                    style={{ transform: "scaleX(" + (1 - recalling / recallMs) + ")" }}
+                  />
+                </>
+              ) : casting ? (
                 <>
                   <RadioTower size={16} /> Setting spawn point
-                  <i style={{ animationDuration: summonMs + "ms" }} />
+                  <i key="summon" style={{ animationDuration: summonMs + "ms" }} />
                 </>
               ) : (
                 <span>

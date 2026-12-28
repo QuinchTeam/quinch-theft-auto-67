@@ -8,6 +8,7 @@ import { head } from "./appearance/face.js"
 import { outfit } from "./appearance/wardrobe.js"
 import { createRig, armLength, legLength } from "./rig.js"
 import type { Player } from "../../../server/state.js"
+import { recallMs } from "../../../shared/battle.js"
 import { defaultCharacter, type Character } from "../../../shared/characters.js"
 import {
   BOMB_CHARGE_MS,
@@ -34,6 +35,7 @@ type PoseState = Pick<
   greeting?: number
   spinning?: boolean
   stunned?: boolean
+  recallMs?: number
 }
 
 export function createTraveler(material: Material, local: boolean, initial: Character = defaultCharacter) {
@@ -91,6 +93,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
   const bank = new Spring(16)
   let descent = 0,
     settling = false
+  let arrival = -1
   const wrists = rig.sides.map(() => new Vector3())
   const elbows = rig.sides.map(() => new Vector3())
   const grip = new Vector3()
@@ -309,7 +312,11 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     // A swimmer dives directly, without the intermediate squat used on land.
     const dive = Math.min(1, Math.max(0, diveMotor.follow(Number(stance === 2), dt)))
     const duck = dive * smooth(0.5, 1, swim) * (1 - air) * (1 - climbing)
-    pivot.position.y = -0.66 * duck
+    // Float the rig into the gate, then settle it onto the beacon. Keep
+    // the camera and physical collision height fixed throughout.
+    const liftOff = p.recallMs ? smooth(0.34, 1, 1 - p.recallMs / recallMs) : 0
+    const returnLift = 1 - smooth(0, 0.39, time - arrival)
+    pivot.position.y = -0.66 * duck + 0.36 * Math.max(liftOff, returnLift)
     const lowered = Math.min(1, depth)
     const crawl = depth - lowered
     const crouch = lowered - crawl
@@ -1090,6 +1097,9 @@ export function createTraveler(material: Material, local: boolean, initial: Char
       return root.rotation.y + (whirlSince === undefined ? pivot.rotation.y : 0)
     },
     pose,
+    arrive(time: number) {
+      arrival = time
+    },
     sit,
     strike,
     loose,

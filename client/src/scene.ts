@@ -198,7 +198,7 @@ export function mountScene(
     crowd,
   ]
   const avatars = new Map<string, ReturnType<typeof createTraveler>>()
-  const lives = new Map<string, number>()
+  const lives = new Map<string, { deaths: number; teleports: number }>()
   const onRide = new Set<string>()
   const showBeacons = beacons(housing)
   const carFootprint = new Vector4()
@@ -390,10 +390,14 @@ export function mountScene(
     const cars = showCars(me.x, me.z, state.cars, now, blend)
     for (const [session, player] of state.players) {
       let avatar = avatars.get(session)
-      // Respawn without sweeping the camera or a running pose across the map.
-      if (!avatar || lives.get(session) !== player.deaths) {
+      const last = lives.get(session)
+      const recalled = last?.deaths === player.deaths && last.teleports !== player.teleports
+      // Snap to the exact floor. Never sweep a running pose or camera across
+      // the map, or play old arrival effects for someone joining the room.
+      if (!avatar || last?.deaths !== player.deaths || recalled) {
+        if (recalled && avatar) effects.beacon.flash(avatar.root.position, now, false)
         avatar?.root.dispose()
-        lives.set(session, player.deaths)
+        lives.set(session, { deaths: player.deaths, teleports: player.teleports })
         if (session === room.sessionId) {
           reach = 1
           stanceDrop = 0
@@ -407,9 +411,14 @@ export function mountScene(
           player.z,
         )
         avatar.root.rotation.y = player.yaw
+        if (recalled) {
+          avatar.arrive(now)
+          effects.beacon.flash(avatar.root.position, now, true)
+        }
         avatars.set(session, avatar)
       }
       const { root } = avatar
+      effects.beacon.follow(root, player, now)
       if (player.ride && player.rideSeat >= 0) {
         onRide.add(session)
         const pose = ridePose(player.ride, player.rideSeat, parkTime)
@@ -510,7 +519,10 @@ export function mountScene(
       carFootprint.set(Math.sin(yaw), Math.cos(yaw), bodyWidth / 2, bodyLength / 2)
     } else carFootprint.set(0, 0, 0, 0)
     for (const material of receivers) material.setVector4("carFootprint", carFootprint)
-    if (sightings) showBeacons(sightings.current, hero, now)
+    if (sightings) {
+      showBeacons(sightings.current, hero, now)
+      effects.beacon.range(sightings.current, hero, me.health)
+    }
     bosses.update(state, hero, now, dt)
     showSmokey(hero.x, hero.z, now, hero.y, state.drift)
     showFootball(hero.x, hero.z, state, blend)
@@ -584,9 +596,9 @@ export function mountScene(
       localDraw = active ? performance.now() / 1000 : null
     },
     view,
-    pause(mode: "chat" | "overlay" | null) {
-      backdrop = software && mode !== null
-      if (!mode) nextPaint = 0
+    pause(mode: "chat" | "overlay" | "weapons" | null) {
+      backdrop = software && mode !== null && mode !== "weapons"
+      if (!backdrop) nextPaint = 0
       if (mode) camera.detachControl()
       else camera.attachControl(false)
     },

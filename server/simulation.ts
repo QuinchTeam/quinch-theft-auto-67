@@ -179,6 +179,13 @@ export class Simulation {
     this.remove(id)
   }
 
+  recall(id: string) {
+    // Leave launched projectiles in flight. Only the player's movement and
+    // pending attacks belong to the position they just left.
+    this.inputs.delete(id)
+    this.elevator?.remove(id)
+  }
+
   traveling(id: string) {
     const c = this.inputs.get(id)
     return !!(c && (c.direction.x || c.direction.z || c.rush))
@@ -303,6 +310,9 @@ export class Simulation {
         releaseButton(p, c)
         break
       }
+      case "cancelAttack":
+        cancelAttack(p, c)
+        break
       case "stop":
         c.grabUntil = 0
         cancelAttack(p, c)

@@ -573,8 +573,9 @@ export default function Game({ room, account }: { room: WorldConnection; account
         </>
       )}
       {/* Keep the movement pad mounted through a stun so a held finger
-          still delivers its release and can resume moving on recovery. */}
-      {!overlay && (
+          still delivers its release and can resume moving on recovery.
+          The same finger can keep moving while the other picks a weapon. */}
+      {(!overlay || overlay === "weapons") && (
         <div
           className="pad"
           data-stunned={stunned || undefined}

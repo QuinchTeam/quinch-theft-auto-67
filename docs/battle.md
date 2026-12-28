@@ -33,6 +33,16 @@ At full health, five punches or four sword cuts can defeat an opponent. A rifle 
 3. Your beacon has **2,000 HP**. It retracts under your feet in your view. Other players can still see and damage the full beacon within 36 metres. You cannot damage your own. Setting a new beacon removes the old one.
 4. At zero HP, you immediately [return to your beacon at full health](screenshots/beacon-respawn.webp), on the same floor where you placed it. If someone destroys it, you receive a notice and future deaths return you to camp.
 
+## Heal and recall
+
+When injured, step inside the green dashed ring around your beacon. It heals **only you** within **six metres** on the same level. Green crosses rise as you recover **250 HP per second**. Missing 50 HP takes 0.2 seconds. A nearly empty bar fills in three seconds. Outside the ring, normal recovery resumes.
+
+[![Green crosses and a dashed ring mark the healing area around a spawn beacon](screenshots/beacon-healing.webp)](screenshots/beacon-healing.webp)
+
+Press **B** once on foot or tap **Recall** under your health bar. Keep moving or fighting while the [blue spiral](screenshots/beacon-recall.webp) charges for **1.5 seconds**. Taking damage interrupts the teleport, including boss attacks and burn damage. You can retry immediately. Losing your beacon cancels the trip.
+
+You arrive on your saved floor with your current health and weapon. Healing starts there. Recall works inside a boss zone if you already have a beacon outside. In a car, **B** still brakes.
+
 ## Kills and standings
 
 The server credits the player who lands the last hit and announces both names in global chat. The bottom-right panel shows the five leaders and your own rank. Press **Tab** or choose **All** to see everyone online. On small landscape screens the compact panel keeps your rank and the button.

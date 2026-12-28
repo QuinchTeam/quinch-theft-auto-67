@@ -8,6 +8,24 @@ export type SummonSignal = "start" | "held" | "release" | "cancel"
 export const beaconRadius = 0.54
 export const beaconHeight = 1.54
 export const beaconRange = 36
+export const healRadius = 6
+export const healHeight = 2.25
+export const healMs = 3000
+export const recallMs = 1500
+
+// A position change invalidates in-flight controls without counting a
+// teleport as a death or revealing the destination before arrival.
+export function controlVersion(p: { deaths: number; teleports: number }) {
+  return p.deaths + p.teleports
+}
+
+export function inHealingRange(point: Position, beacon: Position) {
+  // A player on the floor above the beacon cannot use it through the slab.
+  return (
+    Math.abs(point.y - beacon.y) <= healHeight &&
+    Math.hypot(point.x - beacon.x, point.z - beacon.z) <= healRadius
+  )
+}
 
 // A close-range combo beats sustained rifle fire. A fully drawn arrow
 // rewards patience, and the beam can hurt everyone along its line.

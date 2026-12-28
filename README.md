@@ -22,9 +22,10 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 ## Playing together
 
 - Press **K** to choose [Shabu, Camie, Quinch or Deniel](docs/characters.md). All four share the same movement controls. Names appear above nearby travelers and their cars.
-- Press **R** to open the [weapon wheel](docs/weapons.md). Choose fists, bow, sword, AK-47, wand, Claymore or Bomb. Hold **R**, flick toward a weapon and release to switch quickly.
+- Press **R** to open the [weapon wheel](docs/weapons.md). Choose fists, bow, sword, AK-47, wand, Claymore or Bomb while moving with **WASD** and sprinting with **Shift**. Hold **R**, flick toward a weapon and release to switch quickly.
 - Pin one of the [four world bosses](docs/bosses.md) on **M**. Enter the red ring to join a fight. Everyone shares each boss’s health and ten-minute respawn timer.
-- You start with **750 HP** and recover **0.5 HP per second**. Hold **V** for three seconds to set a private respawn pin. Press **Tab** for the full [leaderboard and combat rules](docs/battle.md).
+- You start with **750 HP** and recover **0.5 HP per second**. Press **Tab** for the full [leaderboard and combat rules](docs/battle.md).
+- Hold **V** for three seconds to set a [spawn beacon](docs/battle.md#set-a-spawn-point). It heals you at **250 HP per second** within six metres. Press **B** on foot to return. Avoid damage for **1.5 seconds** to complete the teleport.
 - Press **Enter** to chat with everyone on the island. Press it again to send, or leave the field empty to close. **Esc** cancels a draft. Hold **Alt** to release the pointer and scroll the top-right feed. On touchscreens, tap **Chat**.
 - Messages can contain up to 180 characters. The feed keeps the last 60 messages, kills, joins, departures and kicks combined. It clears when the last player leaves.
 - The server warns after 4½ minutes of inactivity and disconnects after 5 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.

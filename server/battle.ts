@@ -5,8 +5,11 @@ import {
   beaconRadius,
   beaconRange,
   damage,
+  healMs,
   healthPerSecond,
+  inHealingRange,
   maxHealth,
+  recallMs,
   summonMs,
   type BattleEvent,
   type BeaconView,
@@ -35,11 +38,16 @@ function stable(p: Player, y: number) {
   return Math.abs(footing(p.x, p.z, undefined, y) - y) < 0.04
 }
 
+function canRecall(p: Player) {
+  return !p.stunned && !p.car && !p.ride && !p.ridingLift && !p.climbing && p.health > 0
+}
+
 // A beacon is an attack target, never replicated in the public world state.
 // A nearby opponent can find its physical model without getting a map pin.
 export class Battle implements CombatHooks {
   private beacons = new Map<string, Beacon>()
   private held = new Map<string, Cast>()
+  private returning = new Map<string, number>()
   private recovering = new Map<string, number>()
   private lastView = new Map<string, string>()
   private serial = 0
@@ -48,7 +56,7 @@ export class Battle implements CombatHooks {
   constructor(
     private state: WorldState,
     private send: Send,
-    private reset: (id: string, point: Position) => void,
+    private reset: (id: string, point: Position, reason: "recall" | "death") => void,
     private encounters?: Encounters,
   ) {}
 
@@ -103,6 +111,7 @@ export class Battle implements CombatHooks {
       if (site) return this.message(id, "Leave the " + bossSpecs[site].name + " zone to set a spawn point.")
       const y = feet(p)
       if (!stable(p, y)) return this.message(id, "Stand on dry ground to set a spawn point.")
+      this.cancelRecall(id, p)
       this.held.set(id, { start: now, last: now, x: p.x, y, z: p.z })
       this.send(id, { kind: "cast", active: true })
       return
@@ -143,6 +152,32 @@ export class Battle implements CombatHooks {
     this.message(id, "Spawn point set. Only you can see it on the map.")
   }
 
+  recall(id: string, now: number) {
+    const p = this.state.players.get(id)
+    if (!p || !canRecall(p) || this.returning.has(id)) return
+    if (!this.beacons.has(id)) return this.message(id, "Hold V to set a spawn point first.")
+    this.endCast(id)
+    this.returning.set(id, now + recallMs)
+    p.recallMs = recallMs
+  }
+
+  private cancelRecall(id: string, p: Player) {
+    if (!this.returning.delete(id)) return false
+    p.recallMs = 0
+    return true
+  }
+
+  private advanceRecall(id: string, p: Player, until: number, now: number) {
+    const home = this.beacons.get(id)
+    if (!home || !canRecall(p)) return this.cancelRecall(id, p)
+    p.recallMs = Math.max(0, Math.ceil(until - now))
+    if (p.recallMs) return
+    this.returning.delete(id)
+    p.teleports++
+    this.relocate(id, p, home, "recall")
+    this.message(id, "Returned to your spawn point.")
+  }
+
   private camp(id: string) {
     const free = spawns.find((q) => {
       for (const [who, p] of this.state.players)
@@ -180,6 +215,8 @@ export class Battle implements CombatHooks {
       this.checkAt = 0
       if (lethal) {
         this.beacons.delete(id)
+        this.cancelRecall(id, p)
+        p.healing = false
         this.send(id, {
           kind: "message",
           destroyed: true,
@@ -196,6 +233,7 @@ export class Battle implements CombatHooks {
   damageFromBoss(kind: BossKind, id: string, amount: number) {
     const p = this.state.players.get(id)
     if (!p) return false
+    if (amount <= 0) return true
     p.health = Math.max(0, p.health - amount)
     return this.resolve(id, p, bossSpecs[kind].name)
   }
@@ -203,15 +241,23 @@ export class Battle implements CombatHooks {
   // Return true only if this is still the same life. A lethal knockback
   // or stun must not follow the player to their respawn point.
   private resolve(id: string, p: Player, attacker: string) {
+    const interrupted = this.cancelRecall(id, p)
     if (p.health > 0) {
-      if (!this.recovering.has(id)) this.recovering.set(id, 0)
+      if (interrupted) this.message(id, "Damage interrupted your teleport.")
       return true
     }
     p.deaths++
     post(this.state, attacker, "kill", p.name)
     const home = this.beacons.get(id)
-    const { x, y, z } = home ?? this.camp(id)
-    this.reset(id, { x, y, z })
+    this.relocate(id, p, home ?? this.camp(id), "death")
+    p.health = maxHealth
+    p.yaw = p.pitch = 0
+    this.message(id, attacker + " killed you. Respawned " + (home ? "at your spawn point." : "at camp."))
+    return false
+  }
+
+  private relocate(id: string, p: Player, { x, y, z }: Position, reason: "recall" | "death") {
+    this.reset(id, { x, y, z }, reason)
     this.recovering.delete(id)
     this.endCast(id)
     Object.assign(p, {
@@ -219,9 +265,7 @@ export class Battle implements CombatHooks {
       z,
       lift: y - elevation(x, z),
       jump: 0,
-      health: maxHealth,
-      yaw: 0,
-      pitch: 0,
+      healing: false,
       stance: "stand",
       climbing: false,
       sprint: false,
@@ -237,19 +281,31 @@ export class Battle implements CombatHooks {
       liftCall: false,
     })
     this.checkAt = 0
-    this.message(id, attacker + " killed you. Respawned " + (home ? "at your spawn point." : "at camp."))
-    return false
+  }
+
+  private heal(id: string, p: Player, ms: number) {
+    if (p.health >= maxHealth || p.health <= 0) {
+      if (p.healing) p.healing = false
+      return
+    }
+    const home = this.beacons.get(id)
+    const fast = !!home && inHealingRange({ x: p.x, y: feet(p), z: p.z }, home)
+    // Keep health in half points, including on uneven server ticks. Never
+    // spend a partial second of passive regen at the much faster beacon rate.
+    const interval = fast ? healMs / (2 * maxHealth) : 1000 / (2 * healthPerSecond)
+    const total = ms + (fast === p.healing ? (this.recovering.get(id) ?? 0) : 0)
+    p.healing = fast
+    const halves = Math.floor(total / interval)
+    if (halves) p.health = Math.min(maxHealth, p.health + halves / 2)
+    if (p.health === maxHealth) this.recovering.delete(id)
+    else this.recovering.set(id, total - halves * interval)
   }
 
   step(ms: number, now: number) {
-    for (const [id, elapsed] of this.recovering) {
-      const p = this.state.players.get(id)
-      if (!p) continue
-      const total = elapsed + ms
-      const seconds = Math.floor(total / 1000)
-      if (seconds) p.health = Math.min(maxHealth, p.health + seconds * healthPerSecond)
-      if (p.health === maxHealth) this.recovering.delete(id)
-      else this.recovering.set(id, total - seconds * 1000)
+    for (const [id, p] of this.state.players) {
+      this.heal(id, p, ms)
+      const until = this.returning.get(id)
+      if (until !== undefined) this.advanceRecall(id, p, until, now)
     }
     for (const [id, cast] of this.held) {
       const p = this.state.players.get(id)
@@ -260,6 +316,7 @@ export class Battle implements CombatHooks {
 
   remove(id: string) {
     this.held.delete(id)
+    this.returning.delete(id)
     this.beacons.delete(id)
     this.recovering.delete(id)
     this.lastView.delete(id)

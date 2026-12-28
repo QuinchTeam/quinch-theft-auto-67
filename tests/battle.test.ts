@@ -3,16 +3,27 @@ import { test } from "node:test"
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js"
 import { Material } from "@babylonjs/core/Materials/material.js"
 import { Scene } from "@babylonjs/core/scene.js"
+import { beaconEffects } from "../client/src/effects/beacon.js"
 import { beacons } from "../client/src/world/props/beacons.js"
 import { Battle } from "../server/battle.js"
 import { feet } from "../server/movement.js"
 import { Simulation } from "../server/simulation.js"
 import { Player, Car, WorldState } from "../server/state.js"
 import { CHANNEL_MS, DRAW_MS, type Attack, type Position } from "../shared/actions.js"
-import { beaconHealth, damage, maxHealth, rankings, summonMs, type BattleEvent } from "../shared/battle.js"
+import {
+  beaconHealth,
+  damage,
+  healRadius,
+  maxHealth,
+  rankings,
+  recallMs,
+  summonMs,
+  type BattleEvent,
+} from "../shared/battle.js"
 import { bossKinds, bossSpecs } from "../shared/bosses.js"
 import { spawns } from "../shared/world.js"
 import { liftAt } from "../shared/surfaces.js"
+import { elevation } from "../shared/terrain.js"
 import { upperSquare } from "../shared/metro/transit.js"
 
 test("a respawn relay retracts under its owner and stays visible to attackers", (t) => {
@@ -35,6 +46,27 @@ test("a respawn relay retracts under its owner and stays visible to attackers", 
   assert.ok(scene.getMeshByName("locator crystal")!.isEnabled())
   show([], pin, 1.2)
   assert.equal(scene.meshes.length, 0)
+})
+
+test("the healing boundary belongs to the injured owner and disappears when the beacon breaks", (t) => {
+  const engine = new NullEngine()
+  t.after(() => engine.dispose())
+  const scene = new Scene(engine)
+  const { range } = beaconEffects(new Material("glow", scene))
+  const home = { key: 1, x: -2, y: elevation(-2, 1), z: 1, mine: true, health: beaconHealth }
+  range([{ ...home, mine: false }], home, 1)
+  range([home], home, maxHealth)
+  range([home], { ...home, y: home.y + 5 }, 1)
+  assert.equal(scene.meshes.length, 0)
+  range([home], { ...home, x: home.x + healRadius + 1 }, 1)
+  const ring = scene.getMeshByName("healing range")!
+  assert.ok(ring.isVisible)
+  range([home], home, maxHealth)
+  assert.ok(!ring.isVisible)
+  range([home], home, 1)
+  assert.ok(ring.isVisible)
+  range([], home, 1)
+  assert.ok(ring.isDisposed())
 })
 
 function traveler(name: string, x: number, z: number) {
@@ -66,8 +98,9 @@ function arena() {
   const battle = new Battle(
     state,
     (id, event) => history.push({ id, event }),
-    (id, point) => {
-      simulation.respawn(id)
+    (id, point, reason) => {
+      if (reason === "recall") simulation.recall(id)
+      else simulation.respawn(id)
       respawns.push(point)
     },
   )
@@ -121,8 +154,180 @@ function arena() {
     input("up")
     tick(450)
   }
-  return { state, shooter, other, battle, history, respawns, simulation, tick, hold, hurt, fire, view }
+  return {
+    state,
+    shooter,
+    other,
+    battle,
+    history,
+    respawns,
+    simulation,
+    tick,
+    hold,
+    hurt,
+    fire,
+    view,
+    recall: () => battle.recall("b", now),
+  }
 }
+
+test("a beacon heals only its owner at 250 HP/s, even on uneven ticks and small deficits", () => {
+  const { hold, battle, other, shooter, tick } = arena()
+  hold(summonMs)
+  battle.damageFromBoss("ogre", "b", 749)
+  battle.damageFromBoss("ogre", "a", 40)
+  tick(311)
+  assert.ok(other.healing)
+  assert.equal(other.health, 78.5)
+  tick(689)
+  assert.equal(other.health, 251)
+  assert.equal(shooter.health, 710.5)
+  assert.equal(shooter.healing, false)
+  tick(1995)
+  assert.equal(other.health, 749.5)
+  tick(1)
+  assert.equal(other.health, maxHealth)
+  tick(50)
+  assert.equal(other.healing, false)
+  battle.damageFromBoss("ogre", "b", 1)
+  tick(4)
+  assert.equal(other.health, maxHealth)
+})
+
+test("no beacon healing outside the circle, on other floors, or after destruction", () => {
+  const { hold, battle, other, tick, hurt } = arena()
+  hold(summonMs)
+  const [home] = battle.targets()
+  other.x = home.x + healRadius + 0.01
+  hurt("beam")
+  tick(999)
+  assert.equal(other.health, 410)
+  other.x = home.x + healRadius
+  tick(50)
+  assert.equal(other.health, 422.5)
+  other.lift = 5
+  tick(1000)
+  assert.equal(other.health, 423)
+  other.lift = 0
+  tick(100)
+  assert.equal(other.health, 448)
+  for (let i = 0; i < 6; i++) battle.hit("a", home, "beam")
+  tick(1000)
+  assert.equal(other.healing, false)
+  assert.equal(other.health, 448.5)
+})
+
+test("recall keeps current HP, equipment and score, resets motion and lands on the exact saved floor", () => {
+  const { state, other, battle, simulation, hold, tick, recall, hurt } = arena()
+  Object.assign(other, {
+    x: upperSquare.x,
+    z: upperSquare.z,
+    lift: liftAt(upperSquare.x, upperSquare.z, upperSquare.y),
+  })
+  hold(summonMs)
+  const [home] = battle.targets()
+  Object.assign(other, { x: -40, z: -12, lift: 0, kills: 2, deaths: 3, weapon: 5 })
+  hurt("beam")
+  recall()
+  tick(500)
+  recall()
+  simulation.input("b", { action: "down", weapon: 5, trigger: 1 })
+  for (let i = 0; i < 9; i++) {
+    simulation.input("b", { action: "move", x: 0, z: 1, weapon: 5, trigger: 1, sprint: true })
+    tick(100)
+  }
+  assert.ok(other.spinning && other.sprint && other.z > -12)
+  tick(recallMs - 1401)
+  assert.equal(other.recallMs, 1)
+  tick(1)
+  assert.equal(other.recallMs, 0)
+  assert.equal(other.teleports, 1)
+  assert.deepEqual([other.kills, other.deaths, other.weapon], [2, 3, 5])
+  assert.equal(other.health, 410.5)
+  assert.ok(!other.sprint && !other.spinning && !other.aiming)
+  assert.equal(state.chat.size, 0)
+  tick(500)
+  assert.deepEqual([other.x, other.z], [home.x, home.z])
+  assert.ok(Math.abs(feet(other) - home.y) < 0.01)
+  assert.equal(other.health, 535.5)
+})
+
+test("recall keeps an orb already in flight on its original trajectory", () => {
+  const { hold, recall, tick, other, shooter, simulation } = arena()
+  hold(summonMs)
+  const home = other.z
+  other.z = shooter.z - 7
+  recall()
+  tick(recallMs - 1)
+  for (const action of ["equip", "down", "up"]) {
+    simulation.input("b", { action, weapon: 4, trigger: 1, yaw: 0, pitch: 0 })
+  }
+  tick(1)
+  assert.equal(other.z, home)
+  assert.equal(shooter.health, maxHealth)
+  tick(450)
+  assert.equal(shooter.health, maxHealth - damage.orb)
+})
+
+test("only damage to the player interrupts recall, including boss damage in the last tick", () => {
+  for (const source of ["pvp", "boss"]) {
+    const { other, recall, tick, battle, hold, history, hurt } = arena()
+    hold(summonMs)
+    const [home] = battle.targets()
+    if (source === "boss") {
+      // V is blocked in an arena. B can still reach the existing beacon outside.
+      const { x, z } = bossSpecs.phoenix
+      Object.assign(other, { x, z })
+    } else other.x += 12
+    const start = other.x
+    recall()
+    tick(100)
+    battle.hit("a", home, "punch")
+    tick(recallMs - 101)
+    assert.equal(other.recallMs, 1)
+    if (source === "pvp") hurt("bullet")
+    else battle.damageFromBoss("phoenix", "b", 18)
+    assert.equal(other.recallMs, 0)
+    const last = history.at(-1)?.event
+    assert.ok(last?.kind === "message" && last.text.includes("interrupted"))
+    tick(100)
+    assert.equal(other.x, start)
+    assert.equal(other.teleports, 0)
+    recall()
+    tick(recallMs)
+    assert.equal(other.x, home.x)
+    assert.equal(other.teleports, 1)
+  }
+})
+
+test("missing, replaced or destroyed beacons and a lethal hit cannot complete a pending teleport", () => {
+  for (const reason of ["destroy", "summon", "death", "car", "disconnect"]) {
+    const { other, recall, tick, battle, hold, hurt, state, respawns } = arena()
+    recall()
+    assert.equal(other.recallMs, 0)
+    hold(summonMs)
+    const [home] = battle.targets()
+    other.x += 12
+    recall()
+    tick(300)
+    if (reason === "destroy") for (let i = 0; i < 6; i++) battle.hit("a", home, "beam")
+    if (reason === "summon") hold(summonMs)
+    if (reason === "death") {
+      other.health = 10
+      hurt("bullet")
+    }
+    if (reason === "car") other.car = "red"
+    if (reason === "disconnect") {
+      battle.remove("b")
+      state.players.delete("b")
+    }
+    tick(recallMs + 1)
+    assert.equal(other.teleports, 0, reason)
+    assert.equal(respawns.length, Number(reason === "death"))
+    assert.equal(other.deaths, Number(reason === "death"))
+    assert.equal(other.x, reason === "death" ? home.x : home.x + 12)
+  }
+})
 
 test("every weapon removes server HP on contact, with stronger close-range hits", () => {
   const weapons: [number, number, Attack][] = [

@@ -2,7 +2,7 @@ import type { WorldConnection } from "../network/room.js"
 import type { mountScene } from "../scene.js"
 import { BOMB_THROW_MS, CHANNEL_MS, ranged, type Stance, type Weapon } from "../../../shared/actions.js"
 import { boardingCar } from "../../../shared/driving.js"
-import type { SummonSignal } from "../../../shared/battle.js"
+import { controlVersion, type SummonSignal } from "../../../shared/battle.js"
 import { nearFire } from "../../../shared/world.js"
 import { prompt } from "./interaction.js"
 import { WheelGesture, type WheelState } from "./weapon-wheel.js"
@@ -67,10 +67,11 @@ export function bindGame(
   // Colyseus can finish joining before it delivers the first player list.
   const local = () => room.state?.players?.get(room.sessionId)
   // A packet in transit during a defeat belongs to the old life. Include
-  // the last server death count so it cannot move or fire from the new one.
+  // the last server death and recall counts so it cannot move or fire
+  // from the new position.
   function send(action: string, data = {}) {
     const me = local()
-    if (me) room.send("input", { action, ...data, life: me.deaths })
+    if (me) room.send("input", { action, ...data, life: controlVersion(me) })
   }
   function seated() {
     const me = local()
@@ -146,6 +147,11 @@ export function bindGame(
     summoning =
       phase === "start" ? window.setInterval(() => send("summon", { phase: "held" }), 250) : undefined
   }
+  function recall() {
+    if (!canAct() || local()?.recallMs) return
+    summon("cancel")
+    send("recall")
+  }
   const axis = (letter: string, arrow: string) =>
     Number(keys.has(letter) || keys.has(arrow) || pad.has(letter))
   function axes() {
@@ -175,14 +181,14 @@ export function bindGame(
 
   function move(force = false) {
     const me = local()
-    if (paused || chat || !me || me.stunned || me.ride || me.ridingLift) return
+    if ((paused && !wheel) || chat || !me || me.stunned || me.ride || me.ridingLift) return
     if (me.car && room.state.cars.get(me.car)?.driver !== room.sessionId) {
       active = false
       return
     }
     const wall = axes()
     const { x, z } = wall
-    const brake = keys.has("b") || pad.has("b")
+    const brake = !!me.car && (keys.has("b") || pad.has("b"))
     const moving = !!(x || z || held || brake)
     if (world.scoped() && moving) scope(false)
     if (force || moving || active)
@@ -201,17 +207,25 @@ export function bindGame(
   function clear(reason?: "stun" | "weapons" | "respawn") {
     summon("cancel")
     if (world.scoped()) scope(false)
-    // Only the stun leaves the touch pad mounted to receive its releases.
-    if (reason !== "stun") pad.clear()
+    // The wheel and stun leave the touch pad mounted to receive releases.
+    // Dive and brake disappear when choosing a weapon.
     if (reason === "weapons") {
-      for (const key of keys) if (!wheelMovement(key)) keys.delete(key)
-    } else if (reason !== "stun") keys.clear()
+      pad.delete("dive")
+      pad.delete("b")
+      keys.delete("b")
+    } else if (reason !== "stun") {
+      pad.clear()
+      keys.clear()
+    }
     throwingUntil = 0
     held = false
     touches.clear()
     active = false
     onDraw(false)
-    send("stop")
+    if (reason === "weapons") {
+      send("cancelAttack")
+      move(true)
+    } else send("stop")
   }
   async function capture() {
     if (paused || chat || capturing || document.pointerLockElement || !matchMedia("(pointer:fine)").matches)
@@ -255,7 +269,10 @@ export function bindGame(
     if (open && paused) {
       // Releasing pointer lock also requests the menu. Preserve a map that is already open.
       if ((page !== "menu" || wheel) && paused !== page) {
-        keys.clear()
+        if (wheel) {
+          clear()
+          world.pause("overlay")
+        }
         wheel = undefined
         unlock()
         paused = page
@@ -267,7 +284,7 @@ export function bindGame(
     paused = open ? page : null
     if (paused !== "weapons") wheel = undefined
     onMenu(paused)
-    world.pause(open ? "overlay" : null)
+    world.pause(open ? (wheel ? "weapons" : "overlay") : null)
     if (open) {
       alt = false
       chat = null
@@ -303,8 +320,10 @@ export function bindGame(
         if (event.metaKey || event.ctrlKey || event.altKey) return
         event.preventDefault()
         if (event.repeat) return
-        if (wheelMovement(key)) keys.add(key)
-        else if (key === "escape" || key === "r") closeWheel()
+        if (wheelMovement(key)) {
+          keys.add(key)
+          move(true)
+        } else if (key === "escape" || key === "r") closeWheel()
         else if (key === "enter" || key === " ") closeWheel(wheel.state.selected)
         else if (key === "arrowleft" || key === "arrowup" || (key === "tab" && event.shiftKey))
           wheel.cycle(-1)
@@ -349,6 +368,7 @@ export function bindGame(
       if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright", "tab"].includes(key))
         event.preventDefault()
       if (event.repeat) return
+      if (key === "b" && !local()?.car) return recall()
       // Keep physical movement keys current through a stun. move() suppresses
       // packets until the first frame after recovery. Attacks need a new press.
       if (wheelMovement(key) || ["b", "arrowup", "arrowleft", "arrowdown", "arrowright"].includes(key)) {
@@ -528,6 +548,7 @@ export function bindGame(
       return true
     },
     summon,
+    recall,
     openWheel,
     highlightWeapon: (slot: Weapon) => wheel?.select(slot),
     closeWheel,
@@ -544,7 +565,7 @@ export function bindGame(
     jump,
     walk(key: string, down: boolean) {
       if (!down && !pad.has(key)) return
-      if (down && !paused && !chat) pad.add(key)
+      if (down && !chat && (!paused || (wheel && (wheelMovement(key) || key === "run")))) pad.add(key)
       else pad.delete(key)
       move(true)
     },

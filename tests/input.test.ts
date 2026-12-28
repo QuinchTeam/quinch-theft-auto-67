@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test, type TestContext } from "node:test"
 import { bindGame, type GameOverlay } from "../client/src/input/bindings.js"
 import { slots, slotAngle, weaponAt, type WheelState } from "../client/src/input/weapon-wheel.js"
-import { Player, WorldState } from "../server/state.js"
+import { Car, Player, WorldState } from "../server/state.js"
 import type { Stance } from "../shared/actions.js"
 
 function game(t: TestContext) {
@@ -17,6 +17,7 @@ function game(t: TestContext) {
     x?: number
     z?: number
     sprint?: boolean
+    brake?: boolean
     stance?: Stance
     eye?: object
     phase?: string
@@ -104,6 +105,7 @@ function game(t: TestContext) {
       globals.document.hasFocus = () => true
     },
     player,
+    state,
     controls,
     inputs,
     frame: (time: number) => frame(time),
@@ -199,14 +201,19 @@ test("recapturing the pointer after a wheel click ignores duplicate cursor reset
   ])
 })
 
-test("weapon switching resumes held WASD and Shift, never an unmounted pad or wheel arrows", (t) => {
+test("a live weapon wheel keeps WASD, Shift and the touch pad moving while arrow keys select", (t) => {
   const { key, controls, frame, inputs } = game(t)
   key("w", "down")
   key("Shift", "down")
   key("r")
   key("ArrowRight", "down")
-  key("Enter")
   frame(0)
+  assert.equal(inputs.at(-1)?.z, 1)
+  assert.equal(inputs.at(-1)?.x, 0)
+  assert.equal(inputs.at(-1)?.sprint, true)
+  assert.ok(!inputs.some(({ action }) => action === "stop"))
+  key("Enter")
+  frame(50)
   const move = inputs.at(-1)!
   assert.equal(move.weapon, 1)
   assert.equal(move.action, "move")
@@ -218,8 +225,10 @@ test("weapon switching resumes held WASD and Shift, never an unmounted pad or wh
   key("w", "up")
   key("Shift", "up")
   key("d", "down")
+  frame(100)
+  assert.equal(inputs.at(-1)?.x, 1)
   key("Escape")
-  frame(50)
+  frame(150)
   assert.equal(inputs.at(-1)?.z, 0)
   assert.equal(inputs.at(-1)?.x, 1)
   assert.equal(inputs.at(-1)?.sprint, false)
@@ -227,10 +236,91 @@ test("weapon switching resumes held WASD and Shift, never an unmounted pad or wh
   controls.walk("run", true)
   controls.walk("a", true)
   controls.openWheel()
+  frame(200)
+  assert.equal(inputs.at(-1)?.z, 1)
+  assert.equal(inputs.at(-1)?.sprint, true)
+  assert.equal(inputs.at(-1)?.x, -1)
+  controls.walk("a", false)
+  controls.walk("d", true)
+  frame(250)
+  assert.equal(inputs.at(-1)?.x, 1)
   controls.closeWheel(5)
+  frame(300)
+  assert.equal(inputs.at(-1)?.sprint, true)
+  assert.equal(inputs.at(-1)?.weapon, 5)
+  controls.walk("d", false)
+  controls.walk("run", false)
+  assert.equal(inputs.at(-1)?.z, 0)
   const equipped = inputs.length
-  frame(100)
+  frame(350)
   assert.equal(inputs.length, equipped)
+})
+
+test("focus loss or a full menu stops movement that was live through the wheel", (t) => {
+  const { key, controls, frame, inputs, overlay } = game(t)
+  for (const close of [() => window.dispatchEvent(new Event("blur")), () => controls.menu(true)]) {
+    key("w", "down")
+    controls.walk("d", true)
+    key("r")
+    assert.equal(overlay(), "weapons")
+    assert.equal(inputs.at(-1)?.x, 1)
+    assert.equal(inputs.at(-1)?.z, 1)
+    close()
+    assert.notEqual(overlay(), "weapons")
+    assert.equal(inputs.at(-1)?.action, "stop")
+    const stopped = inputs.length
+    controls.menu(false)
+    frame(stopped * 50)
+    assert.equal(inputs.length, stopped)
+  }
+})
+
+test("movement samples continue through a held R flick without leaking an attack", (t) => {
+  const { key, controls, inputs, frame, lock } = game(t)
+  lock()
+  key("w", "down")
+  controls.fire(true)
+  key("r", "down")
+  const start = inputs.length
+  for (let i = 0; i < 40; i++) frame(i * 50)
+  const samples = inputs.slice(start)
+  assert.equal(samples.length, 40)
+  assert.ok(samples.every((p) => p.action === "move" && p.z === 1 && p.trigger === 0))
+  key("w", "up")
+  assert.equal(inputs.at(-1)?.z, 0)
+  document.dispatchEvent(Object.assign(new Event("mousemove"), { movementX: -70, movementY: 14 }))
+  key("r", "up")
+  assert.equal(inputs.at(-1)?.weapon, 5)
+  assert.equal(inputs.filter((p) => p.action === "down").length, 1)
+  assert.ok(!inputs.some((p) => p.action === "up"))
+})
+
+test("B recalls on foot, brakes in cars and respects menus, chat, stun and the new input version", (t) => {
+  const { key, controls, player, state, inputs } = game(t)
+  key("b")
+  assert.deepEqual(inputs, [{ action: "recall", life: 1 }])
+  player.recallMs = 450
+  key("b")
+  player.recallMs = 0
+  player.car = "red"
+  state.cars.set("red", Object.assign(new Car(), { driver: "me" }))
+  key("b")
+  assert.equal(inputs.at(-2)?.brake, true)
+  assert.equal(inputs.at(-1)?.brake, false)
+  player.car = ""
+  controls.writeChat()
+  key("b")
+  controls.finishChat()
+  key("r")
+  key("b")
+  key("Escape")
+  player.stunned = true
+  key("b")
+  assert.equal(inputs.filter((p) => p.action === "recall").length, 1)
+  player.stunned = false
+  player.teleports++
+  controls.recall()
+  assert.deepEqual(inputs.at(-1), { action: "recall", life: 2 })
 })
 
 test("holding Dive on touch uses the same low stance as Z and releases while swimming", (t) => {

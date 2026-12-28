@@ -7,6 +7,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { Client, type Room } from "@colyseus/sdk"
 import { unstable_dev } from "wrangler"
 import type { WorldState } from "../server/state.js"
+import type { BattleEvent, BeaconView } from "../shared/battle.js"
 
 async function eventually(check: () => boolean | Promise<boolean>) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -96,12 +97,42 @@ export async function checkWorker(databaseUrl: string) {
       one.send("input", { action: "move", x: 0, z: -1, life: 0 })
       await eventually(() => two.state.players.get(one.sessionId)!.z < initial - 0.4)
       one.send("input", { action: "stop", life: 0 })
+
+      let home: BeaconView | undefined
+      one.onMessage("battle", (event: BattleEvent) => {
+        if (event.kind === "beacons") home = event.nearby.find((point) => point.mine)
+      })
+      two.onMessage("battle", () => {})
+      one.send("input", { action: "summon", phase: "start", life: 0 })
+      const summoning = setInterval(() => one.send("input", { action: "summon", phase: "held", life: 0 }), 250)
+      try {
+        await eventually(() => !!home)
+      } finally {
+        clearInterval(summoning)
+      }
+      const remote = () => two.state.players.get(one.sessionId)!
+      one.send("input", { action: "move", x: 0, z: -1, life: 0 })
+      await eventually(() => remote().z < home!.z - 0.4)
+      one.send("input", { action: "recall", life: 0 })
+      await eventually(() => remote().recallMs > 0)
+      await eventually(() => remote().teleports === 1)
+      // A late weapon change from the old position must be ignored. The
+      // crouch input sent after it proves that both packets were processed.
+      one.send("input", { action: "equip", weapon: 3, life: 0 })
+      one.send("input", { action: "move", x: 0, z: 0, stance: "crouch", life: 1 })
+      await eventually(() => remote().stance === "crouch")
+      assert.equal(remote().weapon, 5)
+      assert.equal(remote().deaths, 0)
+      // Beacon messages use doubles. The replicated position uses float32.
+      const landingZ = Math.fround(home!.z)
+      assert.equal(remote().z, landingZ)
       await one.leave()
       rooms.delete(one)
       await eventually(() => two.state.players.size === 1)
       assert.equal(two.state.chat.get(String(two.state.chatSequence))?.kind, "left")
       const back = await enter(first)
       assert.ok(back.state.players.get(back.sessionId)!.z < initial - 0.4)
+      assert.equal(back.state.players.get(back.sessionId)!.z, landingZ)
     } finally {
       await Promise.allSettled([...rooms].map((room) => room.leave()))
       await worker.stop()

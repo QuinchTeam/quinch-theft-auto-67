@@ -89,6 +89,7 @@ const independent = {
     "characters/weapons",
     "vehicles/cars",
     "effects/combat",
+    "effects/beacon",
     "effects/heavy",
     "effects/ranged",
     "world/districts/people",

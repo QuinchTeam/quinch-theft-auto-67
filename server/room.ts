@@ -2,6 +2,7 @@ import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
 import { defaultCharacter, isCharacter } from "../shared/characters.js"
 import { idleCloseCode } from "../shared/social.js"
+import { controlVersion } from "../shared/battle.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
@@ -48,8 +49,9 @@ export function worldRoom(
     private battle = new Battle(
       this.state,
       (id, event) => this.clients.find((c) => c.sessionId === id)?.send("battle", event),
-      (session, point) => {
-        this.simulation.respawn(session)
+      (session, point, reason) => {
+        if (reason === "recall") this.simulation.recall(session)
+        else this.simulation.respawn(session)
         // A hit can resolve in the input handler between simulation ticks.
         const id = this.sessions.get(session)?.userId
         if (id) this.changed.set(id, { x: point.x, z: point.z, floorY: point.y })
@@ -80,9 +82,10 @@ export function worldRoom(
         const player = this.state.players.get(sessionId)
         if (!player || !message || typeof message !== "object") return
         const data = message as Record<string, unknown>
-        if (data.life !== player.deaths) return
+        if (data.life !== controlVersion(player)) return
         this.loading.delete(sessionId)
         if (data.action === "summon") this.battle.summon(sessionId, data.phase, this.clock.elapsedTime)
+        else if (data.action === "recall") this.battle.recall(sessionId, this.clock.elapsedTime)
         else this.simulation.input(sessionId, data)
       })
       this.onMessage("sightings", ({ sessionId }) => this.battle.refresh(sessionId))
