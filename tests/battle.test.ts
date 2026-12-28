@@ -9,6 +9,7 @@ import { Battle } from "../server/battle.js"
 import { feet } from "../server/movement.js"
 import { Simulation } from "../server/simulation.js"
 import { Player, Car, WorldState } from "../server/state.js"
+import type { SavedBeacon } from "../server/store.js"
 import { CHANNEL_MS, DRAW_MS, type Attack, type Position } from "../shared/actions.js"
 import {
   beaconHealth,
@@ -93,6 +94,7 @@ function arena() {
   state.players.set("a", shooter)
   state.players.set("b", other)
   const history: { id: string; event: BattleEvent }[] = []
+  const saves: { id: string; beacon?: SavedBeacon }[] = []
   const respawns: Position[] = []
   let now = 0
   const battle = new Battle(
@@ -103,6 +105,8 @@ function arena() {
       else simulation.respawn(id)
       respawns.push(point)
     },
+    undefined,
+    (id, beacon) => saves.push({ id, beacon }),
   )
   const simulation = new Simulation(
     state.players,
@@ -160,6 +164,7 @@ function arena() {
     other,
     battle,
     history,
+    saves,
     respawns,
     simulation,
     tick,
@@ -482,6 +487,69 @@ test("a spawn pin belongs to its owner, with anonymous nearby physical sightings
   tick(50)
   assert.deepEqual(view("a"), [])
   assert.equal([...battle.targets()].length, 0)
+})
+
+test("disconnect keeps the latest completed beacon and damage, but destruction clears the save", () => {
+  const { battle, other, hold, saves, state, tick, view } = arena()
+  hold(summonMs)
+  const first = saves[0].beacon!
+  assert.deepEqual(first, { x: other.x, y: feet(other), z: other.z, health: beaconHealth })
+  other.x = -4
+  hold(summonMs)
+  const [target] = battle.targets()
+  battle.hit("a", target, "beam")
+  const last = saves.at(-1)!
+  assert.equal(saves[1].beacon?.health, beaconHealth)
+  assert.deepEqual(last, {
+    id: "b",
+    beacon: { ...first, x: -4, y: feet(other), health: beaconHealth - damage.beam },
+  })
+  other.x = -7
+  hold(summonMs - 250, false)
+  battle.remove("b")
+  state.players.delete("b")
+  tick(50)
+  assert.equal(saves.length, 3)
+  assert.deepEqual(view("a"), [])
+
+  state.players.set("new", other)
+  assert.ok(battle.restore("new", last.beacon!))
+  tick(50)
+  const [mine] = view("new")!
+  assert.deepEqual(mine, { ...last.beacon, key: mine.key, mine: true })
+  assert.deepEqual(view("a"), [{ ...mine, mine: false }])
+  assert.equal(saves.length, 3)
+  battle.damageFromBoss("ogre", "new", maxHealth)
+  assert.equal(other.x, mine.x)
+  const [restored] = battle.targets()
+  for (let i = 0; i < 5; i++) battle.hit("a", restored, "beam")
+  assert.deepEqual(saves.at(-1), { id: "new", beacon: undefined })
+  assert.equal(last.beacon!.health, beaconHealth - damage.beam)
+  assert.equal([...battle.targets()].length, 0)
+})
+
+test("invalid, unsupported and boss-zone saves cannot become recall targets", () => {
+  const { battle, other, recall, tick } = arena()
+  const valid = { x: other.x, y: feet(other), z: other.z, health: 1 }
+  const { x, y, z } = bossSpecs.ogre
+  for (const change of [
+    { x: NaN },
+    { z: Infinity },
+    { y: NaN },
+    { y: valid.y + 8 },
+    { x: 99999 },
+    { x, y, z },
+    { health: 0 },
+    { health: 1.5 },
+    { health: beaconHealth + 1 },
+  ]) {
+    assert.equal(battle.restore("b", { ...valid, ...change }), false)
+  }
+  recall()
+  tick(recallMs)
+  assert.equal([...battle.targets()].length, 0)
+  assert.equal(other.teleports, 0)
+  assert.ok(battle.restore("b", valid))
 })
 
 test("only opponents may destroy a spawn, with immediate return to camp on the next death", () => {

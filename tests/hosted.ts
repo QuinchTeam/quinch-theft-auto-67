@@ -7,7 +7,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { Client, type Room } from "@colyseus/sdk"
 import { unstable_dev } from "wrangler"
 import type { WorldState } from "../server/state.js"
-import type { BattleEvent, BeaconView } from "../shared/battle.js"
+import { damage, type BattleEvent, type BeaconView } from "../shared/battle.js"
 
 async function eventually(check: () => boolean | Promise<boolean>) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -50,9 +50,10 @@ export async function checkWorker(databaseUrl: string) {
         const cookie = response.headers.getSetCookie().map((item) => item.split(";")[0]).join("; ")
         return new Client(base, { headers: { Origin: origin, Cookie: cookie } })
       }
-      async function enter(client: Client) {
+      async function enter(client: Client, onBattle: (event: BattleEvent) => void = () => {}) {
         const room = await client.join<WorldState>("world")
         room.reconnection.enabled = false
+        room.onMessage("battle", onBattle)
         rooms.add(room)
         await eventually(() => room.state?.players?.has(room.sessionId))
         return room
@@ -62,7 +63,11 @@ export async function checkWorker(databaseUrl: string) {
       await assert.rejects(new Client(base, { headers: { Origin: "https://other.example.com" } }).join("world"), { code: 403 })
       const first = await register("Luna")
       const second = await register("Sol")
-      const [one, two] = await Promise.all([enter(first), enter(second)])
+      let home: BeaconView | undefined
+      const watchHome = (event: BattleEvent) => {
+        if (event.kind === "beacons") home = event.nearby.find((point) => point.mine)
+      }
+      const [one, two] = await Promise.all([enter(first, watchHome), enter(second)])
       assert.equal(one.roomId, two.roomId)
       await eventually(() => one.state.players.size === 2 && two.state.players.size === 2)
       assert.equal(two.state.players.get(one.sessionId)?.name, "Luna")
@@ -98,11 +103,6 @@ export async function checkWorker(databaseUrl: string) {
       await eventually(() => two.state.players.get(one.sessionId)!.z < initial - 0.4)
       one.send("input", { action: "stop", life: 0 })
 
-      let home: BeaconView | undefined
-      one.onMessage("battle", (event: BattleEvent) => {
-        if (event.kind === "beacons") home = event.nearby.find((point) => point.mine)
-      })
-      two.onMessage("battle", () => {})
       one.send("input", { action: "summon", phase: "start", life: 0 })
       const summoning = setInterval(() => one.send("input", { action: "summon", phase: "held", life: 0 }), 250)
       try {
@@ -126,13 +126,43 @@ export async function checkWorker(databaseUrl: string) {
       // Beacon messages use doubles. The replicated position uses float32.
       const landingZ = Math.fround(home!.z)
       assert.equal(remote().z, landingZ)
+      const placed = home!
+      one.send("input", { action: "move", x: 0, z: -1, life: 1 })
+      await eventually(() => remote().z < landingZ - 0.6)
+      one.send("input", { action: "stop", life: 1 })
+      // Damage the beacon after the owner has stepped clear. Reconnecting
+      // must neither repair it nor replace the owner's separate logout spot.
+      const shooter = two.state.players.get(two.sessionId)!
+      const yaw = Math.atan2(placed.x - shooter.x, placed.z - shooter.z)
+      two.send("input", { action: "equip", weapon: 3, life: 0 })
+      two.send("input", { action: "down", weapon: 3, life: 0, yaw, pitch: -0.16 })
+      two.send("input", { action: "up", weapon: 3, life: 0 })
+      await eventually(() => home?.health === placed.health - damage.bullet)
+      const damaged = home!
       await one.leave()
       rooms.delete(one)
       await eventually(() => two.state.players.size === 1)
       assert.equal(two.state.chat.get(String(two.state.chatSequence))?.kind, "left")
-      const back = await enter(first)
-      assert.ok(back.state.players.get(back.sessionId)!.z < initial - 0.4)
-      assert.equal(back.state.players.get(back.sessionId)!.z, landingZ)
+      home = undefined
+      const back = await enter(first, watchHome)
+      const rejoined = () => back.state.players.get(back.sessionId)!
+      assert.ok(rejoined().z < landingZ - 0.5)
+      back.send("sightings")
+      await eventually(() => !!home)
+      assert.notEqual(home!.key, placed.key)
+      assert.deepEqual(home, { ...damaged, key: home!.key })
+      back.send("input", { action: "recall", life: 0 })
+      await eventually(() => rejoined().teleports === 1)
+      assert.equal(rejoined().z, landingZ)
+
+      await Promise.all([back.leave(), two.leave()])
+      rooms.clear()
+      await eventually(async () => (await (await fetch(base + "/api/world")).json()).online === 0)
+      home = undefined
+      const alone = await enter(first, watchHome)
+      alone.send("sightings")
+      await eventually(() => !!home)
+      assert.deepEqual(home, { ...damaged, key: home!.key })
     } finally {
       await Promise.allSettled([...rooms].map((room) => room.leave()))
       await worker.stop()

@@ -309,9 +309,15 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await expect(crosshair).toHaveAttribute("data-weapon", "4")
       await host.mouse.down()
       await expect(host.getByLabel("Channeling wand")).toBeVisible()
-      await expect(host.getByLabel("Wand sight")).toBeVisible()
+      // The beacon heals a beam hit past 500 HP in 360 ms. Watch the
+      // victim while the shot fires, before waiting for the shooter's UI.
+      await Promise.all([
+        expect(host.getByLabel("Wand sight")).toBeVisible(),
+        expect
+          .poll(() => hp(guest).evaluate((p: HTMLProgressElement) => p.value), { intervals: [50] })
+          .toBeLessThan(500),
+      ])
       await host.mouse.up()
-      await expect.poll(() => hp(guest).evaluate((p: HTMLProgressElement) => p.value)).toBeLessThan(500)
       await expect(guest.locator(".heal-label")).toBeVisible()
       await expect(hp(guest)).toHaveAttribute("value", "750", { timeout: 4000 })
 
@@ -350,6 +356,11 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await expect(table).toBeVisible()
       await table.getByRole("button", { name: "Close leaderboard" }).click()
       await expect(table).toHaveCount(0)
+      await leave(guest)
+      await play(guest)
+      await expect(hint).toContainText("Hold to set spawn")
+      await guest.keyboard.press("b")
+      await expect(guest.locator(".battle-note")).toContainText("Hold V to set a spawn point first")
     }, "Tala")
   }, "Alon")
 })
@@ -425,7 +436,7 @@ test("a passenger can ride a stopped GT at the mall and take over when the drive
   }, "Ari")
 })
 
-test("Metro Manila guide and upper market preserve the saved floor across visits", async ({ page, request }) => {
+test("Metro Manila preserves the upper market floor and private spawn point across visits", async ({ page, request }) => {
   const start = { x: upperSquare.x, z: upperSquare.z, floorY: upperSquare.y }
   await visit(page, request, start, async (saved) => {
     await expect(page.locator(".location")).toContainText("Metro Manila")
@@ -453,7 +464,10 @@ test("Metro Manila guide and upper market preserve the saved floor across visits
     await play(page)
     await expect(page.locator(".neighborhood")).toHaveText(upperSquare.name)
     await expect(page.locator(".street")).toHaveText("Upper walk")
-    await expect(page.locator(".spawn-hint")).toContainText("Hold to set spawn")
+    await expect(page.locator(".spawn-hint")).toContainText("2000 HP")
+    await page.keyboard.press("b")
+    await expect(page.locator(".battle-note")).toContainText("Returned to your spawn point")
+    await expect(page.locator(".street")).toHaveText("Upper walk")
   })
 })
 

@@ -2,7 +2,7 @@ import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
 import { defaultCharacter, isCharacter } from "../shared/characters.js"
 import { idleCloseCode } from "../shared/social.js"
-import { controlVersion } from "../shared/battle.js"
+import { beaconHealth, controlVersion } from "../shared/battle.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
@@ -13,7 +13,7 @@ import { liftAt } from "../shared/surfaces.js"
 import { Player, WorldState } from "./state.js"
 import { feet } from "./movement.js"
 import type { Authenticate, Identity } from "./auth.js"
-import type { SavedPosition, Store } from "./store.js"
+import type { Store, TravelerSave } from "./store.js"
 
 type Traveler = Client<{ auth: Identity }>
 
@@ -53,10 +53,14 @@ export function worldRoom(
         if (reason === "recall") this.simulation.recall(session)
         else this.simulation.respawn(session)
         // A hit can resolve in the input handler between simulation ticks.
-        const id = this.sessions.get(session)?.userId
-        if (id) this.changed.set(id, { x: point.x, z: point.z, floorY: point.y })
+        this.remember(session, { position: { x: point.x, z: point.z, floorY: point.y } })
       },
       this.encounters,
+      (session, beacon) => {
+        this.remember(session, { beacon })
+        // Flush placement and destruction promptly. Batch rapid hits with movement.
+        if (!beacon || beacon.health === beaconHealth) void this.save()
+      },
     )
     private simulation = new Simulation(
       this.state.players,
@@ -65,7 +69,7 @@ export function worldRoom(
       this.state,
       this.battle,
     )
-    private changed = new Map<string, SavedPosition>()
+    private changed = new Map<string, TravelerSave>()
     private saving = Promise.resolve()
     private changingFire = false
 
@@ -135,11 +139,9 @@ export function worldRoom(
           // Someone else driving is not evidence of input from a passenger.
           const driving = !!p.car && this.state.cars.get(p.car)?.driver === session
           presence?.observe(p, this.clock.elapsedTime, driving || p.ridingLift || this.simulation.traveling(session))
-          const id = presence?.userId
           const last = before.get(session)
           // Only save a foothold. Rejoining mid-climb returns to the last safe floor.
           if (
-            id &&
             !p.climbing &&
             !p.jump &&
             !p.ridingLift &&
@@ -147,7 +149,7 @@ export function worldRoom(
             !p.ride &&
             (last?.x !== p.x || last.z !== p.z || last.lift !== p.lift)
           )
-            this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
+            this.remember(session, { position: { x: p.x, z: p.z, floorY: feet(p) } })
         }
       }, 50)
       this.clock.setInterval(() => {
@@ -170,7 +172,7 @@ export function worldRoom(
       const session = new PlayerSession(id, this.clock.elapsedTime)
       this.sessions.set(client.sessionId, session)
       try {
-        const point = this.changed.get(id) ?? (await store.loadPosition(id))
+        const { position: point, beacon } = this.changed.get(id) ?? (await store.loadTraveler(id))
         const others = [...this.state.players.values()]
         const start =
           point ?? spawns.find((s) => others.every((p) => Math.hypot(p.x - s.x, p.z - s.z) > 1)) ?? SPAWN
@@ -198,7 +200,12 @@ export function worldRoom(
             pitch: 0,
           }),
         )
-        session.observe(this.state.players.get(client.sessionId)!, this.clock.elapsedTime)
+        const player = this.state.players.get(client.sessionId)!
+        session.observe(player, this.clock.elapsedTime)
+        session.save = { position: { x: player.x, z: player.z, floorY: feet(player) }, beacon }
+        if (beacon && !this.battle.restore(client.sessionId, beacon)) {
+          this.remember(client.sessionId, { beacon: undefined })
+        }
         post(this.state, name, "joined")
       } catch (error) {
         this.sessions.delete(client.sessionId)
@@ -213,8 +220,7 @@ export function worldRoom(
       const safeExit = this.simulation.remove(client.sessionId)
       this.battle.remove(client.sessionId)
       const session = this.sessions.get(client.sessionId)
-      const id = session?.userId
-      if (id && safeExit && p) this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
+      if (safeExit && p) this.remember(client.sessionId, { position: { x: p.x, z: p.z, floorY: feet(p) } })
       this.state.players.delete(client.sessionId)
       if (!this.state.players.size) {
         this.state.chat.clear()
@@ -224,18 +230,27 @@ export function worldRoom(
       this.sessions.delete(client.sessionId)
     }
 
+    // A beacon can take damage while its owner is climbing or driving. Keep
+    // the last safe foothold separate from changes to the private spawn point.
+    private remember(sessionId: string, update: Partial<TravelerSave>) {
+      const session = this.sessions.get(sessionId)
+      if (!session?.save) return
+      session.save = { ...session.save, ...update }
+      this.changed.set(session.userId, session.save)
+    }
+
     // Serialize writes so an older autosave can't overwrite a later disconnect.
     private save() {
       this.saving = this.saving
         .then(async () => {
           const batch = [...this.changed]
           if (!batch.length) return
-          await store.savePositions(batch.map(([userId, point]) => ({ userId, ...point })))
-          for (const [id, point] of batch) {
-            if (this.changed.get(id) === point) this.changed.delete(id)
+          await store.saveTravelers(batch.map(([userId, save]) => ({ userId, ...save })))
+          for (const [id, save] of batch) {
+            if (this.changed.get(id) === save) this.changed.delete(id)
           }
         })
-        .catch((error) => console.error("Position save failed, retrying on next save", error))
+        .catch((error) => console.error("Traveler save failed, retrying on next save", error))
       return this.saving
     }
 

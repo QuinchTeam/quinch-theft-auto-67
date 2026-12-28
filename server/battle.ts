@@ -18,7 +18,7 @@ import {
 import { waterLevel } from "../shared/baguio/water.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import type { Encounters } from "./bosses/index.js"
-import { insideWorld, spawns } from "../shared/world.js"
+import { canStep, spawns } from "../shared/world.js"
 import { elevation } from "../shared/terrain.js"
 import { footing } from "../shared/surfaces.js"
 import { ceiling, headroom } from "../shared/passages.js"
@@ -27,15 +27,19 @@ import type { CombatHooks, CombatTarget } from "./combat.js"
 import { feet } from "./movement.js"
 import { post } from "./social.js"
 import type { Player, WorldState } from "./state.js"
+import type { SavedBeacon } from "./store.js"
 
-type Beacon = Position & { key: number; health: number }
+type Beacon = SavedBeacon & { key: number }
 type Cast = Position & { start: number; last: number }
 type Send = (session: string, event: BattleEvent) => void
 
+function dryFloor(x: number, y: number, z: number) {
+  if (!canStep(x, z, y) || y < waterLevel(x, z, y) || ceiling(x, z, y) < y + headroom) return false
+  return Math.abs(footing(x, z, undefined, y) - y) < 0.04
+}
+
 function stable(p: Player, y: number) {
-  if (p.car || p.ride || p.climbing || p.ridingLift || p.jump || !insideWorld(p.x, p.z)) return false
-  if (y < waterLevel(p.x, p.z, y) || ceiling(p.x, p.z, y) < y + headroom) return false
-  return Math.abs(footing(p.x, p.z, undefined, y) - y) < 0.04
+  return !p.car && !p.ride && !p.climbing && !p.ridingLift && !p.jump && dryFloor(p.x, y, p.z)
 }
 
 function canRecall(p: Player) {
@@ -58,7 +62,31 @@ export class Battle implements CombatHooks {
     private send: Send,
     private reset: (id: string, point: Position, reason: "recall" | "death") => void,
     private encounters?: Encounters,
+    private beaconChanged?: (id: string, beacon?: SavedBeacon) => void,
   ) {}
+
+  restore(id: string, beacon: SavedBeacon) {
+    const { x, y, z, health } = beacon
+    // A later world update may have removed a floor or added a boss arena.
+    if (
+      ![x, y, z].every(Number.isFinite) ||
+      !Number.isInteger(health) ||
+      health <= 0 ||
+      health > beaconHealth ||
+      !dryFloor(x, y, z) ||
+      bossZone(beacon)
+    )
+      return false
+    this.beacons.set(id, { x, y, z, health, key: ++this.serial })
+    this.checkAt = 0
+    return true
+  }
+
+  private saveBeacon(id: string) {
+    // Copy the current HP so later hits can't mutate an in-flight autosave.
+    const b = this.beacons.get(id)
+    this.beaconChanged?.(id, b && { x: b.x, y: b.y, z: b.z, health: b.health })
+  }
 
   *targets(): Iterable<CombatTarget> {
     for (const [id, { x, y, z }] of this.beacons) {
@@ -148,6 +176,7 @@ export class Battle implements CombatHooks {
         return this.message(id, "Another spawn point is too close.")
     }
     this.beacons.set(id, { key: ++this.serial, x: p.x, y, z: p.z, health: beaconHealth })
+    this.saveBeacon(id)
     this.updateNearby(now)
     this.message(id, "Spawn point set. Only you can see it on the map.")
   }
@@ -224,6 +253,7 @@ export class Battle implements CombatHooks {
         })
         this.message(owner, "Spawn point destroyed.")
       }
+      this.saveBeacon(id)
       return
     }
     if (lethal) attacker.kills++
@@ -317,6 +347,7 @@ export class Battle implements CombatHooks {
   remove(id: string) {
     this.held.delete(id)
     this.returning.delete(id)
+    // Only remove the live target. Disconnecting never destroys the saved beacon.
     this.beacons.delete(id)
     this.recovering.delete(id)
     this.lastView.delete(id)

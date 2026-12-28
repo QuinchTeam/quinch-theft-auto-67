@@ -33,10 +33,10 @@ test("real sockets share aggro, damage, victory and the respawn deadline across 
         return false
       },
       async saveFire() {},
-      async loadPosition(id) {
-        return { x: x + (id === "Tala" ? 8 : 0), z: z - 8, floorY: null }
+      async loadTraveler(id) {
+        return { position: { x: x + (id === "Tala" ? 8 : 0), z: z - 8, floorY: null } }
       },
-      async savePositions() {},
+      async saveTravelers() {},
     },
     async (_, headers) => {
       const name = headers.get("x-test-name")!

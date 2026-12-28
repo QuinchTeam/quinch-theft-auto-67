@@ -20,10 +20,14 @@ datasource db {
 }
 
 model Traveler {
-  userId String @id @map("user_id") @db.Uuid
-  x      Float  @db.Real
-  z      Float  @db.Real
-  floorY Float? @map("floor_y") @db.Real
+  userId       String @id @map("user_id") @db.Uuid
+  x            Float  @db.Real
+  z            Float  @db.Real
+  floorY       Float? @map("floor_y") @db.Real
+  beaconX      Float? @map("beacon_x")
+  beaconY      Float? @map("beacon_y")
+  beaconZ      Float? @map("beacon_z")
+  beaconHealth Int?   @map("beacon_health")
 
   @@map("travelers")
 }

@@ -54,7 +54,8 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
         const player = await accounts.authenticate("", headers)
         assert.equal(player.name, "Luna")
         const point = { x: 0, z: -3, floorY: 0.5 }
-        await store.savePositions([{ userId: player.id, ...point }])
+        const beacon = { x: -1.2547823671, y: 2.0754321, z: -10.4217653, health: 1121 }
+        await store.saveTravelers([{ userId: player.id, position: point, beacon }])
         const other = new Headers(headers)
         other.set("origin", "https://other.example.com")
         await assert.rejects(accounts.authenticate("", other), { code: 403 })
@@ -64,7 +65,7 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
         headers.set("cookie", await post("sign-in/email", login))
         const rejoined = await accounts.authenticate("", headers)
         assert.deepEqual(rejoined, player)
-        assert.deepEqual(await store.loadPosition(rejoined.id), point)
+        assert.deepEqual(await store.loadTraveler(rejoined.id), { position: point, beacon })
         await db.traveler.delete({ where: { userId: player.id } })
         await db.user.delete({ where: { id: player.id } })
         assert.equal(await db.session.count(), 0)
@@ -72,24 +73,25 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
       })
       const first = randomUUID(), second = randomUUID()
       assert.equal(await store.loadFire(), true)
-      assert.equal(await store.loadPosition(first), undefined)
+      assert.deepEqual(await store.loadTraveler(first), {})
       await store.saveFire(false)
-      await store.savePositions([])
-      await store.savePositions([
-        { userId: first, x: 0, z: -3, floorY: null },
-        { userId: second, x: 3, z: 0, floorY: 4.25 },
+      await store.saveTravelers([])
+      await store.saveTravelers([
+        { userId: first, position: { x: 0, z: -3, floorY: null } },
+        { userId: second, position: { x: 3, z: 0, floorY: 4.25 } },
       ])
-      assert.deepEqual(await store.loadPosition(first), { x: 0, z: -3, floorY: null })
+      assert.deepEqual(await store.loadTraveler(first), { position: { x: 0, z: -3, floorY: null } })
       const next = { x: 0, z: -4, floorY: 2.5 }
-      await store.savePositions([{ userId: first, ...next }])
-      await assert.rejects(store.savePositions([
-        { userId: first, x: 0, z: -5, floorY: 1 },
-        { userId: "invalid", ...next },
+      const beacon = { x: -2, y: 4.765123, z: 1, health: 1260 }
+      await store.saveTravelers([{ userId: first, position: next, beacon }])
+      await assert.rejects(store.saveTravelers([
+        { userId: first, position: { x: 0, z: -5, floorY: 1 } },
+        { userId: "invalid", position: next },
       ]))
       await db.$disconnect()
       migrate()
-      assert.deepEqual(await store.loadPosition(first), next)
-      assert.deepEqual(await store.loadPosition(second), { x: 3, z: 0, floorY: 4.25 })
+      assert.deepEqual(await store.loadTraveler(first), { position: next, beacon })
+      assert.deepEqual(await store.loadTraveler(second), { position: { x: 3, z: 0, floorY: 4.25 } })
       assert.equal(await store.loadFire(), false)
 
       execFileSync("docker", ["exec", id, "createdb", "-U", "postgres", "destination"])
@@ -110,8 +112,10 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
         await target.$disconnect()
       }
 
-      await store.savePositions([{ userId: first, x: 99999, z: 0, floorY: 0 }])
-      assert.equal(await store.loadPosition(first), undefined)
+      await store.saveTravelers([{ userId: first, position: { x: 99999, z: 0, floorY: 0 }, beacon }])
+      assert.deepEqual(await store.loadTraveler(first), { position: undefined, beacon })
+      await store.saveTravelers([{ userId: first, position: next }])
+      assert.deepEqual(await store.loadTraveler(first), { position: next })
       await t.test("Cloudflare admits both accounts to the same world and restores a save", () => checkWorker(url))
       await t.test("an account removed during disconnect cannot block other players' respawn saves", async () => {
         // Reproduce Supabase's foreign key in this disposable database.
@@ -122,8 +126,9 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
           FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE`
         await db.$executeRaw`DELETE FROM auth.users WHERE id = ${first}::uuid`
         const point = { x: -804.5, z: 1381, floorY: 26.4 }
-        await store.savePositions([{ userId: first, ...next }, { userId: second, ...point }])
-        const saved = await store.loadPosition(second)
+        await store.saveTravelers([{ userId: first, position: next }, { userId: second, position: point, beacon }])
+        const { position: saved, beacon: savedBeacon } = await store.loadTraveler(second)
+        assert.deepEqual(savedBeacon, beacon)
         assert.ok(saved && Math.abs(saved.floorY! - point.floorY) < 0.001)
         assert.equal(saved.x, point.x)
         assert.equal(await db.traveler.findUnique({ where: { userId: first } }), null)

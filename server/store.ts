@@ -2,10 +2,13 @@ import { canResume } from "../shared/world.js"
 import { inland, SWIM_LIMIT } from "../shared/terrain.js"
 import { estateEdge } from "../shared/moa/site.js"
 import { footing } from "../shared/surfaces.js"
+import type { Position } from "../shared/actions.js"
 import type { Traveler } from "./generated/prisma/client.js"
 import type { Database } from "./database.js"
 
 export type SavedPosition = Pick<Traveler, "x" | "z" | "floorY">
+export type SavedBeacon = Position & { health: number }
+export type TravelerSave = { position: SavedPosition; beacon?: SavedBeacon }
 
 // A save from the former beach may now be inside a newly built wall. Keep
 // those players near their last location if a clear spot is within a few steps.
@@ -33,16 +36,28 @@ export function restorePosition(point: SavedPosition) {
 }
 
 export function createStore(db: Database) {
-  async function savePositions(rows: Traveler[]): Promise<void> {
+  async function saveTravelers(rows: (TravelerSave & { userId: string })[]): Promise<void> {
     if (!rows.length) return
     try {
       // Keep the entire room's autosave atomic in one round trip to Postgres.
+      const values = rows.map(({ userId, position, beacon }) => ({
+        userId,
+        ...position,
+        beaconX: beacon?.x,
+        beaconY: beacon?.y,
+        beaconZ: beacon?.z,
+        beaconHealth: beacon?.health,
+      }))
       await db.$executeRaw`
-        INSERT INTO public.travelers (user_id, x, z, floor_y)
-        SELECT "userId", x, z, "floorY"
-        FROM jsonb_to_recordset(${JSON.stringify(rows)}::jsonb)
-          AS players("userId" uuid, x real, z real, "floorY" real)
-        ON CONFLICT (user_id) DO UPDATE SET x = EXCLUDED.x, z = EXCLUDED.z, floor_y = EXCLUDED.floor_y
+        INSERT INTO public.travelers (user_id, x, z, floor_y, beacon_x, beacon_y, beacon_z, beacon_health)
+        SELECT "userId", x, z, "floorY", "beaconX", "beaconY", "beaconZ", "beaconHealth"
+        FROM jsonb_to_recordset(${JSON.stringify(values)}::jsonb)
+          AS players("userId" uuid, x real, z real, "floorY" real,
+                     "beaconX" float8, "beaconY" float8, "beaconZ" float8, "beaconHealth" integer)
+        ON CONFLICT (user_id) DO UPDATE SET
+          x = EXCLUDED.x, z = EXCLUDED.z, floor_y = EXCLUDED.floor_y,
+          beacon_x = EXCLUDED.beacon_x, beacon_y = EXCLUDED.beacon_y,
+          beacon_z = EXCLUDED.beacon_z, beacon_health = EXCLUDED.beacon_health
       `
     } catch (error) {
       // Supabase can cascade-delete an account between a kill and the room's
@@ -50,19 +65,20 @@ export function createStore(db: Database) {
       // All unrelated failures still reach the room's normal retry queue.
       if (!(error instanceof Error && error.message.includes("23503") && error.message.includes("travelers_user_id_fkey")))
         throw error
-      if (rows.length > 1) for (const row of rows) await savePositions([row])
+      if (rows.length > 1) for (const row of rows) await saveTravelers([row])
     }
   }
   return {
-    async loadPosition(userId: string): Promise<SavedPosition | undefined> {
-      const point = await db.traveler.findUnique({
-        where: { userId },
-        select: { x: true, z: true, floorY: true },
-      })
-      return point ? restorePosition(point) : undefined
+    async loadTraveler(userId: string): Promise<Partial<TravelerSave>> {
+      const row = await db.traveler.findUnique({ where: { userId } })
+      if (!row) return {}
+      const { x, z, floorY, beaconX, beaconY, beaconZ, beaconHealth } = row
+      const position = restorePosition({ x, z, floorY })
+      if (beaconX == null || beaconY == null || beaconZ == null || beaconHealth == null) return { position }
+      return { position, beacon: { x: beaconX, y: beaconY, z: beaconZ, health: beaconHealth } }
     },
 
-    savePositions,
+    saveTravelers,
 
     async loadFire() {
       const world = await db.world.findUniqueOrThrow({ where: { id: 1 } })

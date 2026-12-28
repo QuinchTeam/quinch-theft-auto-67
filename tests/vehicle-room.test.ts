@@ -38,11 +38,11 @@ test("five sockets agree on seats, idle removal, saved exits, rejoin and driver 
         return false
       },
       async saveFire() {},
-      async loadPosition(id) {
-        return positions.get(id) ?? { x: x - 2, z, floorY: y }
+      async loadTraveler(id) {
+        return { position: positions.get(id) ?? { x: x - 2, z, floorY: y } }
       },
-      async savePositions(rows) {
-        for (const row of rows) positions.set(row.userId, row)
+      async saveTravelers(rows) {
+        for (const row of rows) positions.set(row.userId, row.position)
       },
     },
     async (_, headers) => {

@@ -69,10 +69,10 @@ test("real sockets share messages, warn idle players, kick once and allow rejoin
         return true
       },
       async saveFire() {},
-      async loadPosition() {
-        return undefined
+      async loadTraveler() {
+        return {}
       },
-      async savePositions() {},
+      async saveTravelers() {},
     },
     async (_, headers) => {
       const name = headers.get("x-test-name")!

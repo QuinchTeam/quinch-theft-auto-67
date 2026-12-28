@@ -33,6 +33,8 @@ At full health, five punches or four sword cuts can defeat an opponent. A rifle 
 3. Your beacon has **2,000 HP**. It retracts under your feet in your view. Other players can still see and damage the full beacon within 36 metres. You cannot damage your own. Setting a new beacon removes the old one.
 4. At zero HP, you immediately [return to your beacon at full health](screenshots/beacon-respawn.webp), on the same floor where you placed it. If someone destroys it, you receive a notice and future deaths return you to camp.
 
+Your account keeps the beacon's location, floor and remaining HP between visits. It disappears from the world while you're offline. Rejoining puts you at your last safe location. Press **B** to return to your beacon. A destroyed beacon stays gone.
+
 ## Heal and recall
 
 When injured, step inside the green dashed ring around your beacon. It heals **only you** within **six metres** on the same level. Green crosses rise as you recover **250 HP per second**. Missing 50 HP takes 0.2 seconds. A nearly empty bar fills in three seconds. Outside the ring, normal recovery resumes.
@@ -47,7 +49,7 @@ You arrive on your saved floor with your current health and weapon. Healing star
 
 The server credits the player who lands the last hit and announces both names in global chat. The bottom-right panel shows the five leaders and your own rank. Press **Tab** or choose **All** to see everyone online. On small landscape screens the compact panel keeps your rank and the button.
 
-More kills rank first. Fewer deaths break ties, then name and player ID. **Scores and beacons last for your current connection.** Leaving clears them. The usual saved location and floor still carry over to your next visit.
+More kills rank first. Fewer deaths break ties, then name and player ID. **Scores reset when you leave.**
 
 Boss victories appear in chat. Defeating a boss or a fledgling adds no PvP kills. Dying to a boss counts as a death and returns you to your beacon or camp immediately.
 
