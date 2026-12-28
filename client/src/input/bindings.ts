@@ -68,7 +68,7 @@ export function bindGame(
   }
   function seated() {
     const me = local()
-    return !!(me?.car || me?.ridingLift)
+    return !!(me?.car || me?.ride || me?.ridingLift)
   }
   function scope(active: boolean, parade = false) {
     world.scope(active, parade)
@@ -76,7 +76,9 @@ export function bindGame(
   }
   function use() {
     const p = local()
-    if (paused || chat || !p || seated()) return
+    if (paused || chat || !p) return
+    if (p.ride) return send("use")
+    if (seated()) return
     if (world.scoped()) return scope(false)
     const target = prompt(p, room.state)
     if (target?.key === "window") return world.switchFeed()
@@ -92,7 +94,10 @@ export function bindGame(
     if (target) {
       held = false
       onDraw(false)
-      if (target.key === "lift") stance = "stand"
+      if (target.key === "lift" || target.key === "ride") {
+        summon("cancel")
+        stance = "stand"
+      }
       send("use")
     } else if (nearFire(p)) room.send("fire")
   }
@@ -138,11 +143,14 @@ export function bindGame(
   }
   function climb() {
     const me = local()
-    if (paused || chat || !me || me.ridingLift || world.scoped()) return
+    if (paused || chat || !me || me.ride || me.ridingLift || world.scoped()) return
     held = false
     onDraw(false)
     stance = "stand"
-    if (me.car || boardingCar(room.state.cars.values(), me)) return send("ride")
+    if (me.car || boardingCar(room.state.cars.values(), me)) {
+      summon("cancel")
+      return send("ride")
+    }
     send("climb", { ...world.view(), wall: axes() })
   }
   function jump() {
@@ -153,7 +161,11 @@ export function bindGame(
 
   function move(force = false) {
     const me = local()
-    if (paused || chat || !me || me.ridingLift) return
+    if (paused || chat || !me || me.ride || me.ridingLift) return
+    if (me.car && room.state.cars.get(me.car)?.driver !== room.sessionId) {
+      active = false
+      return
+    }
     const wall = axes()
     const { x, z } = wall
     const brake = keys.has("b")

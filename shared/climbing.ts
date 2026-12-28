@@ -1,5 +1,5 @@
-import { bowlLedges, nearbyStructures, structures } from "./passages.js"
-import { citySolids, surfaceOf, type Solid } from "./baguio/city.js"
+import { headroom, intersectsStructure, nearbyStructures } from "./passages.js"
+import { surfaceOf, type Solid } from "./baguio/city.js"
 import { ladderLanding, lookDeck } from "./smokey/sites.js"
 import { backDeck, decks, footing, radius, roofLevel, type Deck } from "./surfaces.js"
 import { buildings, smooth, type Building } from "./terrain.js"
@@ -38,11 +38,17 @@ function houseBlock(b: Building): Block {
 const deckBlock = (d: Deck): Block => ({ rect: d, level: d.y })
 const houses = buildings.map(houseBlock)
 const piers = decks.map(deckBlock)
-const publicWalls = new Map<Solid, Block>(
-  [...(structures as Solid[]), ...citySolids, ...bowlLedges, lookDeck]
-    .filter((s) => s.climb || (s.bottom === -Infinity && Math.min(s.width, s.depth) > 0.5))
-    .map((s) => [s, { ...deckBlock(s), solid: s }]),
-)
+// Keep one identity per registered wall for corner turns. Only exterior shells
+// and annotated ledges have grips, even in a cell full of columns and furniture.
+const publicWalls = new WeakMap<Solid, Block>()
+function publicWall(s: Solid) {
+  let block = publicWalls.get(s)
+  if (!block) {
+    block = { ...deckBlock(s), solid: s }
+    publicWalls.set(s, block)
+  }
+  return block
+}
 const landings = buildings.map((b) => {
   const d = backDeck(b)
   return d && deckBlock(d)
@@ -50,8 +56,8 @@ const landings = buildings.map((b) => {
 
 export function* nearbyBlocks(x: number, z: number, y: number) {
   for (const s of nearbyStructures(x, z)) {
-    const block = publicWalls.get(s)
-    if (block && lotDistance(s, x, z) < 2.5) yield block
+    if (s.climb && y >= (s.climbBase ?? s.bottom) - 0.39 && lotDistance(s, x, z) < 2.5)
+      yield publicWall(s)
   }
   for (const pier of piers) if (lotDistance(pier.rect, x, z) < 2.5) yield pier
   for (const lot of nearbyLots(x, z)) {
@@ -86,6 +92,15 @@ export function wall(block: Block, side: number) {
 export type Wall = ReturnType<typeof wall>
 export type Grip = { face: Wall; u: number }
 
+export function exposed(block: Block, side: number) {
+  const only = block.solid?.climbFace
+  return only === undefined || side === only
+}
+
+// A full building supports the climber at its edge. For a thin facade or
+// an open-deck pier, clear the railing and land on the slab behind it.
+const deckInset = 1.28
+
 export function relative(face: Wall, p: Site) {
   const x = p.x - face.x,
     z = p.z - face.z
@@ -98,8 +113,10 @@ export function atWall({ face, u }: Grip, gap = holdDistance) {
 
 export function ledge({ face, u }: Grip) {
   const { block, half } = face
-  const inside = Math.min(0.61, half * 0.5)
-  const end = atWall({ face, u: Math.max(inside - half, Math.min(half - inside, u)) }, -inside)
+  const depth = face.side % 2 ? block.rect.width : block.rect.depth
+  const inside = block.solid?.climbFace === undefined ? Math.min(block.solid ? 0.68 : 0.61, depth * 0.5) : deckInset
+  const inset = Math.min(inside, half * 0.5)
+  const end = atWall({ face, u: Math.max(inset - half, Math.min(half - inset, u)) }, -inside)
   const b = block.house
   const y =
     b && !block.upper
@@ -110,9 +127,46 @@ export function ledge({ face, u }: Grip) {
   return { ...end, y }
 }
 
-// At a flush upper storey the same handhold continues across the floor seam.
+// A ledge narrower than one safe landing, or a short overhang, has to
+// continue onto the next wall. Larger terraces are separate walks and grabs.
+function tier(grip: Grip, up: boolean) {
+  const from = grip.face
+  const s = from.block.solid!
+  const seam = up ? s.y : (s.climbBase ?? s.bottom)
+  if (!Number.isFinite(seam) || (up && (s.ridge || s.slope))) return
+  const start = atWall(grip)
+  let best: Grip | undefined
+  let score = Infinity
+  for (const next of nearbyStructures(start.x, start.z)) {
+    if (!next.climb || next === s) continue
+    const joint = up ? (next.climbBase ?? next.bottom) : next.y
+    if (Math.abs(joint - seam) > 0.04 || (up ? next.y <= seam : next.bottom >= seam)) continue
+    const block = publicWall(next)
+    for (let side = 0; side < 4; side++) {
+      if (!exposed(block, side)) continue
+      const face = wall(block, side)
+      const parallel = face.dx * from.dx + face.dz * from.dz
+      if (parallel < 0.65) continue
+      const { u, gap } = relative(face, start)
+      const inset = (up ? 1 : -1) * (gap - holdDistance)
+      if (inset > 0.96 || inset < -1.35 || Math.abs(u) > face.half + holdDistance) continue
+      const cost = Math.abs(inset) + (1 - parallel) * 2
+      if (cost >= score) continue
+      const p = atWall({ face, u })
+      // A rounded shaft is a union of rectangles. Its buried faces must
+      // never become handholds at a join, even where two corner chords meet.
+      const h = seam + (up ? 0.1 : -0.1)
+      if (intersectsStructure(p.x, p.z, h, h, 0.24)) continue
+      best = { face, u }
+      score = cost
+    }
+  }
+  return best
+}
+
 export function adjoiningStorey(grip: Grip, up: boolean): Grip | undefined {
   const { block, side } = grip.face
+  if (block.solid) return tier(grip, up)
   const next = up ? block.upper : block.house && houses[block.house.id]
   if (!next || next === block) return
   const face = wall(next, side)
@@ -121,9 +175,20 @@ export function adjoiningStorey(grip: Grip, up: boolean): Grip | undefined {
 }
 
 // Ease out around canopy edges both when climbing up and when moving across.
-export function reachAt({ face, u }: Grip, feet: number, top: number) {
+export function reachAt(grip: Grip, feet: number, top: number) {
+  const { face, u } = grip
   const { block, side } = face
   const b = block.house
+  if (block.solid) {
+    const base = block.solid.climbBase ?? block.solid.bottom
+    const out = smooth(top - headroom - 1.35, top - headroom - 0.1, feet)
+    const back = Number.isFinite(base) ? 1 - smooth(base, base + 1.35, feet) : 0
+    function projection(t: number, up: boolean) {
+      const next = t && adjoiningStorey(grip, up)
+      return next ? (relative(face, atWall(next)).gap - holdDistance) * t : 0
+    }
+    return holdDistance + Math.max(0, projection(out, true), projection(back, false))
+  }
   if (!b) return holdDistance
   let reach = holdDistance
   function around(bottom: number, high: number, depth: number, edge: number) {
@@ -154,10 +219,13 @@ type Target = { grip: Grip; y: number; score: number; hang: boolean }
 export const hangDepth = 1.42
 
 function* roofEdges(x: number, z: number, feet: number) {
-  // The lookout has ladders on all four faces. Its exposed roof needs a
-  // return grip, while the district's reinforced fence stays out of reach.
-  if (lotDistance(lookDeck, x, z) <= radius && Math.abs(lookDeck.y - feet) < 0.015)
-    yield publicWalls.get(lookDeck)!
+  // Suspended roofs share x/z with the lobby. Match the actual floor under
+  // the player's feet, never the highest roof or the ground below it.
+  for (const s of nearbyStructures(x, z)) {
+    const range = s.climbFace === undefined ? radius : deckInset + radius
+    if (s.climb && lotDistance(s, x, z) <= range && Math.abs(surfaceOf(s, x, z) - feet) < 0.015)
+      yield publicWall(s)
+  }
   for (const lot of nearbyLots(x, z)) {
     const house = houses[lot.id]
     const block = house.upper && feet >= house.upper.level - 0.01 ? house.upper : house
@@ -172,14 +240,15 @@ function* roofEdges(x: number, z: number, feet: number) {
 // Step over a roof edge only if there is room to hang below it. Joined walls
 // and the flush side of an upper floor must never become a way inside a house.
 function edgeTarget(x: number, z: number, feet: number, yaw: number) {
-  if (Math.abs(roofLevel(x, z) - feet) > 0.015) return
   let best: Target | undefined
   for (const block of roofEdges(x, z, feet)) {
     for (let side = 0; side < 4; side++) {
+      if (!exposed(block, side)) continue
       const face = wall(block, side)
       const { u, gap } = relative(face, { x, z })
       const ladder = block.solid === lookDeck
-      if (gap < -(ladder ? ladderLanding.depth : 0.85)) continue
+      const depth = block.solid?.climbFace === undefined ? 0.85 : deckInset + radius
+      if (gap < -(ladder ? ladderLanding.depth : depth) || gap > radius) continue
       if (Math.abs(u) > (ladder ? ladderLanding.width / 2 : face.half + radius)) continue
       const score = -gap + 0.4 * Math.cos(yaw - face.yaw)
       if (best && best.score <= score) continue
@@ -187,7 +256,9 @@ function edgeTarget(x: number, z: number, feet: number, yaw: number) {
       if (adjoiningStorey(grip, true)) continue
       const edge = atWall(grip)
       const y = ledge(grip).y
-      if (footing(edge.x, edge.z) >= y - hangDepth - 0.08) continue
+      const low = y - hangDepth
+      if (footing(edge.x, edge.z, undefined, y) >= low - 0.08) continue
+      if (intersectsStructure(edge.x, edge.z, low, low + headroom, 0.24)) continue
       best = { grip, y, score, hang: true }
     }
   }
@@ -199,7 +270,10 @@ export function climbTarget(x: number, z: number, feet: number, yaw: number, air
   for (const block of nearbyBlocks(x, z, feet)) {
     if (!airborne && block.house && feet >= block.level - 0.01 && lotDistance(block.rect, x, z) <= radius)
       continue
+    if (block.solid && lotDistance(block.rect, x, z) <= 0 && feet >= surfaceOf(block.solid, x, z) - 0.015)
+      continue
     for (let side = 0; side < 4; side++) {
+      if (!exposed(block, side)) continue
       const face = wall(block, side)
       const { u, gap } = relative(face, { x, z })
       const extra = Math.max(0, Math.abs(u) - face.half)
@@ -215,10 +289,25 @@ export function climbTarget(x: number, z: number, feet: number, yaw: number, air
       const edge = atWall(grip, 0.04)
       let clear = true
       for (const t of [0.25, 0.5, 0.75, 1]) {
-        if (roofLevel(x + (edge.x - x) * t, z + (edge.z - z) * t, 0.01) > feet + 0.04) clear = false
+        const px = x + (edge.x - x) * t
+        const pz = z + (edge.z - z) * t
+        if (
+          roofLevel(px, pz, 0.01) > feet + 0.04 ||
+          intersectsStructure(px, pz, feet + 0.39, feet + headroom, 0.01)
+        ) {
+          clear = false
+          break
+        }
+      }
+      if (clear && block.solid) {
+        const p = atWall(grip)
+        clear = roofLevel(p.x, p.z) <= feet + 0.04 &&
+          !intersectsStructure(p.x, p.z, feet + 0.39, feet + headroom, 0.24)
       }
       if (clear) best = { grip, y: end.y, score, hang: false }
     }
   }
-  return best ?? (airborne ? undefined : edgeTarget(x, z, feet, yaw))
+  if (airborne) return best
+  if (best && Math.cos(yaw - best.grip.face.yaw) > 0) return best
+  return edgeTarget(x, z, feet, yaw) ?? best
 }

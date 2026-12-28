@@ -1,8 +1,8 @@
-import { ARCH, monuments } from "./geography.js"
-import { nearby, elevation, TOWER, inland, SWIM_LIMIT, trees, WORLD_SIZE } from "./terrain.js"
+import { ARCH, archPiers } from "./geography.js"
+import { nearby, elevation, inland, SWIM_LIMIT, trees, WORLD_SIZE } from "./terrain.js"
 import { headroom, intersectsStructure } from "./passages.js"
 import { nearbyLots, parkedAt } from "./village.js"
-import { deckHeight, roofLevel, wallHeight } from "./surfaces.js"
+import { deckHeight, footing, roofLevel, wallHeight } from "./surfaces.js"
 import { afloat, waterLevel } from "./baguio/water.js"
 import { sealedRim } from "./smokey/sites.js"
 import { PLAYER_LIMIT } from "./world-info.js"
@@ -54,7 +54,12 @@ export function canStep(x: number, z: number, y: number) {
   return true
 }
 
-export function canResume(p: Point) {
+export function canResume(p: Point & { floorY?: number | null }) {
+  const { x, z, floorY } = p
+  // Terrain and decks can move between releases. Test the floor the room
+  // will actually restore, especially beneath elevated roads and palms.
+  if (floorY != null && Number.isFinite(floorY))
+    return canStep(x, z, footing(x, z, undefined, floorY))
   return canStand(p) || (insideWorld(p.x, p.z) && Number.isFinite(roofLevel(p.x, p.z)))
 }
 
@@ -73,17 +78,13 @@ export function blocked(x: number, z: number, height = 0, ground?: number) {
   return false
 }
 
-// The shattered side of the tower faces the camp.
 export function blockedByTerrain(x: number, z: number, height: number) {
   const obstacles = nearby(x, z)
-  const dx = x - TOWER.x,
-    dz = z - TOWER.z
   return (
     (height < 2.56 && parkedAt(x, z)) ||
     sealedRim(x, z, height) ||
-    (height < 11 && Math.abs(Math.hypot(dx, dz) - TOWER.radius) < 0.84 && !(dz < 0 && Math.abs(dx) < 1.15)) ||
     (Math.abs(x - ARCH.x) < 14 && Math.abs(z - ARCH.z) < 4.5 && height > 15 && height < 25) ||
-    monuments.some((m) => height < m.top && (x - m.x) ** 2 + (z - m.z) ** 2 < (m.radius + 0.32) ** 2) ||
+    archPiers.some((m) => height < m.top && (x - m.x) ** 2 + (z - m.z) ** 2 < (m.radius + 0.32) ** 2) ||
     obstacles.boulders.some(
       (r) => height < r.radius * 1.42 && (x - r.x) ** 2 + (z - r.z) ** 2 < (r.radius + 0.22) ** 2,
     ) ||

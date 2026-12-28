@@ -1,7 +1,7 @@
 import type { Property } from "../../../../../shared/baguio/city.js"
 import { furnished } from "../../../../../shared/baguio/shops.js"
-import { Frame, glass, light, masonry, metal, planks, woven } from "../../../rendering/frame.js"
-import { at, beam, bouquet, brass, cream, iron, multiPane, signboard } from "../../props/fixtures.js"
+import { Frame, glass, light, metal, planks, woven } from "../../../rendering/frame.js"
+import { at, beam, bouquet, brass, cream, iron, signboard } from "../../props/fixtures.js"
 import { mug, painting, pottery, stock } from "../../props/merchandise.js"
 import { exhibit } from "./exhibits.js"
 
@@ -40,20 +40,10 @@ export function interior(f: Frame, b: Property) {
   f.box(0, -0.045, 0, w, 0.09, d, floor, planks)
   f.box(0, 0.048, -0.07 * d, 4.29, 0.022, 0.67 * d, b.trim, woven)
   for (const side of [-1, 1]) f.box(2.04 * side, 0.072, -0.07 * d, 0.08, 0.01, 0.66 * d, brass)
-  f.box(0, 0.049, d / 2 - 0.28, w, 4.72, 0.51, 0xd7c7a7, masonry)
   for (const side of [-1, 1]) {
-    f.box(side * (w / 2 - 0.26), 0, 0, 0.52, 4.75, d, b.paint)
     f.box(side * w * 0.29, 4.5, 0, 0.38, 0.31, d, beam)
     const wall = new Frame(f.g, side, -w / 2 + 0.54)
-    const n = Math.max(3, Math.floor(d / 5))
-    const shelf = fittings.some((o) => o.type === "shelf" && Math.sign(o.x) === -side)
     wall.box(0, 3.71, -0.08, d - 0.85, 0.17, 0.19, b.trim)
-    if (!shelf)
-      for (let i = 0; i < n; i++) {
-        const x = ((i - (n - 1) * 0.5) * (d - 2)) / n
-        if (i % 2 === 0) multiPane(wall, x, 1, -0.06, (d / n) * 0.63, 2.52, b.trim, true)
-        else painting(wall, x, 1.32, -0.038, 2.8, 1.84, i + side)
-      }
     wall.box(0, 0.094, -0.08, d - 0.86, 0.84, 0.17, b.trim, planks)
   }
   for (const o of fittings) {

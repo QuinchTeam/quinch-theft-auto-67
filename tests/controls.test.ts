@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { cameraReach } from "../client/src/camera/collision.js"
 import {
   viewAngles,
   followOrbit,
@@ -9,6 +10,8 @@ import {
   walkDirection,
 } from "../client/src/camera/orbit.js"
 import { arrowVelocity } from "../shared/actions.js"
+import { atMall, basement } from "../shared/moa/site.js"
+import { ceiling } from "../shared/passages.js"
 import { elevation, trees } from "../shared/terrain.js"
 import { readDirection } from "../server/movement.js"
 
@@ -47,6 +50,17 @@ test("a flick and shot between frames use the new eye, including a retracted cam
     for (const axis of ["x", "y", "z"] as const) {
       assert.ok(Math.abs(frame.target[axis] - frame.eye[axis] - ray[axis]) < 1e-8)
     }
+  }
+})
+
+test("the retracted camera stays under the first escalator while walking through B1", () => {
+  const camera = { radius: 6.65, alpha: Math.PI, beta: INITIAL_BETA }
+  for (const u of [59, 62]) {
+    const player = { ...atMall(u, 97), y: basement }
+    const { pivotY, boom, eye } = orbitFrame(player, camera, 0, 1, 16)
+    assert.ok(eye.x < player.x && eye.y > pivotY)
+    assert.ok(eye.y < ceiling(eye.x, eye.z, basement))
+    assert.equal(cameraReach(player.x, pivotY, player.z, boom.x, boom.y, boom.z), 1)
   }
 })
 

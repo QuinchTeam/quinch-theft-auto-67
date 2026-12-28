@@ -24,7 +24,7 @@ import { nearFire, WORLD_NAME } from "../../../shared/world.js"
 import { climbTarget } from "../../../shared/climbing.js"
 import { elevation } from "../../../shared/terrain.js"
 import type { BeaconView } from "../../../shared/battle.js"
-import { boardingCar, topSpeed } from "../../../shared/driving.js"
+import { boardingCar, carSeats, seatCount, topSpeed } from "../../../shared/driving.js"
 import { lift } from "../../../shared/bgc/blocks.js"
 import { fullPage, stampFor } from "../../../shared/bgc/interiors.js"
 import { prompt } from "../input/interaction.js"
@@ -45,17 +45,50 @@ import { carPin, createMap, islandDestinations, pickIsland } from "./map/minimap
 import { metroAddress, pickMetro, metroDoors, metroSites, stampCount, stampStops } from "./map/bgc-map.js"
 import { mountainAddress, mountainStops } from "./map/smokey-map.js"
 import { manilaAddress, manilaDoors, manilaSites, pickManila } from "./map/manila-map.js"
+import {
+  floorNames,
+  floorTitles,
+  mallAddress,
+  mallDoors,
+  mallLevel,
+  mallDestinations,
+  mallIndex,
+  mallSites,
+  pickMall,
+} from "./map/mall-directory.js"
 import { afloat } from "../../../shared/baguio/water.js"
 import "./game.css"
 import "./battle.css"
 
 const guides = {
-  baguio: { city: "Baguio", sites: guideSites, doors: shopDoors, pick: guidePick,
-    label: "Ernesto Global City, Baguio streets, landmarks and open shops" },
-  bgc: { city: "BGC", sites: metroSites, doors: metroDoors, pick: pickMetro,
-    label: "Bonifacio Global City, streets, venues and sky lift" },
-  manila: { city: "Metro Manila", sites: manilaSites, doors: manilaDoors, pick: pickManila,
-    label: "Metro Manila, skyways, train stations, river crossings and sewer access" },
+  baguio: {
+    city: "Baguio",
+    sites: guideSites,
+    doors: shopDoors,
+    pick: guidePick,
+    label: "Ernesto Global City, Baguio streets, landmarks and open shops",
+  },
+  bgc: {
+    city: "BGC",
+    sites: metroSites,
+    doors: metroDoors,
+    pick: pickMetro,
+    label: "Bonifacio Global City, streets, venues and sky lift",
+  },
+  manila: {
+    city: "Metro Manila",
+    sites: manilaSites,
+    doors: manilaDoors,
+    pick: pickManila,
+    label: "Metro Manila, skyways, train stations, river crossings and sewer access",
+  },
+  moa: {
+    city: "MOA",
+    sites: mallSites,
+    doors: mallDoors,
+    pick: pickMall,
+    label: "SM Mall of Asia, shops, parking and SM by the Bay",
+  },
 }
 type Guide = keyof typeof guides
 const guideKeys = Object.keys(guides) as Guide[]
@@ -68,7 +101,7 @@ const directions = [
 ] as const
 
 function climbPrompt(me?: Player) {
-  if (!me || me.car || me.ridingLift) return ""
+  if (!me || me.car || me.ride || me.ridingLift) return ""
   if (me.climbing) return "Drop"
   const height = afloat(me.x, me.z, elevation(me.x, me.z) + me.lift + me.jump)
   const target = climbTarget(me.x, me.z, height, me.yaw, !!me.jump)
@@ -98,7 +131,9 @@ export default function Game({ room, account }: { room: WorldConnection; account
   const [lit, setLit] = useState(false)
   const [near, setNear] = useState(false)
   const [climb, setClimb] = useState("")
+  const [nearbySeats, setNearbySeats] = useState(0)
   const [use, setUse] = useState<ReturnType<typeof prompt>>()
+  const riding = use?.key === "ride" && use.aboard
   const [scope, setScope] = useState(false)
   const [floor, setFloor] = useState(0)
   const [dashboard, setDashboard] = useState<{
@@ -106,6 +141,9 @@ export default function Game({ room, account }: { room: WorldConnection; account
     braking: boolean
     exiting: boolean
     submerged: boolean
+    driver: boolean
+    count: number
+    dropOff: boolean
   }>()
   const [notice, setNotice] = useState("")
   const [overlay, setOverlay] = useState<GameOverlay | null>(null)
@@ -113,9 +151,24 @@ export default function Game({ room, account }: { room: WorldConnection; account
   const [character, setCharacter] = useState<Character>(defaultCharacter)
   const expanded = overlay === "map"
   const [guide, setGuide] = useState<Guide | null>(null)
+  const [mallFloor, setMallFloor] = useState(1)
   const chart = guide && guides[guide]
   const city = chart?.city
   const [destination, setDestination] = useState("")
+  function showGuide(key: Guide) {
+    if (key === "moa") {
+      const me = room.state.players.get(room.sessionId)
+      const y = me ? elevation(me.x, me.z) + me.lift : 0
+      const here = me && mallAddress(me.x, me.z, y)
+      setMallFloor(here ? mallLevel(y) : (mallDestinations.get(destination)?.floor ?? 1))
+    }
+    setGuide(key)
+  }
+  function pin(name: string) {
+    const target = mallDestinations.get(name)
+    if (guide === "moa" && target) setMallFloor(target.floor)
+    setDestination(name)
+  }
   const landmarks = chart?.sites ?? islandDestinations
   const selectedElsewhere =
     destination &&
@@ -166,8 +219,11 @@ export default function Game({ room, account }: { room: WorldConnection; account
           ? {
               speed: Math.round(car.speed * 3.6),
               braking: car.braking,
-              exiting: car.exiting,
+              exiting: car.driver === room.sessionId ? car.exiting : !!me?.leavingCar,
               submerged: car.submerged,
+              driver: car.driver === room.sessionId,
+              count: seatCount(car),
+              dropOff: carSeats.some(({ key }) => state.players.get(car[key])?.leavingCar),
             }
           : undefined,
       )
@@ -176,7 +232,8 @@ export default function Game({ room, account }: { room: WorldConnection; account
       const level = me ? elevation(me.x, me.z) + me.lift : 0
       setAddress(
         me
-          ? (manilaAddress(me.x, me.z, level) ??
+          ? (mallAddress(me.x, me.z, level) ??
+              manilaAddress(me.x, me.z, level) ??
               mountainAddress(me.x, me.z, level) ??
               metroAddress(me.x, me.z, me.lift) ??
               baguioAddress(me.x, me.z) ??
@@ -192,7 +249,11 @@ export default function Game({ room, account }: { room: WorldConnection; account
       }
       showRunning = !!state.paradeTime
       setUse(target)
-      setClimb(target ? "" : me && boardingCar(state.cars.values(), me) ? "Drive" : climbPrompt(me))
+      const nearby = me ? boardingCar(state.cars.values(), me, !target) : undefined
+      const seats = nearby ? seatCount(nearby) : 0
+      const wall = !target && (!nearby || seats === carSeats.length) ? climbPrompt(me) : ""
+      setNearbySeats(wall ? 0 : seats)
+      setClimb(wall || (nearby ? (seats === carSeats.length ? "Car full" : seats ? "Ride" : "Drive") : ""))
     }
     const sync = () => setFullscreen(!!document.fullscreenElement)
     document.addEventListener("fullscreenchange", sync)
@@ -274,17 +335,32 @@ export default function Game({ room, account }: { room: WorldConnection; account
           {expanded && (
             <>
               {guide && (
-                <button type="button" className="map-switch" aria-label="Whole island" onClick={() => setGuide(null)}>
+                <button
+                  type="button"
+                  className="map-switch"
+                  aria-label="Whole island"
+                  onClick={() => setGuide(null)}
+                >
                   <MapIcon />
-                  <b>Whole island</b><small>Island</small>
+                  <b>Whole island</b>
+                  <small>Island</small>
                 </button>
               )}
-              {guideKeys.map((key) => key !== guide && (
-                <button type="button" key={key} className="map-switch" aria-label={guides[key].city + " guide"}
-                  onClick={() => setGuide(key)}>
-                  <b>{guides[key].city} guide</b><small>{key === "manila" ? "Manila" : guides[key].city}</small>
-                </button>
-              ))}
+              {guideKeys.map(
+                (key) =>
+                  key !== guide && (
+                    <button
+                      type="button"
+                      key={key}
+                      className="map-switch"
+                      aria-label={guides[key].city + " guide"}
+                      onClick={() => showGuide(key)}
+                    >
+                      <b>{guides[key].city} guide</b>
+                      <small>{key === "manila" ? "Manila" : guides[key].city}</small>
+                    </button>
+                  ),
+              )}
             </>
           )}
           {expanded && (
@@ -304,6 +380,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
             width={expanded ? 1024 : 320}
             height={expanded ? 1024 : 320}
             data-map={guide ?? (expanded ? "island" : "nearby")}
+            data-mall-floor={mallFloor}
             data-destination={destination}
             data-stamps={stamps}
             onClick={
@@ -314,13 +391,16 @@ export default function Game({ room, account }: { room: WorldConnection; account
                     const name = pick(
                       (event.clientX - box.left) / box.width,
                       (event.clientY - box.top) / box.height,
+                      mallFloor,
                     )
-                    if (name) setDestination(name)
+                    if (name) pin(name)
                   }
                 : undefined
             }
-            aria-label={chart?.label ?? (expanded
-              ? "Whole island, players and landmarks" : "Nearby streets, players and landmarks")}
+            aria-label={
+              chart?.label ??
+              (expanded ? "Whole island, players and landmarks" : "Nearby streets, players and landmarks")
+            }
           />
           {!expanded && (
             <div className="map-key character-key" aria-label={"Character " + character}>
@@ -332,7 +412,23 @@ export default function Game({ room, account }: { room: WorldConnection; account
               <kbd>M</kbd> Map
             </div>
           )}
-          {guide !== "bgc" && guide !== "manila" && (
+          {guide === "moa" && (
+            <div className="mall-floors" role="group" aria-label="Mall floor">
+              {floorNames.map((label, i) => (
+                <button
+                  type="button"
+                  key={label}
+                  title={floorTitles[i]}
+                  aria-pressed={mallFloor === i}
+                  data-pin={mallDestinations.get(destination)?.floor === i || undefined}
+                  onClick={() => setMallFloor(i)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {guide !== "bgc" && guide !== "manila" && guide !== "moa" && (
             <div className="north" aria-hidden="true">
               N
             </div>
@@ -344,33 +440,47 @@ export default function Game({ room, account }: { room: WorldConnection; account
             <select
               aria-label={city ? "Pin a " + city + " destination" : "Pin an island destination"}
               value={destination}
-              onChange={(event) => setDestination(event.target.value)}
+              onChange={(event) => pin(event.target.value)}
             >
               <option value="">Pin a destination or tap the map</option>
               {!dashboard && <option value={carPin}>Find the nearest car</option>}
-              <optgroup label="Landmarks and roads">
-                {landmarks.map((p) => (
-                  <option key={p.name} value={p.name}>
-                    {p.name}
-                  </option>
-                ))}
-              </optgroup>
-              {chart ? (
-                <optgroup label={guide === "manila" ? "Open doors" : "Open shops"}>
-                  {chart.doors.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name} · {p.specialty}
-                    </option>
-                  ))}
-                </optgroup>
+              {guide === "moa" ? (
+                mallIndex.map((section) => (
+                  <optgroup key={section.label} label={section.label}>
+                    {section.stops.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))
               ) : (
-                <optgroup label="Smokey Mountain">
-                  {mountainStops.map((p) => (
-                    <option key={p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </optgroup>
+                <>
+                  <optgroup label="Landmarks and roads">
+                    {landmarks.map((p) => (
+                      <option key={p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {chart ? (
+                    <optgroup label={guide === "manila" ? "Open doors" : "Open shops"}>
+                      {chart.doors.map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name} · {p.specialty}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ) : (
+                    <optgroup label="Smokey Mountain">
+                      {mountainStops.map((p) => (
+                        <option key={p.name} value={p.name}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </>
               )}
               {selectedElsewhere && <option value={destination}>{destination}</option>}
             </select>
@@ -394,7 +504,14 @@ export default function Game({ room, account }: { room: WorldConnection; account
           </div>
         )}
       </aside>
-      <BattleHud room={room} controls={controls} sightings={sightings} overlay={overlay} drawing={drawing} scope={scope} />
+      <BattleHud
+        room={room}
+        controls={controls}
+        sightings={sightings}
+        overlay={overlay}
+        drawing={drawing}
+        scope={scope}
+      />
       {!overlay && (
         <>
           {scope && use?.key === "lens" && <div className="scope" aria-label="Telescope" />}
@@ -413,14 +530,22 @@ export default function Game({ room, account }: { room: WorldConnection; account
           )}
           {dashboard && (
             <div className="dashboard" aria-label="Speedometer">
+              <div className="occupancy">
+                {dashboard.driver ? "Driver" : "Passenger"} · {dashboard.count}/{carSeats.length}
+              </div>
               <div className="speed">
                 <b>{dashboard.speed < 0 ? "R" : dashboard.speed > 0 ? "D" : "N"}</b>
                 <strong>{Math.abs(dashboard.speed)}</strong> km/h
               </div>
               <progress value={Math.abs(dashboard.speed)} max={Math.round(topSpeed * 3.6)} />
-              <span className="pedals">
-                <kbd>W</kbd> Gas <kbd>S</kbd> Reverse <kbd data-on={dashboard.braking}>B</kbd> Brake
-              </span>
+              {dashboard.driver && (
+                <span className="pedals">
+                  <kbd>W</kbd> Gas <kbd>S</kbd> Reverse <kbd data-on={dashboard.braking}>B</kbd> Brake
+                </span>
+              )}
+              {dashboard.driver && dashboard.dropOff && (
+                <div className="drop-off">Passenger needs a stop</div>
+              )}
             </div>
           )}
           {!!floor && (
@@ -429,7 +554,7 @@ export default function Game({ room, account }: { room: WorldConnection; account
               <progress value={floor} max={80} />
             </div>
           )}
-          <div className="pad">
+          <div className="pad" hidden={riding || (dashboard && !dashboard.driver)}>
             {directions.map(([key, label, wallLabel, Icon]) => (
               <button
                 key={key}
@@ -444,43 +569,49 @@ export default function Game({ room, account }: { room: WorldConnection; account
               </button>
             ))}
           </div>
-          {dashboard ? (
-            <button
-              className="touch-jump"
-              tabIndex={-1}
-              onPointerDown={(event) => {
-                event.currentTarget.setPointerCapture(event.pointerId)
-                controls.current?.walk("b", true)
-              }}
-              onLostPointerCapture={() => controls.current?.walk("b", false)}
-            >
-              Brake
-            </button>
-          ) : (
-            climb !== "Drop" &&
-            !floor &&
-            !scope && (
-              <button className="touch-jump" tabIndex={-1} onPointerDown={() => controls.current?.jump()}>
-                <ChevronUp /> Jump
-              </button>
-            )
-          )}
+          {dashboard
+            ? dashboard.driver && (
+                <button
+                  className="touch-jump"
+                  tabIndex={-1}
+                  onPointerDown={(event) => {
+                    event.currentTarget.setPointerCapture(event.pointerId)
+                    controls.current?.walk("b", true)
+                  }}
+                  onLostPointerCapture={() => controls.current?.walk("b", false)}
+                >
+                  Brake
+                </button>
+              )
+            : climb !== "Drop" &&
+              !riding &&
+              !floor &&
+              !scope && (
+                <button className="touch-jump" tabIndex={-1} onPointerDown={() => controls.current?.jump()}>
+                  <ChevronUp /> Jump
+                </button>
+              )}
           {dashboard ? (
             <button className="action" tabIndex={-1} onPointerDown={() => controls.current?.climb()}>
               <CarFront />
               {dashboard.submerged
                 ? "Engine flooded · Swim out"
                 : dashboard.exiting
-                  ? "Stopping to exit"
-                  : "Exit car"}{" "}
+                  ? dashboard.driver
+                    ? "Stopping to exit"
+                    : "Exit queued · Cancel"
+                  : dashboard.driver || !dashboard.speed
+                    ? "Exit car"
+                    : "Exit at next stop"}{" "}
               <kbd>F</kbd>
             </button>
           ) : (
             climb &&
             !scope && (
               <button
-                className="action"
+                className={use || near ? "action second-action" : "action"}
                 aria-label={climb}
+                disabled={climb === "Car full"}
                 tabIndex={-1}
                 onPointerDown={() => controls.current?.climb()}
               >
@@ -492,14 +623,16 @@ export default function Game({ room, account }: { room: WorldConnection; account
                     <kbd>D</kbd> Across
                   </span>
                 )}
-                {climb === "Drive" ? (
+                {climb === "Drive" || nearbySeats ? (
                   <CarFront />
                 ) : climb === "Drop" || climb === "Hang" ? (
                   <ChevronsDown />
                 ) : (
                   <ChevronsUp />
                 )}{" "}
-                {climb} <kbd>F</kbd>
+                {climb}
+                {nearbySeats > 0 && ` · ${nearbySeats}/${carSeats.length}`}
+                {climb !== "Car full" && <kbd>F</kbd>}
               </button>
             )
           )}

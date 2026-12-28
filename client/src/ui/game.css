@@ -154,6 +154,7 @@
   bottom: 24px;
   pointer-events: none;
 }
+.action.second-action { bottom: 80px }
 .action kbd {
   padding: 1px 5px;
   border: 1px solid #ffeabc77;
@@ -320,6 +321,7 @@
   display: none;
 }
 @media (pointer: coarse) {
+  .action.second-action { bottom: 138px }
   .pad {
     display: grid;
     position: absolute;
@@ -571,6 +573,18 @@
   color: #9fd4c7;
   justify-content: flex-end;
 }
+.occupancy {
+  color: #a4efda;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+.drop-off {
+  color: #ffe198;
+  margin-top: 4px;
+}
+.pad[hidden] {
+  display: none;
+}
 .speed strong {
   font-size: 36px;
   font-weight: 760;
@@ -755,23 +769,47 @@
   }
 }
 /* A square chart can be narrow even on a wide landscape display. */
-@container (max-width: 680px) {
+@container (max-width: 790px) {
   .expanded .location { gap: 5px; font-size: 14px; padding-inline: 0 }
   .expanded .location span { display: none }
   .expanded .location .map-switch { padding: 0 7px; font-size: 12px }
   .expanded .location .map-switch:first-of-type { margin-left: auto }
 }
-@container (max-width: 508px) {
+@container (max-width: 605px) {
   .expanded .location { font-size: 12px }
   .expanded .location .map-switch svg, .map-switch b { display: none }
   .map-switch small { display: block }
   .expanded .location .map-switch { margin: 0; padding: 0 6px; font-size: 11px }
 }
-@container (max-width: 340px) {
+@container (max-width: 405px) {
   .expanded .location { font-size: 0; gap: 3px }
   .expanded .location .map-switch { flex: 1; font-size: 10px; padding: 0 1px }
   .expanded .location .map-switch:first-of-type { margin-left: 0 }
 }
+.mall-floors {
+  display: flex;
+  position: absolute;
+  bottom: 0;
+  inset-inline: 0;
+  padding: 1% 2%;
+  gap: 1%;
+  background: #092d39;
+  border-top: 1px solid #9aead18a;
+}
+.mall-floors button {
+  min-width: 0;
+  color: #ffefc8;
+  flex: 1;
+  font: 750 clamp(10px, 2.35cqw, 15px) "Manrope Variable", sans-serif;
+  height: clamp(26px, 6.5cqw, 40px);
+  padding: 0;
+  border-radius: 5px;
+  border: 0;
+  background: #214853;
+}
+.mall-floors button:hover { background: #2c625e }
+.mall-floors button[aria-pressed=true] { background: #9aead1; color: #123845 }
+.mall-floors button[data-pin] { box-shadow: inset 0 -3px #ffbd54 }
 .stamp-earned {
   position: absolute;
   top: 7%;

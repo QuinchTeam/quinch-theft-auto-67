@@ -3,6 +3,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import { elevation, inland, LAND_RADIUS, smooth, surveyedElevation } from "../../../../shared/terrain.js"
 import { rockyCoast } from "../../../../shared/baguio/coast.js"
 import { ashCover } from "../../../../shared/smokey/grade.js"
+import { riverPollution } from "../../../../shared/smokey/river.js"
 import { sandWidth } from "../../../../shared/province/relief.js"
 import { watercourse, whitewater, type Watercourse } from "../../../../shared/province/water.js"
 import { WORLD_NAME } from "../../../../shared/world.js"
@@ -31,7 +32,9 @@ function surface(
   const level = local ? course.level : 0
   const foam = local ? Math.round(255 * whitewater(course, x, z)) : 0
   const shelter = Math.round(smooth(0, 10, shore) * 255)
-  water.point(x, level, z, (shelter << 16) | foam, 0, 1, 0, h - level)
+  const point = water.point(x, level, z, (shelter << 16) | foam, 0, 1, 0, h - level)
+  // Whitewater and Smokey runoff occupy disjoint watersheds.
+  if (!local) water.colors[point * 4 + 2] = -riverPollution(x, z)
 }
 const largest = 640
 const west = 1,

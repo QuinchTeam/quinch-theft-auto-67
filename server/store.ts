@@ -1,8 +1,36 @@
 import { canResume } from "../shared/world.js"
+import { inland, SWIM_LIMIT } from "../shared/terrain.js"
+import { estateEdge } from "../shared/moa/site.js"
+import { footing } from "../shared/surfaces.js"
 import type { Traveler } from "./generated/prisma/client.js"
 import type { Database } from "./database.js"
 
 export type SavedPosition = Pick<Traveler, "x" | "z" | "floorY">
+
+// A save from the former beach may now be inside a newly built wall. Keep
+// those players near their last location if a clear spot is within a few steps.
+export function restorePosition(point: SavedPosition) {
+  if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) return
+  if (canResume(point.floorY == null ? { ...point, floorY: footing(point.x, point.z) } : point)) return point
+  // A Postgres real can round a swimmer a fraction of a millimetre across
+  // the limit. Restore just inside it without widening the movement bounds.
+  const coast = inland(point.x, point.z)
+  if (Math.abs(coast + SWIM_LIMIT) < 0.001) {
+    const k = 1 - 0.01 / Math.hypot(point.x, point.z)
+    const back = { x: Math.fround(point.x * k), z: Math.fround(point.z * k), floorY: point.floorY }
+    if (canResume(back)) return back
+  }
+  if (estateEdge(point.x, point.z) > 0) return
+  for (const radius of [1, 2, 4, 8, 16]) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8
+      const x = Math.fround(point.x + radius * Math.cos(a))
+      const z = Math.fround(point.z + radius * Math.sin(a))
+      const floorY = Math.fround(footing(x, z, undefined, point.floorY ?? undefined))
+      if (canResume({ x, z, floorY })) return { x, z, floorY }
+    }
+  }
+}
 
 export function createStore(db: Database) {
   async function savePositions(rows: Traveler[]): Promise<void> {
@@ -31,7 +59,7 @@ export function createStore(db: Database) {
         where: { userId },
         select: { x: true, z: true, floorY: true },
       })
-      return point && canResume(point) ? point : undefined
+      return point ? restorePosition(point) : undefined
     },
 
     savePositions,

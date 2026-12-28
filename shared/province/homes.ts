@@ -133,9 +133,13 @@ export function farmSolids(lot: Farmstead): Solid[] {
   const roof = part(x, y, w + 1.04, d + 1.75, top + 0.03, top - 0.15)
   if (chapel) Object.assign(roof, plot(roof.x, roof.z, d + 1.75, w + 1.04, lot.angle + Math.PI / 2))
   roof.ridge = pitch - 0.03
-  part(x, (front + apron) / 2, w + 0.62, front - apron + 0.55, top, top - 0.51)
+  roof.climb = true
+  roof.climbBase = lot.y
+  const porch = part(x, (front + apron) / 2, w + 0.62, front - apron + 0.55, top, top - 0.51)
+  porch.climb = true
+  porch.climbBase = lot.y
   if (chapel) {
-    part(x, apron + 0.33, 1.84, 1.28, lot.roof - 0.59, top - 0.23)
+    part(x, apron + 0.33, 1.84, 1.28, lot.roof - 0.59, top - 0.23).climb = true
     part(x, rear - 1.36, 4, 1.48, floor + 1.02, floor)
     for (let i = 0; i < 4; i++)
       for (const side of [-1, 1])

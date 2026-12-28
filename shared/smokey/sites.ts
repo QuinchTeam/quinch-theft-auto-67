@@ -4,6 +4,7 @@ import type { Solid } from "../baguio/city.js"
 import { randomSequence } from "../random.js"
 import { yards, type Yard } from "./grade.js"
 import { roadside } from "./shoulder.js"
+import { matSolids } from "./river.js"
 import {
   fenceRadius,
   gateWidth,
@@ -18,7 +19,7 @@ import {
 
 const tau = 2 * Math.PI
 export const barriers: (Rectangle & { angle: number; y: number; rise: number; index: number })[] = []
-export const siteSolids: Solid[] = [...roadside]
+export const siteSolids: Solid[] = [...roadside, ...matSolids]
 // The four grates extend inward from the ladder heads on the observation deck.
 export const ladderLanding = { width: 2.06, depth: 1.7 }
 export const lookDeck: Solid = {
@@ -207,7 +208,7 @@ for (const site of yards)
     const body = plot(p.x, p.z, w, d, angle)
     yardParts.push({ ...body, kind, site, angle, top: h, seed: Math.floor(partNoise() * 2147483647) })
     if (kind === "hut" || kind === "stall") {
-      siteSolids.push({ ...body, y: site.y + h, bottom: site.y + 2.98 })
+      siteSolids.push({ ...body, y: site.y + h, bottom: site.y + 2.98, climb: true, climbBase: site.y })
       const support = (u: number, v: number, width: number, depth: number, height: number) => {
         const c = worldPoint(body, u, v)
         siteSolids.push({ ...plot(c.x, c.z, width, depth, angle), bottom: -Infinity, y: site.y + height })
@@ -221,7 +222,10 @@ for (const site of yards)
         support(-1.3, 1.3, 3.1, 1.55, 0.65)
         support(2.66, 1.98, 0.91, 0.8, 1.24)
       } else support(0, -0.6, w - 0.6, 1.1, 1.24)
-    } else siteSolids.push({ ...body, y: site.y + h, bottom: -Infinity })
+    } else {
+      const climb = ["guard", "scale", "ruin", "shell", "tent", "press", "silo"].includes(kind)
+      siteSolids.push({ ...body, y: site.y + h, bottom: -Infinity, climb })
+    }
   }
 export const treesOnTip: {
   x: number

@@ -184,13 +184,19 @@ export function residenceSolids(b: Lot, solids: Solid[]) {
   const p = residence(b)
   function add(x: number, z: number, w: number, d: number, bottom: number, y: number) {
     const at = worldPoint(b, x, z)
-    solids.push({ ...plot(at.x, at.z, w, d, b.angle), y: b.y + y, bottom: b.y + bottom })
+    const solid: Solid = { ...plot(at.x, at.z, w, d, b.angle), y: b.y + y, bottom: b.y + bottom }
+    solids.push(solid)
+    return solid
   }
   const { side, well, up, down, start, turn, end, front, levels, galleryDepth, wings } = p
-  for (const w of wings) add(w.x, w.z, w.width, w.depth, w.bottom, w.top)
+  for (const w of wings) {
+    const shell = add(w.x, w.z, w.width, w.depth, w.bottom, w.top)
+    shell.climb = true
+    if (w.first === 1) shell.climbBase = b.y
+  }
   const wing = wings[0]
   add(-well, wing.z, stairWidth, wing.depth, -Infinity, lobby)
-  add(well, (end - front) / 2, stairWidth, -front - end, -Infinity, b.height + 2.23)
+  add(well, (end - front) / 2, stairWidth, -front - end, -Infinity, b.height + 2.23).climb = true
   // The two ends of the central spine are open for the return turns.
   add(well, (start + turn) / 2, 0.12, run, -Infinity, b.height + railHeight)
   add(side * (b.width / 2 - 0.065), (start + end) / 2, 0.13, end - start, -Infinity, b.height + railHeight)
@@ -215,7 +221,11 @@ export function residenceSolids(b: Lot, solids: Solid[]) {
       })
     }
     add(well, turn + landingDepth / 2, stairWidth, landingDepth + 0.002, half - slab, half)
-    add(0, front + galleryDepth / 2, b.width, galleryDepth + 0.002, y - slab, y)
+    const gallery = add(0, front + galleryDepth / 2, b.width, galleryDepth + 0.002, y - slab, y)
+    if (i === levels.length - 1) {
+      gallery.climb = true
+      gallery.climbBase = b.y
+    }
     add(0, front + 0.055, b.width, 0.11, y, y + railHeight)
     for (const sign of [-1, 1])
       add(sign * (b.width / 2 - 0.055), front + galleryDepth / 2, 0.11, galleryDepth, y, y + railHeight)

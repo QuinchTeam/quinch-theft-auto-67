@@ -34,8 +34,11 @@ import { readEye } from "./sight.js"
 import { climbTarget, hangDepth } from "../shared/climbing.js"
 import { climbPose, climbStep, type Climb } from "./climbing.js"
 import { feet, move, push, readDirection, settle } from "./movement.js"
+import { RiverDrift } from "./drift.js"
+import { Football } from "./football.js"
 import type { Player, WorldState } from "./state.js"
 import { Fleet } from "./driving.js"
+import { ParkRides } from "./park-rides.js"
 import { SkyLift } from "./elevator.js"
 import { insideCar } from "../shared/driving.js"
 
@@ -124,7 +127,10 @@ export class Simulation {
   private flights = new Set<Flight>()
   private field: Battlefield
   private fleet?: Fleet
+  private park?: ParkRides
   private elevator?: SkyLift
+  private drift = new RiverDrift()
+  private football = new Football()
   constructor(
     private players: Map<string, Player>,
     private emit: (event: Effect) => void,
@@ -136,16 +142,18 @@ export class Simulation {
     this.field = { players, emit, displace: this.displace, hooks }
     if (world) {
       this.fleet = new Fleet(world)
+      this.park = new ParkRides(world)
       this.elevator = new SkyLift(world)
     }
   }
 
   remove(id: string) {
     const p = this.players.get(id)
-    if (p?.car) this.fleet?.release(id, p, true)
+    const safeExit = p?.ride ? this.park?.remove(id, p) : p?.car && this.fleet?.release(id, p, true)
     this.elevator?.remove(id)
     this.inputs.delete(id)
     for (const flight of this.flights) if (flight.owner === id) this.flights.delete(flight)
+    return !!safeExit
   }
 
   respawn(id: string) {
@@ -161,6 +169,10 @@ export class Simulation {
     const p = this.players.get(id)
     if (!p || !message || typeof message !== "object") return
     const data = message as Record<string, unknown>
+    if (p.ride) {
+      if (data.action === "use") this.park?.use(id, p)
+      return
+    }
     if (p.car) {
       this.fleet?.input(id, p, data)
       return
@@ -184,8 +196,8 @@ export class Simulation {
         c.press = null
         if (c.rush || c.vy || p.jump || p.climbing) return
         if (data.action === "ride") this.fleet?.enter(id, p)
-        else this.elevator?.use(id, p)
-        if (p.car || p.ridingLift) this.inputs.set(id, controls())
+        else if (!this.park?.use(id, p)) this.elevator?.use(id, p)
+        if (p.car || p.ride || p.ridingLift) this.inputs.set(id, controls())
         break
       }
       case "climb": {
@@ -339,7 +351,7 @@ export class Simulation {
   }
 
   private displace = (id: string, target: Player, x: number, z: number) => {
-    if (target.car || target.ridingLift) return
+    if (target.car || target.ride || target.ridingLift) return
     push(target, x, z)
     // A player can be knocked off a saved rooftop before their first input.
     if (target.jump && !this.inputs.has(id)) this.inputs.set(id, controls())
@@ -426,10 +438,11 @@ export class Simulation {
     const dt = Math.max(0, Math.min(100, elapsed)) / 1000
     this.time += dt * 1000
     this.fleet?.step(dt)
+    this.park?.step(dt)
     this.elevator?.step(dt)
     for (const [id, c] of this.inputs) {
       const p = this.players.get(id)
-      if (!p || p.car || p.ridingLift) continue
+      if (!p || p.car || p.ride || p.ridingLift) continue
       if (this.time > c.until) {
         c.direction = { x: 0, z: 0 }
         if (!p.jump) c.velocity = { x: 0, z: 0 }
@@ -494,5 +507,7 @@ export class Simulation {
 
     for (const flight of this.flights)
       if (!advanceMissile(flight, dt, this.field)) this.flights.delete(flight)
+    if (this.world) this.drift.step(this.world, dt)
+    if (this.world) this.football.step(this.world, dt)
   }
 }

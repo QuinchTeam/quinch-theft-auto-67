@@ -13,8 +13,9 @@ import { surface } from "../../../rendering/lighting.js"
 import { foliage, blossom } from "../../../rendering/frame.js"
 import { bendGardenLeaf, paintGardenLeaf } from "../../../rendering/materials/garden.js"
 import { signAtlas, signColumns, signRows } from "./signs.js"
-import { facadeFragment, facadeVertex } from "./fenestration.js"
-import { finishPixels, weathering } from "./weathering.js"
+import { facadeFragment, facadeVertex } from "../../../rendering/materials/fenestration.js"
+import { weathering } from "../../../rendering/materials/weathering.js"
+import { finishPixels } from "./weathering.js"
 
 // The fourth component carries a finish, as in the shared architecture
 // material. Signs carry their atlas coordinates in RGB. Smoke carries age.
@@ -113,28 +114,6 @@ vec3 districtAir(vec3 color,vec3 p){
   float d=1.-exp(-(.0021+.0038*gas)*max(0.,farD-8.));
   return mist(mix(color,air,.79*d*valley),p);
 }
-vec3 portalSky(vec3 p,vec3 n){
-  vec3 ray=reflect(normalize(p-cameraPosition),n);
-  float bearing=atan(ray.x,ray.z);
-  float cluster=bearing*5.2+dot(p.xz,vec2(ray.z,-ray.x))*.0013;
-  float id=floor(cluster);
-  float block=hash(vec2(id,52.));
-  float wing=abs(fract(cluster)-.5);
-  float rise=clamp(p.y*.0022,0.,.64);
-  float top=block*.47-.12-rise-step(.331,wing)*.056;
-  float show=smoothstep(top-.012,top+.012,ray.y);
-  vec2 reflected=vec2(cluster*19.,(ray.y+rise)*76.);
-  float window=step(.798,hash(floor(reflected)))*step(.32,fract(reflected.y))*step(.163,fract(reflected.x));
-  vec3 skyline=mix(vec3(.063,.128,.173),vec3(.246,.369,.421),block);
-  skyline*=.839+.167*step(.084,fract(cluster*7.));
-  skyline+=window*mix(vec3(.162,.172,.149),vec3(.481,.299,.108),step(.673,block));
-  skyline+=vec3(.122,.263,.295)*(1.-smoothstep(.001,.017,abs(ray.y-top+.051)));
-  float clouds=noise(ray.xz*4.2+time*.008);
-  vec3 sky=mix(vec3(.839,.662,.668),vec3(1.,.677,.558),clouds);
-  sky=mix(sky,vec3(.196,.409,.703),smoothstep(-.02,.78,ray.y));
-  sky+=vec3(.215,.147,.154)*smoothstep(.57,.8,clouds);
-  return mix(skyline,sky,show)+vec3(1.,.86,.586)*pow(max(0.,dot(ray,sun)),97.)*.91;
-}
 ${weathering}
 ${facadeFragment}
 void main(){
@@ -196,13 +175,7 @@ void main(){
     vec3 eye=normalize(cameraPosition-p);
     float falloff=pow(1.-min(1.,abs(dot(eye,n))),3.);
     if(kind==49.) {
-      // A repeating four-pixel ordered screen holds a thin reflection
-      // over the furnished shop. No translucent pass or sorting required.
-      vec2 pixel=mod(floor(gl_FragCoord.xy),4.);
-      float hi=mod(dot(mod(pixel,2.),vec2(2.,3.)),4.);
-      float lo=mod(dot(floor(pixel*.5),vec2(2.,3.)),4.);
-      float coverage=.122+.48*falloff+.031*grain.a;
-      if((4.*hi+lo+.5)/16.>coverage)discard;
+      screenGlass(.122,falloff,grain.a);
     }
     float face=hash(vec2(floor(dot(p,n)*2.),n.z+11.*n.x));
     float pane=hash(vec2(floor(uv.x*.64),floor(uv.y*.31)+face));

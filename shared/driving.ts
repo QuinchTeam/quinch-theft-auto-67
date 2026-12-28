@@ -12,6 +12,9 @@ export type Auto = CarPose & {
   speed: number
   steer: number
   driver: string
+  frontRight?: string
+  rearLeft?: string
+  rearRight?: string
   paint: number
   braking: boolean
   exiting: boolean
@@ -24,6 +27,21 @@ export const bodyWidth = 1.98
 export const bodyLength = 4.62
 export const topSpeed = 42
 const boardingReach = 2.75
+// The first empty seat is assigned on the server. Keep the same local
+// offsets for occupants, hit targets and the animated cabin.
+export const carSeats = [
+  { key: "driver", x: -0.39, z: 0.13 },
+  { key: "frontRight", x: 0.39, z: 0.13 },
+  { key: "rearLeft", x: -0.39, z: -0.69 },
+  { key: "rearRight", x: 0.39, z: -0.69 },
+] as const
+export type CarSeat = (typeof carSeats)[number]
+export function seatCount(c: Auto) {
+  return carSeats.reduce((count, seat) => count + Number(!!c[seat.key]), 0)
+}
+export function vacantSeat(c: Auto) {
+  return carSeats.find((seat) => !c[seat.key])
+}
 export const carPaint = [0xff6332, 0x00afb9, 0xf6c32a, 0x9971eb, 0xe84562, 0x4987ff]
 export const carBody = (c: CarPose, padding = 0) =>
   plot(c.x, c.z, bodyWidth + padding * 2, bodyLength + padding * 2, -c.yaw)
@@ -37,17 +55,29 @@ export function nearestCar<T extends Auto>(
   p: Point,
   reach = boardingReach,
   reachable?: (car: T) => boolean,
+  includeFull = false,
 ) {
   let best: T | undefined
+  let full: T | undefined
+  let fullReach = reach
   for (const c of cars) {
-    if (!availableCar(c) || Math.abs(c.x - p.x) > 6 || Math.abs(c.z - p.z) > 6) continue
+    if (Math.abs(c.x - p.x) > 6 || Math.abs(c.z - p.z) > 6) continue
+    if (c.airborne || c.submerged || c.exiting || Math.abs(c.speed) > 2) continue
     const d = lotDistance(carBody(c), p.x, p.z)
     if (d < reach && (!reachable || reachable(c))) {
+      // A full car can explain a missing prompt, but cannot hide an open one.
+      if (!vacantSeat(c)) {
+        if (includeFull && d < fullReach) {
+          full = c
+          fullReach = d
+        }
+        continue
+      }
       best = c
       reach = d
     }
   }
-  return best
+  return best ?? full
 }
 
 export function insideCar(p: Point, c: CarPose, padding = 0.24) {
@@ -61,9 +91,10 @@ export function chassisY(x: number, z: number, feet?: number) {
 }
 export function boardingCar<T extends Auto>(
   cars: Iterable<T>,
-  p: Point & { jump: number; climbing: boolean; ridingLift: boolean; car: string; lift: number },
+  p: Point & { jump: number; climbing: boolean; ridingLift: boolean; car: string; lift: number; ride?: string },
+  includeFull = false,
 ) {
-  if (p.jump || p.climbing || p.ridingLift || p.car) return
+  if (p.jump || p.climbing || p.ridingLift || p.car || p.ride) return
   const y = elevation(p.x, p.z) + p.lift
   // A closer car behind a wall or on an overlapping skyway must not
   // mask a reachable car on this road.
@@ -80,7 +111,7 @@ export function boardingCar<T extends Auto>(
       if (Math.abs(deck - step) < 0.39) step = deck
     }
     return true
-  })
+  }, includeFull)
 }
 function toward(current: number, target: number, step: number) {
   return current + Math.max(-step, Math.min(step, target - current))

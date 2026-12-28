@@ -3,10 +3,15 @@ import { Geometry } from "../../../rendering/geometry.js"
 import { stacks, type Tier } from "../../../../../shared/bgc/city.js"
 import { catHouse, lightHouse, meridian, type BuildingBGC } from "../../../../../shared/bgc/blocks.js"
 import { doorWidth, lobbyHeight } from "../../../../../shared/bgc/interiors.js"
+import { condominium } from "../../../../../shared/bgc/condo.js"
+import { grandPodium } from "./condo.js"
+import { glazedShell, perimeter } from "./glazing.js"
+import { displayRooms } from "./retail.js"
 import { board, mural } from "../../props/signs/bgc.js"
 import { fan, leaf, vine } from "../../vegetation/foliage.js"
 import type { Detail } from "../../../rendering/lod.js"
-import { ink, brass, marble, zinc, curtain, shopGlass, led, video } from "../../palettes/bgc.js"
+import { displayGlass } from "../../../rendering/materials/fenestration.js"
+import { ink, brass, marble, zinc, shopGlass, led, video } from "../../palettes/bgc.js"
 
 const skins = [
   // Vision glass, spandrel, metal trim, rainscreen.
@@ -18,14 +23,6 @@ const skins = [
   [0x254772, 0x132842, 0x8aafce, 0xc3cdd6],
   [0x7390a5, 0x566370, 0xc4b19d, 0xf4eee7],
 ]
-export function perimeter(
-  g: Geometry,
-  w: number,
-  d: number,
-  draw: (f: Frame, span: number, i: number) => void,
-) {
-  for (let i = 0; i < 4; i++) draw(new Frame(g, i, (i % 2 ? w : d) / 2), i % 2 ? d : w, i)
-}
 
 function tier(g: Geometry, b: BuildingBGC, t: Tier, detail: Detail, index: number) {
   const { w, d, start: y, end } = t,
@@ -36,7 +33,7 @@ function tier(g: Geometry, b: BuildingBGC, t: Tier, detail: Detail, index: numbe
     f.box(0, y, 0, w, h, d, marble, plaster)
     return
   }
-  f.box(0, y, 0, w, h, d, glass, curtain)
+  glazedShell(g, b, detail, w, d, y, h, glass, trim)
   f.box(0, end - 0.62, 0, w + 0.72, 0.65, d + 0.72, trim, plaster)
   if (h < 2) return
   if (b.form === "grove" || b.form === "steps" || b.form === "band" || b.form === "terrace") {
@@ -120,7 +117,9 @@ function roof(g: Geometry, b: BuildingBGC, detail: Detail) {
     y = b.height
   f.box(x, y, z, w, 0.16, d, dark, plaster)
   if (b.form === "spire" || b.form === "crown") {
-    f.box(x, y, z, w * 0.62, 7.8, d * 0.6, glass, curtain)
+    const crown = new Geometry()
+    glazedShell(crown, b, detail, w * 0.62, d * 0.6, y, 7.8, glass, trim)
+    g.append(crown, x, 0, z)
     f.box(x, y + 7.8, z, w * 0.67, 0.8, d * 0.63, trim, plaster)
     for (const s of [-1, 1]) {
       f.box(x + s * w * 0.27, y, z, 1.15, 17, d * 0.42, stone)
@@ -171,42 +170,48 @@ function storefront(g: Geometry, b: BuildingBGC, detail: Detail) {
   const w = b.width,
     d = b.depth,
     h = b.podium
-  const inHall = !!b.open,
-    bottom = inHall ? lobbyHeight : 0
+  const inHall = !!b.open
+  const bottom = inHall ? lobbyHeight : 6.68
   const main = new Frame(g)
-  if (!inHall || !detail) {
-    main.box(0, -0.27, 0, w, h + 0.27, d, glass, shopGlass)
+  if (b === condominium) {
+    grandPodium(g, detail)
+  } else if (!detail || (!inHall && detail === 1)) {
+    glazedShell(g, b, detail, w, d, -0.27, h + 0.27, glass, trim, true)
   } else {
     // Open storefront bays doubled as windows to the showroom, with solid
     // knee walls and a transom. The shared wall plan leaves one wide entrance.
     if (b === meridian) {
       // Cut a 7.8 m slot through the front of the podium for the elevator.
-      main.box(0, bottom, 4, w, h - bottom, d - 8, glass, curtain)
-      main.box(-12.5, bottom, -27, 51, h - bottom, 8, glass, curtain)
-      main.box(29.5, bottom, -27, 17, h - bottom, 8, glass, curtain)
-    } else main.box(0, bottom, 0, w, h - bottom, d, glass, curtain)
+      for (const [x, z, width, depth] of [[0, 4, w, d - 8], [-12.5, -27, 51, 8], [29.5, -27, 17, 8]]) {
+        const wing = new Geometry()
+        glazedShell(wing, b, detail, width, depth, bottom, h - bottom, glass, trim, true)
+        g.append(wing, x, 0, z)
+      }
+    } else glazedShell(g, b, detail, w, d, bottom, h - bottom, glass, trim, true)
     main.box(0, -0.36, 0, w, 0.4, d, b.open === "garden" ? 0xb9b79a : 0xd7cbb5, plaster)
-    main.box(0, lobbyHeight - 0.12, 0, w, 0.12, d, 0xeee5d7)
+    main.box(0, bottom - 0.12, 0, w, 0.12, d, 0xeee5d7)
   }
   perimeter(g, w, d, (f, span, side) => {
     const front = side === 0,
-      access = inHall && front
+      access = (inHall || b === condominium) && front
     const cat = b === catHouse,
       lightMall = b === lightHouse
     const ledSide = (cat && side === 1) || (lightMall && side === 3)
     const bigScreen = (cat || lightMall) && (front || ledSide)
     const fascia = side === 0 || side === 2
     if (detail) {
+      if (!inHall && detail === 2) displayRooms(f, b, span, side)
       if (inHall) {
         if (front) {
           for (const s of [-1, 1]) {
             const u = (s * (span + doorWidth)) / 4
             f.box(u, -0.1, 0, (span - doorWidth) / 2, 0.86, 0.6, dark, plaster)
             f.box(u, 6.2, 0, (span - doorWidth) / 2, 1.72, 0.6, trim, plaster)
+            f.panel(u, 0.76, -0.06, (span - doorWidth) / 2, 5.44, glass, displayGlass)
           }
         } else {
-          f.box(0, 0, 0, span, lobbyHeight, 0.48, dark, plaster)
-          f.panel(0, 1, -0.26, span, 5.35, glass, shopGlass)
+          f.box(0, 6.2, 0, span, lobbyHeight - 6.2, 0.48, dark, plaster)
+          f.panel(0, 0.61, -0.06, span, 5.59, glass, displayGlass)
         }
       }
       const count = Math.round(span / 4.5)
@@ -224,23 +229,13 @@ function storefront(g: Geometry, b: BuildingBGC, detail: Detail) {
           plaster,
         )
       }
-      if (!access) f.box(0, 0.08, -0.2, span, 0.61, 0.41, dark, plaster)
+      if (!access) f.box(0, 0.03, -0.2, span, inHall ? 0.61 : 0.19, 0.41, dark, plaster)
       f.box(0, 5.6, -0.37, span, 0.21, 0.48, ink, plaster)
       f.box(0, 6.74, -1.5, span + 0.65, 0.26, 3.41, dark, plaster)
       f.box(0, 6.59, -3.17, span + 0.65, 0.17, 0.17, 0xffdda0, light)
       f.box(0, 6.98, -0.46, span + 0.2, 1.07, 1, stone, plaster)
       for (const sideSign of [-1, 1]) {
         const u = sideSign * (span / 2 - 9.5)
-        if (!inHall && detail === 2)
-          board(
-            f,
-            ["Taste", "Shop", "Bakery", "Club"][(b.paint + (sideSign > 0 ? 1 : 0) + side) % 4],
-            u,
-            4.13,
-            -0.59,
-            9,
-            1.92,
-          )
         if (detail === 2 && side === 0) {
           f.box(u, 0.02, -1.74, 6, 0.58, 1.25, dark, plaster)
           for (let j = -2; j <= 2; j++)
@@ -279,7 +274,7 @@ function storefront(g: Geometry, b: BuildingBGC, detail: Detail) {
         f.box(0, 4.3, -0.8, 10.5, 0.22, 2, trim)
       }
     }
-    if (!b.open && detail) {
+    if (!b.open && detail && !access) {
       f.box(0, 0.05, -0.27, 4.48, 4.43, 0.59, ink, plaster)
       for (const s of [-1, 1]) {
         f.panel(s * 1.05, 0.1, -0.6, 1.94, 4.05, 0x294350, shopGlass)

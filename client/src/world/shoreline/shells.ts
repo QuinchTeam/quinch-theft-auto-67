@@ -57,7 +57,7 @@ export function scatterShells(random: () => number): Scenery[] {
   return sites.filter((site) => {
     const { x, z } = site
     if (rockyCoast(x, z) >= 0.5) return false
-    if (x < 0) {
+    if (x < 0 || (x > 1350 && z > 390)) {
       const delta = inland(x, z) - inland(x, z, true)
       if (delta > 0) {
         const scale = 1 + delta / Math.hypot(x, z)

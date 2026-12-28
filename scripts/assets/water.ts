@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { basins, dyePools, upperBowls } from "../../shared/basins.js"
 import { skyline } from "../../shared/bgc/roads.js"
+import { grandPool } from "../../shared/bgc/condo.js"
 import { waterLevel } from "../../shared/baguio/water.js"
 import { inland, POND, riverX } from "../../shared/geography.js"
 import { tinago, hotSpring, crater, taal, falls } from "../../shared/province/water.js"
@@ -34,6 +35,7 @@ const budgets: Record<WaterSite["id"], Budget> = {
   plaza: { surface: [110, 250, 1_200], jets: [320, 900, 2_000] },
   highStreet: { surface: [200, 900, 5_500], jets: [750, 2_100, 4_600] },
   dyers: { surface: [400, 400, 1_000] },
+  grandPool: { surface: [140, 850, 5_100] },
 }
 for (const pool of skyline.pools) budgets[pool.id] = { surface: [110, 300, 1800] }
 
@@ -113,6 +115,7 @@ export function auditWater() {
     assert.deepEqual(byId.get(id as WaterSite["id"])?.pools, [pool, ...bowls], "Unregistered pool at " + id)
   }
   assert.deepEqual(byId.get("dyers")?.pools, dyePools, "Unregistered dye pool")
+  assert.deepEqual(byId.get("grandPool")?.pools, [grandPool], "Missing Bonifacio Grand pool")
   for (const pool of skyline.pools)
     assert.deepEqual(byId.get(pool.id)?.pools, [pool], "Missing hillside pool " + pool.id)
   assert.equal(dyePools.length, dyes.length, "Missing dyed surface")

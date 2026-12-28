@@ -17,6 +17,7 @@ import { furnished } from "./shops.js"
 import { furniture } from "./furniture.js"
 import { edges, arrows, directionsSites, roadLights, circle } from "./roadside.js"
 import { hillsideHomes } from "./homes.js"
+import { balconySolids } from "./balconies.js"
 import { crags } from "./strata.js"
 import { guardrails } from "./wayside.js"
 
@@ -28,6 +29,12 @@ export type Solid = Rectangle & {
   slope?: number
   slab?: number
   climb?: boolean
+  // An open lobby or a supported canopy extends its exterior below the slab.
+  // All other tiers start at their own bottom, in absolute world metres.
+  climbBase?: number
+  // A shell or pier can expose a single handhold face and lead past the
+  // thin skin onto a separate load-bearing roof deck.
+  climbFace?: 0 | 1 | 2 | 3
 }
 type Origin = Rectangle & { y: number }
 export const citySolids: Solid[] = [...crags, ...guardrails.flat()]
@@ -80,16 +87,19 @@ export function roofRise(b: Property) {
 }
 export const door = 6.2
 for (const b of hillsideHomes) {
+  balconySolids(b, citySolids)
   const body = part(b, 0, 0, b.width, b.depth, b.h)
   body.climb = true
   body.ridge = b.depth * 0.5 * b.pitch
 }
 for (const b of properties) {
+  if (b.trade === "home") balconySolids(b, citySolids)
   const w = b.width,
     d = b.depth
   const shell = part(b, 0, 0, w, d, b.height, b.open ? 4.75 : -Infinity)
   shell.ridge = roofRise(b)
   shell.climb = true
+  shell.climbBase = b.y
   if (!b.open) continue
   part(b, 0, (d - 0.52) / 2, w, 0.52, 4.75)
   for (const side of [-1, 1]) {
@@ -128,8 +138,14 @@ export const stairTreads = Array.from({ length: 104 }, (_, i) => {
     length,
   }
 })
+function exterior(...args: Parameters<typeof part>) {
+  const body = part(...args)
+  body.climb = true
+  body.climbBase = args[0].y
+  return body
+}
 // The nave is open through the west portal. Twin belfries flank a clear centre aisle.
-part(cathedral, 0, 4, 51, 33, 24, 17, Math.PI / 2).ridge = 6
+exterior(cathedral, 0, 4, 51, 33, 24, 17, Math.PI / 2).ridge = 6
 part(cathedral, 0, -21, 8, 1.2, 17, 7.7)
 part(cathedral, 0, 29.4, 33, 1.2, 17)
 part(cathedral, 0, 21, 20, 6, 1.22)
@@ -155,7 +171,7 @@ for (const flight of ridgeFlights) {
     }
   }
 }
-part(skyBell, 0, 0, 11, 9, 14, 6.5)
+exterior(skyBell, 0, 0, 11, 9, 14, 6.5)
 for (const x of [-4.5, 4.5]) {
   for (const z of [-3, 3]) part(skyBell, x, z, 0.78, 0.78, 6.5)
   part(skyBell, x, 0, 0.95, 4, 1.2)
@@ -163,29 +179,29 @@ for (const x of [-4.5, 4.5]) {
 for (const side of [-1, 1]) {
   part(cathedral, side * 16, 4, 1, 51, 17)
   part(cathedral, side * 10, -21, 12, 1.2, 17)
-  part(cathedral, side * 17, -23, 11, 13, 34)
-  part(cathedral, side * 17, -23, 6, 7, 46, 34)
+  exterior(cathedral, side * 17, -23, 11, 13, 34)
+  part(cathedral, side * 17, -23, 6, 7, 46, 34).climb = true
   for (const z of [-13, -8, -3, 2, 7, 12]) {
     part(cathedral, side * 12, z, 1.2, 1.2, 18)
     part(cathedral, side * 6.7, z, 7.4, 1.12, 1.26)
     pews.push([side * 6.7, z])
   }
 }
-part(cityHall, 0, 5, 84, 34, 19.5)
-part(cityHall, 0, -16, 44, 8, 17.5, 16)
+exterior(cityHall, 0, 5, 84, 34, 19.5)
+exterior(cityHall, 0, -16, 44, 8, 17.5, 16)
 for (const x of [-20, -12, -4, 4, 12, 20]) part(cityHall, x, -19, 1.4, 1.4, 16)
 for (const x of [-31, 31]) part(cityHall, x, -14.25, 15, 2, 0.92)
 for (const x of [-31, 31]) part(cityHall, x, -17.18, 5.84, 0.88, 1.2)
-part(mansion, 0, 4, 61, 36, 15.6).ridge = 4.8
-part(mansion, 0, -19, 23, 10, 12.3, 11.2)
+exterior(mansion, 0, 4, 61, 36, 15.6).ridge = 4.8
+exterior(mansion, 0, -19, 23, 10, 12.3, 11.2)
 for (const x of [-10, -6, 6, 10]) part(mansion, x, -22, 1, 1, 11.2)
 for (const s of [-1, 1]) {
   part(mansion, s * 18, -33, 24, 0.44, 4.18)
   for (const x of [6, 18, 30]) part(mansion, s * x, -33, 1.45, 1.45, 5.86)
   part(mansion, s * 30, -23.5, 0.46, 19, 3.93)
 }
-part(boats, 0, 2, 33, 10, 6.5).ridge = 2.5
-part(view, 0, 2, 23, 16, 9, 8)
+exterior(boats, 0, 2, 33, 10, 6.5).ridge = 2.5
+exterior(view, 0, 2, 23, 16, 9, 8)
 for (const x of [-11, 11]) for (const z of [-5, 9]) part(view, x, z, 0.66, 0.66, 8)
 export const overlook = { ...plot(1559, 134, 35, 13), y: view.y + 0.23 }
 part(overlook, 17.47, 0, 0.25, 13, 1.14)
@@ -194,7 +210,7 @@ for (const s of [-1, 1]) {
   part(overlook, 15.7, s * 3, 0.51, 0.51, 1.61)
   part(view, -3, 2 + s * 5.62, 7.2, 0.88, 1.2)
 }
-part(grandstand, 0, 0, 84, 14, 10, 9)
+exterior(grandstand, 0, 0, 84, 14, 10, 9)
 for (let i = 0; i < 7; i++) part(grandstand, 0, -5.8 + 1.8 * i, 82, 1.8, 0.35 * (i + 1))
 for (let i = -4; i <= 4; i++) part(grandstand, 10 * i, 6.3, 0.68, 0.68, 9)
 
@@ -218,7 +234,7 @@ export const vendors = [
 ]
 export const marketRows: { x: number; z: number; id: number }[] = []
 for (const hall of [market, bazaar]) {
-  part(hall, 0, 0, 65, 39, 9, 8.5).ridge = 3.2
+  exterior(hall, 0, 0, 65, 39, 9, 8.5).ridge = 3.2
   for (const side of [-1, 1]) {
     for (let j = 0; j < 4; j++) {
       const x = (j - 1.5) * 15,
@@ -229,13 +245,13 @@ for (const hall of [market, bazaar]) {
     for (let j = -2; j <= 2; j++) part(hall, j * 15, side * 18, 0.57, 0.57, 8.5)
   }
 }
-part(terminal, 0, 11, 77, 12, 7.8)
-part(terminal, 0, 0, 81, 13, 7.1, 6.65)
+exterior(terminal, 0, 11, 77, 12, 7.8)
+exterior(terminal, 0, 0, 81, 13, 7.1, 6.65)
 for (const x of [-38, -21, 0, 21, 38]) part(terminal, x, -5.4, 0.62, 0.62, 6.65)
 for (const x of [-28, -10, 10, 28]) part(terminal, x, 3.88, 11.4, 1.12, 1.22)
 export const coaches = [-29, -11, 12, 30]
 for (const x of coaches) part(terminal, x, -10, 4.6, 14.5, 4.65, -Infinity, -0.19)
-part(orchids, 0, 0, 46, 74, 10, 9.5)
+exterior(orchids, 0, 0, 46, 74, 10, 9.5)
 export const nursery: Pair[] = []
 for (const side of [-1, 1]) {
   for (let i = -3; i <= 3; i++) part(orchids, side * 22, i * 12, 0.5, 0.5, 9.5)
@@ -311,7 +327,7 @@ export const fernBeds = [
 ]
 for (const [x, z, w, d] of fernBeds) part(botanical, x, z, w, d, 0.54)
 part(playground, 10, 8, 8, 8, 3.1)
-part(playground, 10, 8, 9, 9, 7.4, 6.8)
+exterior(playground, 10, 8, 9, 9, 7.4, 6.8)
 for (const x of [6.5, 13.5]) for (const z of [4.5, 11.5]) part(playground, x, z, 0.35, 0.35, 6.8)
 for (let i = 0; i < 10; i++) part(playground, 10, 12.4 + 0.8 * i, 4, 0.8, 3.1 - 0.31 * i)
 for (let i = 0; i < 18; i++)
@@ -366,7 +382,7 @@ export const pontoons = [
   { ...plot(859, -146.8, 5, 1.5), y: lake.level + 0.25 },
   { ...plot(914, -146.8, 5, 1.5), y: lake.level + 0.25 },
 ]
-part(pavilion, 0, 0, 12, 12, 6.8, 6.3)
+exterior(pavilion, 0, 0, 12, 12, 6.8, 6.3)
 for (const x of [-5.3, 5.3]) for (const z of [-5.3, 5.3]) part(pavilion, x, z, 0.48, 0.48, 6.3)
 for (const s of [-1, 1]) {
   part(pavilion, s * 4.85, 0, 0.88, 3.88, 1.2)
@@ -405,7 +421,7 @@ part(circle, 0, 0, 4.12, 4.12, 14.2)
 for (const item of furniture) {
   if (item.kind === "pergola") {
     for (const x of [-3.2, 3.2]) for (const z of [-1.8, 1.8]) part(item, x, z, 0.35, 0.35, 4.2)
-    part(item, 0, 0, 7.8, 5.1, 4.6, 4.2)
+    exterior(item, 0, 0, 7.8, 5.1, 4.6, 4.2)
   } else part(item, 0, 0, item.width, item.depth, item.height)
 }
 
@@ -418,7 +434,7 @@ for (const s of stops) {
     part(s, 0, 0, gallery ? 29 : 2.2, 29, 11.5, 8.45)
   } else if (s.id === "lion") part(s, 0, 0, 15, 13, 15)
   else {
-    part(s, 0, 0, s.width, s.depth, 6, 5.5)
+    exterior(s, 0, 0, s.width, s.depth, 6, 5.5)
     for (const side of [-1, 1])
       for (const end of [-1, 1])
         part(s, side * (s.width / 2 - 0.7), end * (s.depth / 2 - 0.7), 0.44, 0.44, 5.5)

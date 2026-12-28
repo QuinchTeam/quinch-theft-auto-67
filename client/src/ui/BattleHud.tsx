@@ -166,7 +166,7 @@ export const BattleHud = memo(function BattleHud({
       deaths = me.deaths
       if (respawned) controls.current?.reset()
       setWeapon(me.weapon)
-      setOnFoot(!me.car && !me.climbing && !me.ridingLift)
+      setOnFoot(!me.car && !me.ride && !me.climbing && !me.ridingLift)
       if (
         scores.length !== players.size ||
         scores.some(({ id, kills, deaths }) => {

@@ -1,6 +1,7 @@
 import { auditDistricts } from "./districts.js"
 import { auditLandscape } from "./landscape.js"
 import { auditManila } from "./manila.js"
+import { auditMall } from "./mall.js"
 import { auditRegions } from "./regions.js"
 import { auditSources } from "./sources.js"
 import { auditTrees } from "./trees.js"
@@ -20,6 +21,8 @@ const water = auditWater()
 console.log(`Water passed — ${water.sites} sites and ${water.meshes} meshes.`)
 const manila = auditManila()
 console.log(`Metro Manila passed — ${manila.sites} tiles and ${manila.meshes} sampled meshes.`)
+const mall = auditMall()
+console.log(`Mall of Asia passed — ${mall.sites} exhibits, ${mall.meshes} meshes and ${mall.signs} signs.`)
 const districts = [...auditDistricts(), ...auditRegions()]
 console.table(
   districts.map(({ name, entries, maxima, culled }) => ({

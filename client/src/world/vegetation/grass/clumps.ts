@@ -1,6 +1,7 @@
 import { fieldEdge, MILL, trailDistance } from "../../../../../shared/geography.js"
 import { rockyCoast } from "../../../../../shared/baguio/coast.js"
 import { sandWidth } from "../../../../../shared/province/relief.js"
+import { citySand } from "../../../../../shared/waterfront/dunes.js"
 import { fieldAt } from "../../../../../shared/province/crops.js"
 import { villageClearance } from "../../../../../shared/village.js"
 import { bank, inland, randomSequence, smooth, siteClearance } from "../../../../../shared/terrain.js"
@@ -249,7 +250,8 @@ export function meadowPatch(x: number, z: number, detail: Detail, software = fal
       pz = z + patchSize * (random() - 0.5)
     const turf = cityTurf(px, pz)
     if (turf === false || (fieldAt(px, pz)?.gap ?? 0) > 0.64) continue
-    const shore = inland(px, pz) - sandWidth(px, pz)
+    const coast = inland(px, pz)
+    const shore = coast - sandWidth(px, pz)
     if (shore < 5.6 + 12 * rockyCoast(px, pz)) continue
     const water = bank(px, pz)
     if (water < -0.36) continue
@@ -267,7 +269,7 @@ export function meadowPatch(x: number, z: number, detail: Detail, software = fal
       smooth(1.75, 3.75, Math.hypot(px, pz)) *
       smooth(-0.36, 0.27, water) *
       (border ? smooth(-0.42, 0.53, patch) : 1) *
-      groundCover *
+      groundCover * (1 - citySand(px, pz, coast)) *
       smooth(0.2, 1.3, trailDistance(px, pz))
     if (cover < 0.09) continue
     const y = ground(px, pz)

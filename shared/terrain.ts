@@ -33,6 +33,8 @@ import { metroClearance, metroGrade } from "./bgc/roads.js"
 import { manilaClearance, manilaGrade } from "./metro/roads.js"
 import { crossingAt, sideWidth } from "./metro/crossings.js"
 import { waterfrontClearance, waterfrontGrade } from "./waterfront/survey.js"
+import { bayGrade, estateEdge } from "./moa/site.js"
+import { citySand } from "./waterfront/dunes.js"
 import { footpathGrade, mayon, provinceRelief, provinceBed, sandWidth } from "./province/relief.js"
 import { channel, streams, taal, watercourse, type Watercourse } from "./province/water.js"
 import { ruralRoad, roadGrade, abutment } from "./province/roads.js"
@@ -192,7 +194,7 @@ function landHeight(x: number, z: number, shore: number, course: Watercourse | u
   const planned = metroGrade(x, z, base)
   const grade = ashGrade(x, z, base + (planned - base) * smooth(16, 54, shore) * smooth(0, 22, edge))
   const city = manilaGrade(x, z, approachGrade(x, z, grade), shore)
-  const district = waterfrontGrade(x, z, city, shore)
+  const district = bayGrade(x,z,waterfrontGrade(x, z, city, shore),shore)
   const link = crossingAt(x, z, 18)
   if (!link) return district
   const across = Math.abs(z - link.z) - sideWidth(link)
@@ -238,7 +240,7 @@ type Cell = { trees: Trunk[]; boulders: Rock[] }
 const cells = new Map<number, Cell>()
 const empty: Cell = { trees: [], boulders: [] }
 const cell = (n: number) => Math.floor(n / 32)
-const key = (i: number, j: number) => i + j * 128
+const key = (i: number, j: number) => i + j * 256
 
 // Insert into every cell within spacing distance so each movement query reads just one bucket.
 function index(x: number, z: number, insert: (bucket: Cell) => void) {
@@ -256,6 +258,7 @@ export function nearby(x: number, z: number) {
 }
 
 export function siteClearance(x: number, z: number, coast?: number) {
+  if ((z > 1540 || x > 2230) && citySand(x,z,coast ?? inland(x,z)) > 0.81) return -1
   if (
     x < 130 &&
     z < 780 &&
@@ -277,6 +280,7 @@ export function siteClearance(x: number, z: number, coast?: number) {
     metroClearance(x, z),
     manilaClearance(x, z),
     waterfrontClearance(x, z),
+    estateEdge(x, z),
     crossingAt(x, z, 7) ? -1 : Infinity,
   )
 }
@@ -363,6 +367,12 @@ function plantTrees() {
       if (Math.max(-x, z) < ORIGINAL_RADIUS + 5 || manilaClearance(x, z) < 9 || crossingAt(x, z, 12)) continue
       if (chance < 0.51 + 0.39 * noise(x, z, 112) + 0.2 * noise(x, z, 38)) plant(x, z)
     }
+  // Stagger windbreaks on the two newly reclaimed shoulders of the mall.
+  const breeze = randomSequence(98278)
+  for (let u=1880;u<2400;u+=12) for(let v=560;v<1810;v+=12) {
+    const x=u+12*breeze(),z=v+12*breeze(),chance=breeze()
+    if(estateEdge(x,z)>9 && chance<.41+.38*noise(x,z,62)) plant(x,z)
+  }
   // Preserve open farmland between stands. Along the forest headwaters
   // and coastal ridges the canopies close over the footpaths.
   const forest = randomSequence(971641)

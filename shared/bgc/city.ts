@@ -14,10 +14,11 @@ import {
 import { doorWidth, lobbyHeight, plans } from "./interiors.js"
 import { cityY } from "./roads.js"
 import { estateSolids } from "./estates.js"
+import { condominium, grandSolids, grandTower } from "./condo.js"
 import { fordMarkers, highwayRails, motorwaySigns, ridgeBoards, streetItems } from "./streetscape.js"
 
 export const metroSolids: Solid[] = [...estateSolids]
-function solid(r: Rectangle, y: number, bottom = -Infinity, climb = false) {
+function solid(r: Rectangle, y: number, bottom = -Infinity, climb = false): Solid {
   const s = { ...r, y, bottom, climb }
   metroSolids.push(s)
   return s
@@ -33,7 +34,7 @@ function tower(b: BuildingBGC) {
   const parts: Tier[] = []
   const add = (x: number, z: number, w: number, d: number, start: number, end: number) => {
     const p = worldPoint(b, x, z)
-    solid(plot(p.x, p.z, w, d, b.angle), cityY + end, cityY + start)
+    solid(plot(p.x, p.z, w, d, b.angle), cityY + end, cityY + start, true)
     parts.push({ x, z, w, d, start, end })
   }
   const w = b.width,
@@ -41,7 +42,9 @@ function tower(b: BuildingBGC) {
     low = b.podium,
     top = b.height
   if (top === low) return parts
-  if (b === meridian) {
+  if (b === condominium) {
+    add(grandTower.x, grandTower.z, grandTower.w, grandTower.d, low, top)
+  } else if (b === meridian) {
     add(0, 0, 58, 48, low, top - 1)
     add(0, 0, 60, 50, top - 1, top)
   } else if (
@@ -76,8 +79,12 @@ function tower(b: BuildingBGC) {
 export const liftShaft = plot(lift.x, lift.z, 7.8, 6.2)
 for (const b of buildingsBGC) {
   stacks.set(b, tower(b))
+  if (b === condominium) {
+    metroSolids.push(...grandSolids)
+    continue
+  }
   if (!b.open) {
-    solid(b, cityY + b.podium)
+    solid(b, cityY + b.podium, -Infinity, true)
     continue
   }
   function part(x: number, z: number, w: number, d: number, h: number) {
@@ -86,7 +93,7 @@ for (const b of buildingsBGC) {
   }
   const w = b.width,
     d = b.depth
-  solid(b, cityY + b.podium, cityY + lobbyHeight)
+  solid(b, cityY + b.podium, cityY + lobbyHeight, true).climbBase = cityY
   part(0, d / 2 - 0.25, w, 0.5, lobbyHeight)
   for (const s of [-1, 1]) {
     part(s * (w / 2 - 0.25), 0, 0.5, d, lobbyHeight)

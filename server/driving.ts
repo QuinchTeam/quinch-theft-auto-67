@@ -2,14 +2,17 @@ import { Car, type WorldState, type Player } from "./state.js"
 import { blocked, blockedByTerrain, canStand, canStep, insideWorld, type Point } from "../shared/world.js"
 import { elevation } from "../shared/terrain.js"
 import { afloat, FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
-import { deckHeight, streetDeck } from "../shared/surfaces.js"
+import { deckHeight, radius, streetDeck } from "../shared/surfaces.js"
+import { estateEdge } from "../shared/moa/site.js"
+import { mallBays } from "../shared/moa/boulevard.js"
 import { bridgeAt, roadStation, ruralRoad } from "../shared/province/roads.js"
-import { soffitOf, surfaceOf } from "../shared/baguio/city.js"
+import { soffitOf, surfaceOf, type Solid } from "../shared/baguio/city.js"
 import { crossingAt } from "../shared/metro/crossings.js"
 import { flyoverAt, isManilaDeck, type ManilaDeck } from "../shared/metro/transit.js"
 import { manilaClearance, manilaLanes, manilaRoad, avenueX, streetZ } from "../shared/metro/roads.js"
-import { lotDistance, overlaps, worldPoint } from "../shared/plots.js"
+import { lotDistance, overlaps, worldPoint, type Rectangle } from "../shared/plots.js"
 import { nearbyStructures } from "../shared/passages.js"
+import { matSolids, riverPollution } from "../shared/smokey/river.js"
 import { roads } from "../shared/streets.js"
 import { streetDistance } from "../shared/village.js"
 import { along, lanes, climb, closestRoute, kennonLength, type Lane } from "../shared/baguio/roads.js"
@@ -29,25 +32,40 @@ import {
 import {
   carBody,
   carPaint,
+  carSeats,
   driveStep,
   footBrake,
   freeRoll,
   boardingCar,
+  vacantSeat,
   chassisY,
   insideCar,
   topSpeed,
   wheelbase,
   type CarPose,
+  type CarSeat,
   type Pedals,
 } from "../shared/driving.js"
 import { feet } from "./movement.js"
 import { estateParking } from "../shared/bgc/estates.js"
 
+// Floating refuse supports a swimmer but gives way beneath a car. Concrete
+// structures, trees and rocks in the same reach still stop the chassis.
+function floatingMat(x: number, z: number) {
+  let top = -Infinity
+  if (riverPollution(x, z) > 0) {
+    for (const s of nearbyStructures(x, z)) {
+      if (matSolids.has(s) && lotDistance(s, x, z) <= radius) top = Math.max(top, s.y)
+    }
+  }
+  return top
+}
+
 function navigable(x: number, z: number, y: number, flying: boolean) {
   const ground = elevation(x, z)
   // Overlapping concrete levels are checked against the full chassis in
   // roadClear. A point on a sloped ramp can lie above the centre axle.
-  if (manilaClearance(x, z) < 12 || crossingAt(x, z, 3) || bridgeAt(x, z))
+  if (estateEdge(x,z) < 3 || manilaClearance(x, z) < 12 || crossingAt(x, z, 3) || bridgeAt(x, z) || floatingMat(x,z) > -Infinity)
     return insideWorld(x, z) && !blockedByTerrain(x, z, y - ground)
   const deck = deckHeight(x, z)
   // A raised platform can have a solid edge. A natural hillside or a
@@ -67,6 +85,17 @@ const samplePoints = [
   [0.93, 0],
 ]
 
+// A tilted ceiling can clear the axle while cutting through the nose.
+// Project both chassis axes onto the slope to include a turning corner.
+function lowestSoffit(s: Solid, car: Rectangle) {
+  const center = soffitOf(s, car.x, car.z)
+  if (!s.slope || !s.slab) return center
+  const across = Math.abs(s.cos * car.cos + s.sin * car.sin)
+  const along = Math.abs(s.sin * car.cos - s.cos * car.sin)
+  const reach = (car.width * across + car.depth * along) / 2
+  return Math.max(s.bottom, center - Math.abs(s.slope) * reach)
+}
+
 // Test the swept chassis, including corners, against the same walls, railings,
 // bridge decks, planted trunks and parked scenery the walking simulation uses.
 export function roadClear(p: CarPose, world: WorldState, ignore?: Car, flightY?: number) {
@@ -75,8 +104,9 @@ export function roadClear(p: CarPose, world: WorldState, ignore?: Car, flightY?:
   if (!ignore && y <= waterLevel(p.x, p.z) - FLOAT_DEPTH) return false
   if (!navigable(p.x, p.z, y, flightY !== undefined)) return false
   for (const s of nearbyStructures(p.x, p.z)) {
+    if (s.bottom >= y + 1.62 || matSolids.has(s)) continue
     if (
-      soffitOf(s, p.x, p.z) < y + 1.62 &&
+      lowestSoffit(s, r) < y + 1.62 &&
       surfaceOf(s, p.x, p.z) > y + (s.slope ? 0.5 : 0.32) &&
       overlaps(r, s, 0.06)
     )
@@ -91,7 +121,7 @@ export function roadClear(p: CarPose, world: WorldState, ignore?: Car, flightY?:
       return false
   }
   for (const traveler of world.players.values()) {
-    if (traveler.car || traveler.ridingLift || lotDistance(r, traveler.x, traveler.z) > 0.33) continue
+    if (traveler.car || traveler.ridingLift || (traveler.ride && traveler.rideSeat >= 0) || lotDistance(r, traveler.x, traveler.z) > 0.33) continue
     if (Math.abs(feet(traveler) - y) < 1.85) return false
   }
   for (const [u, v] of samplePoints) {
@@ -234,11 +264,15 @@ export function populate(world: WorldState, random = Math.random) {
   shoulder(-549, -45, 11, -1) // Sierra market
   shoulder(-451, -253, 10, 1) // Windmill
   shoulder(-206, 305, 15, -1) // Watchtower
+  for (const bay of mallBays) insert(bay, bay.yaw, true)
 }
 function netAxis(axis: unknown) {
   return typeof axis === "number" && Number.isFinite(axis) ? Math.max(-1, Math.min(1, axis)) : 0
 }
 function paved({ x, y, z }: Car) {
+  // Use the road surface under the wheels, including B1 and the sloped
+  // garage ramps. The reclamation also includes unpaved beach terrain.
+  if (estateEdge(x, z) <= 0 && Math.abs(streetDeck(x, z, y) - y) < 0.3) return true
   if (x < 125 && z < 762 && ruralRoad(x, z).gap < 0.6) return true
   if (crossingAt(x, z) || manilaRoad(x, z, true).gap < 0.6) return true
   // The curved interchanges and loading quays extend beyond the mapped
@@ -260,12 +294,16 @@ function paved({ x, y, z }: Car) {
 }
 function clearExit(p: Point, c: Car, world: WorldState) {
   const seat = afloat(c.x, c.z, chassisY(c.x, c.z, c.y))
-  const y = afloat(p.x, p.z, chassisY(p.x, p.z, seat))
-  if (y > seat + 0.67) return false
+  const mat = floatingMat(p.x, p.z)
+  const y = Math.max(mat, afloat(p.x, p.z, chassisY(p.x, p.z, seat)))
+  if (y > seat + (mat === y ? FLOAT_DEPTH + 0.2 : 0.67) || y < seat - 1.1) return false
   for (const t of [0.45, 0.6, 0.75, 0.9, 1]) {
     const x = c.x + (p.x - c.x) * t,
       z = c.z + (p.z - c.z) * t
-    if (streetDeck(x, z, seat) > -Infinity ? !canStep(x, z, seat) : !canStand({ x, z })) return false
+    const raft = floatingMat(x, z)
+    if (raft > -Infinity || streetDeck(x, z, seat) > -Infinity) {
+      if (!canStep(x, z, Math.max(seat, raft))) return false
+    } else if (!canStand({ x, z })) return false
   }
   for (const o of world.cars.values()) if (Math.abs(o.y - y) < 2 && insideCar(p, o, 0.38)) return false
   for (const other of world.players.values())
@@ -273,8 +311,12 @@ function clearExit(p: Point, c: Car, world: WorldState) {
       return false
   return true
 }
-export function exitPoint(c: Car, world: WorldState) {
+export function exitPoint(c: Car, world: WorldState, seat?: CarSeat) {
   const r = carBody(c)
+  if (seat) {
+    const door = worldPoint(r, Math.sign(seat.x) * 1.92, seat.z)
+    if (clearExit(door, c, world)) return door
+  }
   for (const [u, v] of [
     [-1.92, 0],
     [1.92, 0],
@@ -430,26 +472,35 @@ export class Fleet {
   enter(id: string, p: Player) {
     const c = boardingCar(this.world.cars.values(), p)
     if (!c) return false
+    const seat = vacantSeat(c)
+    if (!seat) return false
     const code = Array.from(this.world.cars.entries()).find(([, v]) => v === c)![0]
     p.car = code
-    c.driver = id
-    c.y = chassisY(c.x, c.z, c.y)
-    c.exiting = false
-    this.seat(p, c)
+    p.leavingCar = false
+    c[seat.key] = id
+    if (seat.key === "driver") c.y = chassisY(c.x, c.z, c.y)
+    this.seat(p, c, seat)
     return true
   }
-  private seat(p: Player, c: Car) {
-    p.x = c.x
-    p.z = c.z
+  private seat(p: Player, c: Car, seat: CarSeat) {
+    const point = worldPoint(carBody(c), seat.x, seat.z)
+    p.x = point.x
+    p.z = point.z
     p.yaw = c.yaw
-    p.lift = c.y - elevation(c.x, c.z)
+    p.lift = c.y - elevation(p.x, p.z)
     p.sprint = p.aiming = false
     p.stance = "stand"
     p.jump = 0
   }
   input(id: string, p: Player, data: Record<string, unknown>) {
     const c = this.world.cars.get(p.car)
-    if (!c || c.driver !== id) return
+    if (!c) return
+    if (c.driver !== id) {
+      // Passengers can request or cancel a stop-side exit. Their movement,
+      // brake, menu and combat inputs must never reach the pedals.
+      if (data.action === "ride") p.leavingCar = !p.leavingCar
+      return
+    }
     if (data.action === "ride") {
       c.exiting = true
       return
@@ -469,21 +520,40 @@ export class Fleet {
   }
   release(id: string, p: Player, disconnect = false) {
     const c = this.world.cars.get(p.car)
-    if (!c || c.driver !== id) return
-    const q = exitPoint(c, this.world)
+    if (!c) return false
+    const seat = carSeats.find((s) => c[s.key] === id)
+    if (!seat) return false
+    const q = exitPoint(c, this.world, seat)
     if (!q && !disconnect) {
-      c.exiting = false
-      return
+      if (seat.key === "driver") c.exiting = false
+      p.leavingCar = false
+      return false
     }
-    const point = q ?? c
-    p.x = point.x
-    p.z = point.z
-    p.lift = chassisY(point.x, point.z, c.y) - elevation(point.x, point.z)
+    if (q) {
+      p.x = q.x
+      p.z = q.z
+      p.lift = Math.max(chassisY(q.x, q.z, c.y), floatingMat(q.x, q.z)) - elevation(q.x, q.z)
+    }
+    p.leavingCar = false
     p.car = ""
-    c.driver = ""
-    if (!c.airborne) c.speed = c.steer = 0
-    c.braking = c.exiting = false
+    c[seat.key] = ""
     this.pedals.delete(id)
+    if (seat.key === "driver") {
+      if (!c.airborne) c.speed = c.steer = 0
+      c.braking = c.exiting = false
+      // Hand off only the seat. The departing driver's input stays behind.
+      for (const next of carSeats) {
+        const rider = this.world.players.get(c[next.key])
+        if (!rider) continue
+        c.driver = c[next.key]
+        c[next.key] = ""
+        c.exiting = rider.leavingCar
+        rider.leavingCar = false
+        this.seat(rider, c, carSeats[0])
+        break
+      }
+    }
+    return !!q
   }
   step(dt: number) {
     this.time += dt
@@ -502,8 +572,16 @@ export class Fleet {
         if (!c.airborne) c.speed = c.steer = 0
         continue
       }
-      this.seat(p, c)
-      if (c.exiting && !c.airborne && c.speed === 0) this.release(c.driver, p)
+      const stopped = !c.airborne && c.speed === 0
+      for (const seat of carSeats) {
+        const id = c[seat.key]
+        const rider = id && this.world.players.get(id)
+        if (!rider) continue
+        this.seat(rider, c, seat)
+        if (stopped && rider.leavingCar) this.release(id, rider)
+      }
+      // Resolve passengers first so an exiting rider never takes the wheel.
+      if (c.exiting && stopped) this.release(c.driver, p)
     }
   }
 }

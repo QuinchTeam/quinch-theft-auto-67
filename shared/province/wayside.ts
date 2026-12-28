@@ -101,9 +101,13 @@ export const lookouts = viewpoints.map((p) => {
       const sail = part(b, 4.51 * t, -2.3, 5.6, 9.02 / 8, 4.18, 3.37, Math.PI / 2)
       sail.slope = (0.57 * t) / 2.8
       sail.slab = 0.18
+      sail.climb = true
+      sail.climbBase = b.y
     }
   } else {
     const roof = part(b, 0, -2.3, 8.94, 5.61, p.canopy === "nipa" ? 3.61 : 3.79, 3.38)
+    roof.climb = true
+    roof.climbBase = b.y
     if (p.canopy === "nipa") roof.ridge = 1.78
   }
   return { ...b, rise, legs }
@@ -115,6 +119,8 @@ export const shelters = waitingSheds.map((p, i) => {
   part(b, 0, 1.29, 6.86, 0.24, 2.79, -0.06)
   part(b, 0, 0.69, 4.9, 0.72, 0.86, -0.03)
   const roof = part(b, 0, 0, p.width + 0.38, p.depth + 0.45, 3.12, 2.83)
+  roof.climb = true
+  roof.climbBase = p.y
   if (b.variant === 2) roof.ridge = 0.75
   for (const s of [-1, 1]) part(b, s * 3.32, -1.2, 0.18, 0.18, 2.91, -0.06)
   return b

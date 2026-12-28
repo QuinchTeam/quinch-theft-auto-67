@@ -14,6 +14,8 @@ import { metroDestinations } from "./bgc-map.js"
 import { mountainStops } from "./smokey-map.js"
 import { crossRiverRoute } from "./metro-routes.js"
 import { beachPark, provinceRoute } from "./province-map.js"
+import { globe } from "../../../../shared/moa/site.js"
+import { mallDestinations, mallEntry } from "./mall-directory.js"
 
 // Two signed itineraries from Camp. Keep the route on the road even when a
 // pin is inside a building or on the pedestrian part of High Street.
@@ -104,8 +106,20 @@ const provinceLinks = {
     ...mountainStops.map(({ name }) => [name, routes.get(name)!] as const),
   ]),
 }
-export function routeFor(pin: string, me: Point) {
+const bayRoutes = new WeakMap<Point[], Point[]>()
+const rotundaLane = Array.from({length: 17}, (_, i) => ({
+  x: globe.x - globe.radius * Math.cos(Math.PI * i / 16),
+  z: globe.z - globe.radius * Math.sin(Math.PI * i / 16),
+}))
+
+export function routeFor(pin: string, me: Point): Point[] | undefined {
   if (!pin) return
+  if (mallDestinations.has(pin)) {
+    const approach = routeFor("BGC", me)
+    if (!approach) return
+    if (!bayRoutes.has(approach)) bayRoutes.set(approach, [...approach, centre, ...rotundaLane, mallEntry])
+    return bayRoutes.get(approach)
+  }
   const cityPin = pin === "BGC" ? centre : metroDestinations.get(pin)
   const provincial = provinceRoute(pin, me, provinceLinks, cityPin)
   if (provincial) return provincial

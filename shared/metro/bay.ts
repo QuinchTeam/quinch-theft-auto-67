@@ -52,7 +52,14 @@ function site(
 }
 function part(s: BaySite, x: number, z: number, w: number, d: number, height: number, base = 0) {
   const p = worldPoint(s, x, z)
-  baySolids.push({ ...plot(p.x, p.z, w, d, s.angle), y: s.y + height, bottom: s.y + base })
+  const body: Solid = { ...plot(p.x, p.z, w, d, s.angle), y: s.y + height, bottom: s.y + base }
+  baySolids.push(body)
+  return body
+}
+function roof(...args: Parameters<typeof part>) {
+  const body = part(...args)
+  body.climb = true
+  body.climbBase = args[0].y
 }
 function slab(s: BaySite) {
   const name =
@@ -84,7 +91,7 @@ function rail(s: BaySite, x: number, z: number, length: number, angle = 0) {
 function shelter(x: number, z: number, angle: number, variant: number) {
   const s = site("canopy", x, z, 12, 7, angle, variant)
   for (const i of [-1, 1]) for (const j of [-1, 1]) part(s, i * 4.75, j * 2.5, 0.34, 0.34, 4.6)
-  part(s, 0, 0, 12, 7, 5.3, 3.52)
+  roof(s, 0, 0, 12, 7, 5.3, 3.52)
 }
 function seat(x: number, z: number, angle: number) {
   part(site("seat", x, z, 2.5, 0.65, angle), 0, 0, 2.5, 0.65, 0.89)
@@ -108,7 +115,7 @@ for (const i of [-1, 1]) part(barrier, i * 11, 0, 1.5, 1.5, 8)
 part(barrier, 0, 0, 25, 2, 8.4, 6)
 const tower = site("lookout", -1669, 1335, 10, 10, Math.PI / 2)
 part(tower, 0, 0, 4.9, 4.9, 15)
-part(tower, 0, 0, 9, 9, 21.4, 14)
+roof(tower, 0, 0, 9, 9, 21.4, 14)
 for (const [x, z, angle] of [
   [-1728, 1317, 0],
   [-1704, 1317, 0],
@@ -205,7 +212,7 @@ for (const [i, u] of [-28, -12, 12, 28].entries()) {
   const s = site("fishmonger", p.x, p.z, 9, 7, angle, i)
   part(s, 0, 0.42, 7.58, 4.96, 3.08)
   part(s, 0, -2.35, 7.72, 0.92, 1.2)
-  part(s, 0, 0, 9, 7, 4.5, 3)
+  roof(s, 0, 0, 9, 7, 4.5, 3)
   part(s, -3, -3.39, 1.4, 0.86, 0.81)
 }
 for (const [i, u] of [-32, -2, 28].entries()) {

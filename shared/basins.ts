@@ -1,6 +1,7 @@
 import { landmarks } from "./baguio/grade.js"
 import { baleteRootHeight } from "./balete.js"
 import { cityY, highStreet, skyline } from "./bgc/roads.js"
+import { grandPool } from "./bgc/condo.js"
 import { smooth } from "./geography.js"
 import { places } from "./places.js"
 
@@ -69,6 +70,8 @@ export const raisedPools = Object.values(upperBowls)
   .sort((a, b) => b.level - a.level)
 
 export function basinAt(x: number, z: number, height = -Infinity) {
+  // The pool sits on solid podium with no room or walkable route beneath it.
+  if (inside(grandPool, x, z)) return grandPool
   if (x > 900 && x < 1690 && z > 510 && z < 846) {
     for (const site of skyline.nearby.near(x, z)) {
       if (site.pool && inside(site.pool, x, z)) return site.pool

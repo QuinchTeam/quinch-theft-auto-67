@@ -36,12 +36,14 @@ for (const lot of manilaLots) {
     climb = false,
   ) {
     const p = worldPoint(b, x, z)
-    manilaSolids.push({ ...plot(p.x, p.z, w, d, b.angle + angle), y: b.y + top, bottom: b.y + bottom, climb })
+    const solid: Solid = { ...plot(p.x, p.z, w, d, b.angle + angle), y: b.y + top, bottom: b.y + bottom, climb }
+    manilaSolids.push(solid)
+    return solid
   }
   const w = b.width,
     d = b.depth
   if (!residential) {
-    part(0, 0, w, d, b.podium, b.open ? lobby : -Infinity, 0, true)
+    part(0, 0, w, d, b.podium, b.open ? lobby : -Infinity, 0, true).climbBase = b.y
     for (const shaft of stack(b))
       for (const p of stackFootprint(b, shaft)) part(p.x, p.z, p.w, p.d, p.end, p.start, p.angle, true)
   }
@@ -64,7 +66,9 @@ for (const p of streetProps) {
     // The open counter is only waist-high. A shot can pass above it.
     const piece = (offset: number, w: number, d: number, base: number, h: number) => {
       const { x, z } = worldPoint(p, 0, offset)
-      manilaSolids.push({ ...plot(x, z, w, d, p.angle), bottom: p.y + base, y: p.y + base + h })
+      const solid: Solid = { ...plot(x, z, w, d, p.angle), bottom: p.y + base, y: p.y + base + h }
+      manilaSolids.push(solid)
+      return solid
     }
     piece(-1.21, p.width, 1.26, 0, 1.08)
     piece(1.85, p.width, 0.58, 0, p.height)
@@ -72,7 +76,9 @@ for (const p of streetProps) {
       const { x, z } = worldPoint(p, s * 3.61, 0)
       manilaSolids.push({ ...plot(x, z, 0.29, p.depth, p.angle), bottom: p.y, y: p.y + p.height })
     }
-    piece(0, p.width, p.depth, 3.37, 1.33)
+    const roof = piece(0, p.width, p.depth, 3.37, 1.33)
+    roof.climb = true
+    roof.climbBase = p.y
     continue
   }
   if (p.kind === "dining" && p.id % 2 === 0) {
@@ -89,6 +95,8 @@ for (const p of streetProps) {
       ...plot(p.x, p.z, p.width + 0.32, p.depth + 0.32, p.angle),
       y: p.y + 2.78,
       bottom: p.y + 2.55,
+      climb: p.kind === "stall",
+      climbBase: p.y,
     })
 }
 for (const t of manilaTrees)

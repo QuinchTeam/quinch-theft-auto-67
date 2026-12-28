@@ -5,12 +5,17 @@ import {
   POND,
   SUMMIT,
   TOWER,
+  swimBoundary,
   villageEntry,
   trails,
   trailWidth,
 } from "../../../../shared/geography.js"
-import { surveyedElevation, inland, randomSequence, trees } from "../../../../shared/terrain.js"
-import { availableCar } from "../../../../shared/driving.js"
+import { surveyedElevation, inland, randomSequence, trees, elevation } from "../../../../shared/terrain.js"
+import { estateEdge, mallX } from "../../../../shared/moa/site.js"
+import { byTheBay, floorNames, mallDestinations, mallEntry, mallLevel, mallView } from "./mall-directory.js"
+import { paintMall, paintMallGuide } from "./mall-map.js"
+import { mallOverlay } from "./mall-overlay.js"
+import { availableCar, seatCount } from "../../../../shared/driving.js"
 import { cityCenter, cityPins, destinations, districtMap, paintBaguio, paintGuide } from "./baguio-map.js"
 import { court, lots, walks, walkWidth } from "../../../../shared/village.js"
 import { harbor, roads as villageRoads } from "../../../../shared/streets.js"
@@ -21,6 +26,7 @@ import { paintPantalan } from "./pantalan-map.js"
 import { paintMetro } from "../../world/terrain/paving/bgc.js"
 import { paintManila } from "../../world/terrain/paving/manila.js"
 import { paintWaterfront } from "./waterfront-map.js"
+import { citySand } from "../../../../shared/waterfront/dunes.js"
 import { paintFields, paintProvince } from "../../world/terrain/paving/province.js"
 import { mayon, sandWidth } from "../../../../shared/province/relief.js"
 import { crater, watercourse, hotSpring } from "../../../../shared/province/water.js"
@@ -40,7 +46,7 @@ import { paintRoute, routeFor } from "./route-guide.js"
 const ink = "#123634",
   paper = "#fff2c5"
 const localRadius = 116
-export const islandMap = { x: 50, z: 430, radius: 1940 }
+export const islandMap = { x: 346, z: 430, radius: 2380 }
 const centre = islandMap
 const extent = islandMap.radius
 const sites = [
@@ -113,6 +119,12 @@ const sites = [
   },
   { point: metroCenter, name: "BGC", path: "M-11 10V-3H-6V10ZM-4 10V-8H-1V-12H2V-8H5V10ZM7 10V-6H11V10Z" },
   {
+    point: mallEntry,
+    name: mallEntry.name,
+    alias: "MOA",
+    path: "M-9 -5H9L11 9H-11ZM-5 -4V-6A5 5 0 0 1 5 -6V-4H3V-6A3 3 0 0 0-3 -6V-4Z",
+  },
+  {
     point: manilaCenter,
     name: "Metro Manila",
     left: true,
@@ -184,10 +196,13 @@ export const islandDestinations = [
   { name: "Baguio", x: 1220, z: -52 },
   { name: "Ridge Road", x: 1220, z: 475 },
   { name: "BGC", ...metroCenter },
+  mallEntry,
+  byTheBay,
   { name: "Metro Manila", ...manilaCenter },
   ...bridgeStops,
 ]
 const placesByName = new Map<string, Point>([
+  ...mallDestinations,
   ...destinations,
   ...metroDestinations,
   ...manilaDestinations,
@@ -205,6 +220,7 @@ export function pickIsland(u: number, v: number) {
   const crossing = crossingAt(x, z, 36)
   if (crossing) return crossing.name
   if (manilaClearance(x, z) <= 0) return "Metro Manila"
+  if (estateEdge(x, z) <= 0) return x > mallX + 295 ? byTheBay.name : mallEntry.name
   if (Math.abs(x - metroCenter.x) < 614 && Math.abs(z - metroCenter.z) < 453) return "BGC"
   return ""
 }
@@ -269,7 +285,10 @@ function* relief(size: number) {
       const shade = h > 0 ? Math.max(-43, Math.min(43, slope * 68)) - (line ? 16 : 0) : 0
       const k = (j * size + i) * 4,
         tint = shade + random() * 10 - 5
-      for (let channel = 0; channel < 3; channel++) image.data[k + channel] = base[channel] + tint
+      const dune = h > 0 ? citySand(x, z, coast) : 0
+      const strand = x < 180 ? [222, 222, 214] : [249, 241, 216]
+      for (let channel = 0; channel < 3; channel++)
+        image.data[k + channel] = base[channel] * (1 - dune) + dune * strand[channel] + tint
       image.data[k + 3] = 255
       previous = above[i] = h
     }
@@ -326,6 +345,7 @@ function landscape() {
   paintMetro(brush, true)
   paintManila(brush, true)
   paintWaterfront(brush)
+  paintMall(brush)
   for (const { z, width, walk } of riverLinks) {
     const span = [
       [
@@ -338,6 +358,20 @@ function landscape() {
     roads(brush, span, 2.8, "#ffd386")
   }
   paintSmokey(brush)
+  brush.save()
+  brush.beginPath()
+  for (let i = 0; i <= 4096; i++) {
+    const p = swimBoundary((i * Math.PI) / 2048)
+    brush.lineTo(p.x, p.z)
+  }
+  brush.setLineDash([24, 23])
+  brush.strokeStyle = "#0d4158bc"
+  brush.lineWidth = 10
+  brush.stroke()
+  brush.strokeStyle = "#cff6eb"
+  brush.lineWidth = 5
+  brush.stroke()
+  brush.restore()
   brush.resetTransform()
 
   // Roads, trees, coastline fixtures and buildings are sharp immediately.
@@ -410,9 +444,9 @@ function symbol(
     const dx = site.left ? -24 : 24
     ctx.strokeStyle = ink
     const dy = 7 - (site.lift ?? 0)
-    ctx.strokeText(site.name, dx, dy)
+    ctx.strokeText(site.alias ?? site.name, dx, dy)
     ctx.fillStyle = paper
-    ctx.fillText(site.name, dx, dy)
+    ctx.fillText(site.alias ?? site.name, dx, dy)
   }
   ctx.restore()
 }
@@ -430,6 +464,8 @@ export function createMap(
   let lastRoute: Point[] | undefined
   let lastManilaRoute: Point[] | undefined
   const guides = new Map<string, HTMLCanvasElement>()
+  const inside = mallOverlay()
+  let lastFloor = -1
   let lastPage = 0
   let last = 0
   return (facingYaw: number, now: number) => {
@@ -443,8 +479,15 @@ export function createMap(
     if (!me) return
     last = now
     const chartName = canvas.dataset.map
-    const district = chartName === "baguio" || chartName === "bgc" || chartName === "manila"
-    const view = chartName === "bgc" ? metroView : chartName === "manila" ? manilaView : districtMap
+    const moa = chartName === "moa"
+    const district = chartName === "baguio" || chartName === "bgc" || chartName === "manila" || moa
+    const view = moa
+      ? mallView
+      : chartName === "bgc"
+        ? metroView
+        : chartName === "manila"
+          ? manilaView
+          : districtMap
     const full = district || canvas.dataset.map === "island"
     const focus = district ? view : full ? centre : me
     const size = canvas.width,
@@ -453,16 +496,24 @@ export function createMap(
     const px = (x: number) => size / 2 + (x - focus.x) * scale
     const py = (z: number) => size / 2 - (z - focus.z) * scale
     const selected = canvas.dataset.destination ?? ""
-    const route = routeFor(selected, me)
+    const inMall = estateEdge(me.x, me.z) <= 0
+    const here = inMall ? mallLevel(elevation(me.x, me.z) + me.lift) : 1
+    const floor = moa ? Number(canvas.dataset.mallFloor ?? 1) : here
+    const target = mallDestinations.get(selected)
+    const route = target && (moa || (!full && inMall)) ? undefined : routeFor(selected, me)
     // Keep off-map pins clear of the stamp book and numbered shop index.
-    const mapTop = chartName === "bgc" ? 101 : chartName === "manila" ? 142 : 0
-    const mapBottom = chartName === "bgc" ? 812 : chartName === "manila" ? 875 : size
+    const mapTop = moa ? 93 : chartName === "bgc" ? 101 : chartName === "manila" ? 142 : 0
+    const mapBottom = moa ? 907 : chartName === "bgc" ? 812 : chartName === "manila" ? 875 : size
     const edgeRatio = (dx: number, dy: number, pad: number) => {
       const spaceY = dy < 0 ? size / 2 - mapTop : mapBottom - size / 2
       return Math.min(1, (size / 2 - pad) / Math.abs(dx), (spaceY - pad) / Math.abs(dy))
     }
     const labelSize = full ? Math.min(36, Math.max(23, Math.round((12 * size) / canvas.clientWidth))) : 0
     if (district) {
+      if (moa && floor !== lastFloor) {
+        lastFloor = floor
+        guides.delete("moa")
+      }
       const page = Number(canvas.dataset.stamps) || 0
       if (lastPage !== page) {
         lastPage = page
@@ -472,7 +523,8 @@ export function createMap(
       if (!guide || (chartName === "manila" && route !== lastManilaRoute)) {
         const chart = guide?.getContext("2d") ?? layer(1024)
         terrain.paint(chart, focus, radius)
-        if (chartName === "bgc") paintMetroGuide(chart, page)
+        if (moa) paintMallGuide(chart, floor)
+        else if (chartName === "bgc") paintMetroGuide(chart, page)
         else if (chartName === "manila") {
           // Draw the route over the roads, beneath the labels and pins.
           lastManilaRoute = route
@@ -499,6 +551,7 @@ export function createMap(
       ctx.fillStyle = "#17566f"
       ctx.fillRect(0, 0, size, size)
       terrain.paint(ctx, me, radius)
+      if (inMall) inside.nearby(ctx, floor, px, py, scale)
       if (route) paintRoute(ctx, route, px, py, false)
       for (const site of nearbySites) {
         const x = px(site.point.x),
@@ -507,7 +560,8 @@ export function createMap(
       }
     }
 
-    let destination = placesByName.get(selected)
+    if (moa || (!full && inMall)) inside.directions(ctx, me, here, floor, selected, full, px, py)
+    let destination = moa && target && target.floor !== floor ? undefined : placesByName.get(selected)
     let nearest = Infinity
     if (!full || selected === carPin) {
       for (const car of room.state.cars.values()) {
@@ -555,8 +609,9 @@ export function createMap(
       ctx.strokeStyle = "#62ffde"
       ctx.stroke()
       if (!full) {
-        const label = distance + " m"
-        const tx = Math.max(42, Math.min(x, size - 42)),
+        const label = distance + " m" + (target && inMall ? " · " + floorNames[target.floor] : "")
+        const margin = target && inMall ? 69 : 42
+        const tx = Math.max(margin, Math.min(x, size - margin)),
           ty = y < 46 ? y + 39 : y - 19
         ctx.textAlign = "center"
         ctx.font = "bold 20px sans-serif"
@@ -570,7 +625,7 @@ export function createMap(
     }
 
     const metres = district ? 200 : full ? 500 : 50
-    const bottom = size - 18
+    const bottom = mapBottom - 18
     ctx.save()
     ctx.beginPath()
     ctx.moveTo(18, bottom - 8)
@@ -593,16 +648,32 @@ export function createMap(
     ctx.restore()
     for (const [id, friend] of players) {
       if (id === room.sessionId) continue
-      const dx = px(friend.x) - size / 2,
-        dy = py(friend.z) - size / 2
-      const ratio = edgeRatio(dx, dy, full ? 11 : 9)
+      const car = friend.car && room.state.cars.get(friend.car)
+      // One marker per GT. The local crew shares the player's heading arrow.
+      if (car && (friend.car === me.car || car.driver !== id)) continue
+      const count = car ? seatCount(car) : 1
+      const dx = px(car ? car.x : friend.x) - size / 2,
+        dy = py(car ? car.z : friend.z) - size / 2
+      const radius = count > 1 ? (full ? 15 : 12) : full ? 8 : 6
+      const ratio = edgeRatio(dx, dy, radius + 3)
+      const x = size / 2 + ratio * dx,
+        y = size / 2 + ratio * dy
       ctx.beginPath()
-      ctx.arc(size / 2 + ratio * dx, size / 2 + ratio * dy, full ? 8 : 6, 0, Math.PI * 2)
+      ctx.arc(x, y, radius, 0, Math.PI * 2)
       ctx.strokeStyle = "#1c3444"
       ctx.lineWidth = 3
       ctx.stroke()
       ctx.fillStyle = "#fff0a3"
       ctx.fill()
+      if (count > 1) {
+        ctx.save()
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        ctx.font = `bold ${radius + 4}px sans-serif`
+        ctx.fillStyle = "#1c3444"
+        ctx.fillText(String(count), x, y + 1)
+        ctx.restore()
+      }
     }
     const home = sightings?.current.find((b) => b.mine)
     if (home) {

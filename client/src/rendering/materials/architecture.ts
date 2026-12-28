@@ -4,6 +4,8 @@ import { common, shader, vertex } from "../shaders.js"
 import { surface } from "../lighting.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../pixels.js"
 import { bendGardenLeaf, paintGardenLeaf } from "./garden.js"
+import { displayGlass, facadeFragment, facadeVertex } from "./fenestration.js"
+import { weathering } from "./weathering.js"
 
 export function architecture(scene: Scene, signColumns: number, signRows: number) {
   const material = shader(
@@ -19,7 +21,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     if(color.a==10.) {
       p.z+=.11*sin(p.x*2.6+p.z*1.5+p.y*3.2+time*2.8);
       p.x+=.045*cos(p.y*3.8+p.z+time*2.);
-    } else if(color.a>=${flight}.){
+    } else if(color.a>=${flight}.&&color.a<60.){
       // The tether is fixed at the spool and follows the tip in the same gust.
       float phase=floor(color.a)-${flight}.;
       float pull=fract(color.a)*4.;
@@ -41,6 +43,9 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       uv=(vec2(mod(slot,8.),floor(slot/8.))+.015+.97*color.rg)/vec2(8.,32.);
     }
     if(color.a==26.)uv=vec2(.005+.99*color.r,.876+.12*color.g);
+    vec2 boardUV=uv;
+    ${facadeVertex}
+    uv=boardUV;
     float finish=floor(color.a+.5);
     if(finish==${foliage}.||finish==${blossom}.){
       bendGardenLeaf(p.xyz,finish,color.a,uv);
@@ -53,6 +58,8 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       surface +
       pixelProjection +
       paintGardenLeaf +
+      weathering +
+      facadeFragment +
       `
   varying vec2 uv;
   uniform sampler2D signMap;
@@ -67,7 +74,23 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     vec2 pixel=floor(uv*23.)/23.;
     float grain=hash(pixel*23.)-.5;
     float glow=0.;
-    if (kind==${tile}. || kind==${masonry}.) {
+    if(kind>=60.){
+      vec2 plane=surfacePlane(vPosition);
+      vec4 flecks=texture2D(gardenPixels,plane/${tilePixels}.)-.5;
+      vec2 delta=pixelOffset(plane);
+      vec2 dx=dFdx(uv),dy=dFdy(uv);
+      vec2 bays=uv+dx*delta.x+dy*delta.y;
+      vec2 aa=max(vec2(.001),(abs(dx)+abs(dy))*.57);
+      vec3 wall=p+dFdx(vPosition)*delta.x+dFdy(vPosition)*delta.y;
+      vec2 metres=abs(n.x)>abs(n.z)?wall.zy:wall.xy;
+      paintFacade(kind,wall,n,bays,aa,flecks,length(p-cameraPosition),metres,col,glow);
+    } else if(kind==${displayGlass}.){
+      float rim=pow(1.-min(1.,abs(dot(normalize(cameraPosition-p),n))),3.);
+      // One lit pixel in sixteen head-on keeps the street displays clear.
+      screenGlass(.063,rim,grain);
+      col=mix(col,portalSky(p,n),.61+.23*rim)+vec3(.07,.12,.17)*rim;
+      glow=.56;
+    } else if (kind==${tile}. || kind==${masonry}.) {
       bool roof = kind==${tile}.;
       vec2 blocks = uv * (roof ? vec2(2.8,3.6) : vec2(1.64,3.15));
       blocks.x += .5 * mod(floor(blocks.y),2.);

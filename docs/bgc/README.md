@@ -10,14 +10,16 @@ Press **M**, select **Find the nearest car**, then close the map. At Camp, walk 
 
 | Input | What happens |
 | --- | --- |
-| **F** beside a car | Take the wheel. Press again to brake and step out on a clear side. |
+| **F** beside a car | Take the wheel or ride in an open passenger seat. Press again to exit. |
 | **W** | Accelerate up to 151 km/h on a level road. |
 | **A** and **D** | Steer. Steering tightens at low speeds. |
 | Release the pedals | Coast. Drag slows the car on level ground. A descent can add speed. |
 | **S** | Slow down, then keep holding to reverse. |
 | **B** | Apply the foot brake. This works even while holding **W**. |
 
-On a touchscreen, tap **Drive**. Use the directional pad and **Brake**, then tap **Exit car**. If there is no room to get out, move the car away from the obstruction and try again. The cars share the roads with other players. Collisions cause no damage. A server restart redistributes the cars.
+On a touchscreen, tap **Drive** or **Ride**. Each GT holds a driver and three passengers. The driver controls the directional pad and **Brake**. A moving passenger can tap **Exit at next stop** or press **F** to request a stop. Press again to cancel. When the driver leaves, the first remaining passenger takes the wheel.
+
+If there is no room to get out, move away from the obstruction and try again. Collisions cause no damage. A server restart redistributes the cars.
 
 [![The Island GT and its mint key](key.jpg)](key.jpg)
 
@@ -62,6 +64,12 @@ Pin **Meridian elevator** in the guide. Take the south entrance of Meridian One,
 Step out onto the [sky deck](rose.jpg), 320 m above sea level. The telescope looks south. Cross the compass rose to the north terrace and press **E** to launch the **Sky Parade**. All 288 drones fly for 40 seconds. Friends can watch from another rooftop or the mountain. Press **E** to leave the viewing mode. The elevator returns you to the lobby.
 
 ## Explore Skyline Hills and the coast
+
+In **BGC guide**, pin **Bonifacio Grand pool**. Enter from the south, take the lobby stairs and turn right at the top. Six submerged steps lead into the pool. The terrace has loungers and cabanas. Street-facing windows elsewhere in BGC reveal showrooms, cafés and dining rooms. Some displays sit behind closed glass.
+
+![The Bonifacio Grand pool deck above the street](grand.webp)
+
+Continue east to the Globe for the [Mall of Asia and SM by the Bay](../bay-city.md).
 
 Pin [Skyline Hills](../province/README.md#from-skyline-hills-to-the-beach) on the island map. Follow Fifth Avenue south, then climb the parkway to the guest driveway at number 28. Go north for the promenade, kiosks and white sand at **BGC Beach Park**. The green cycle lane follows the river opposite the working docks of Metro Manila.
 

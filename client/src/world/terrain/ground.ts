@@ -202,9 +202,9 @@ void main() {
   col = province(col,p,grain,patches,fleck,close);
   col = highland(col,p,grain,patches);
   col = lowland(col,p,grain);
+  col = waterfrontFinish(col,p,shore,grain,patches,fleck);
   col = metropolis(col,p,grain);
   col = wornTracks(col,p,grain);
-  col = waterfrontFinish(col,p,shore,grain,patches,fleck);
   float diffuse = dot(normal, sun);
   float light = smoothstep(-.25, 1., diffuse);
   col = sunlight(col, light * groundShade(paint)) * contact(paint);

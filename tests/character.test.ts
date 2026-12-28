@@ -17,6 +17,7 @@ import { CUT_COUNT, DRAW_MS, PUNCHES, strikeTiming, type Weapon } from "../share
 import { characters, defaultCharacter, isCharacter, type Character } from "../shared/characters.js"
 import { elevation } from "../shared/terrain.js"
 import { SPAWN } from "../shared/world.js"
+import { carSeats } from "../shared/driving.js"
 
 function rig(t: TestContext, weapon: Weapon, character: Character = defaultCharacter) {
   const engine = new NullEngine()
@@ -63,6 +64,31 @@ function poseTest(description: string, run: (equip: (weapon: Weapon) => ReturnTy
     test(character + " — " + description, (t) => run((weapon) => rig(t, weapon, character)))
   }
 }
+
+test("all characters fit the GT, holster their gear and recover their standing pose", (t) => {
+  const { avatar, player, at, pose } = rig(t, 3)
+  const standing = at(avatar.head).y
+  assert.ok(avatar.gun.isVisible)
+  for (const character of characters) {
+    for (const { x, z, key } of carSeats) {
+      for (let frame = 0; frame < 8; frame++)
+        avatar.sit(3 + frame / 60, 1 / 60, character, x, z, key === "driver" ? 0.24 : undefined)
+      const head = at(avatar.head)
+      assert.equal(avatar.character, character)
+      assert.ok(Math.abs(head.x - x) < 0.09 && Math.abs(head.z - z) < 0.11)
+      assert.ok(head.y > 1.17 && head.y < 1.28)
+      assert.ok(!avatar.gun.isVisible && !avatar.staff.isVisible && !avatar.stave.isVisible)
+      for (const hand of avatar.hands) {
+        const point = at(hand)
+        assert.ok(point.z > z + 0.23 && Math.abs(point.x - x) < 0.24)
+      }
+    }
+    player.character = character
+    pose(4)
+    assert.ok(Math.abs(at(avatar.head).y - standing) < 0.09)
+    assert.ok(avatar.gun.isVisible)
+  }
+})
 
 test("the roster accepts only exact character names and defaults older players to Shabu", () => {
   assert.equal(new Player().character, "Shabu")

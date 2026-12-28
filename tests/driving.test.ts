@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Fleet, populate, roadClear, exitPoint } from "../server/driving.js"
 import { estateDriveway } from "../shared/bgc/estates.js"
+import { mallBays } from "../shared/moa/boulevard.js"
 import { Simulation } from "../server/simulation.js"
 import { Car, Player, WorldState } from "../server/state.js"
 import {
@@ -34,6 +35,8 @@ import { FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
 import {
   boardingCar,
   carBody,
+  carSeats,
+  seatCount,
   carPaint,
   chassisY,
   driveStep,
@@ -130,6 +133,7 @@ test("Every parked GT fits a motor road or driveway, outside structures, sidewal
           const q = worldPoint(carBody(c), (a * bodyWidth) / 2, (b * bodyLength) / 2)
           assert.ok(
             estateDriveway(q.x, q.z) ||
+              mallBays.some(bay=>Math.abs(q.x-bay.x)<=1.55 && Math.abs(q.z-bay.z)<=2.8) ||
               ruralRoad(q.x, q.z).gap <= 0.05 ||
               streets.some((l) => {
                 const t = projection(l, q.x, q.z)
@@ -149,7 +153,7 @@ test("Twelve provincial GTs leave room for passing traffic and can pull out toge
     populate(world, randomSequence(seed))
     const fleet = new Fleet(world)
     const roadNames = new Set<string>()
-    const province = [...world.cars.entries()].slice(-12)
+    const province = [...world.cars.entries()].filter(([,c])=>!mallBays.some(bay=>c.x===bay.x && c.z===bay.z)).slice(-12)
     const riders = province.map(([id, c]) => {
       const { x, z } = c
       const { lane, gap } = ruralRoad(x, z)
@@ -297,7 +301,7 @@ test("F picks the car on the player's own road at the three-level Manila interch
   }
 })
 
-test("F claims one nearby car once, respects boarding height and releases a safe seat on disconnect", () => {
+test("F respects boarding height, rejects a fast GT and releases a safe seat on disconnect", () => {
   const { w, c, p, player, sim, send, roll } = setup()
   const second = player("visitor", c.x + 2)
   p.lift = 3
@@ -310,21 +314,107 @@ test("F claims one nearby car once, respects boarding height and releases a safe
   send("ride")
   assert.equal(c.driver, "driver")
   assert.equal(p.car, "blue")
+  c.speed = 10
   sim.input("visitor", { action: "ride" })
   assert.ok(!second.car)
+  c.speed = 0
   send("jump")
   send("equip", { weapon: 1 })
   assert.equal(p.jump, 0)
   assert.equal(p.weapon, 0)
   roll(18, 1)
   assert.ok(c.speed > 3)
-  assert.equal(p.x, c.x)
-  assert.equal(p.z, c.z)
+  const front = worldPoint(carBody(c), carSeats[0].x, carSeats[0].z)
+  assert.equal(p.x, front.x)
+  assert.equal(p.z, front.z)
   sim.remove("driver")
   assert.equal(p.car, "")
   assert.equal(c.speed, 0)
   assert.equal(c.driver, "")
   assert.ok(!insideCar(p, c) && canStand(p))
+})
+
+test("five players share four seats, only the driver steers and a passenger can wait for a safe exit", () => {
+  const { w, c, p, player, sim, send, roll } = setup()
+  const riders = [p, player("front"), player("left"), player("right")]
+  const fifth = player("fifth", c.x + 2)
+  for (const rider of [...riders, fifth]) sim.input(rider.name, { action: "ride" })
+  assert.equal(seatCount(c), 4)
+  assert.deepEqual(carSeats.map((seat) => c[seat.key]), riders.map((rider) => rider.name))
+  assert.equal(fifth.car, "")
+  assert.equal(boardingCar(w.cars.values(), fifth), undefined)
+  assert.equal(boardingCar(w.cars.values(), fifth, true), c)
+  for (const action of ["move", "stop", "equip", "down", "jump", "climb"]) {
+    sim.input("front", { action, weapon: 3, wall: { x: 1, z: 1 }, brake: true })
+    sim.step(50)
+  }
+  assert.equal(c.speed, 0)
+  assert.equal(c.steer, 0)
+  assert.equal(c.braking, false)
+  assert.equal(riders[1].weapon, 0)
+  assert.equal(riders[1].aiming, false)
+  assert.equal(riders[1].jump, 0)
+  roll(8, 1, 0.7)
+  assert.ok(c.yaw > 0 && c.speed > 2)
+  sim.input("left", { action: "ride" })
+  sim.input("front", { action: "stop" })
+  roll(4, 1)
+  assert.ok(!c.braking && !c.exiting && riders[2].leavingCar)
+  for (const [i, rider] of riders.entries()) {
+    const seat = carSeats[i]
+    const at = worldPoint(carBody(c), seat.x, seat.z)
+    assert.equal(rider.car, "blue")
+    assert.equal(rider.yaw, c.yaw)
+    assert.deepEqual({ x: rider.x, z: rider.z }, at)
+    assert.ok(Math.abs(elevation(rider.x, rider.z) + rider.lift - c.y) < 1e-6)
+  }
+  roll(12, 0, 0, true)
+  assert.equal(riders[2].car, "")
+  assert.ok(!insideCar(riders[2], c) && canStand(riders[2]))
+  assert.equal(c.driver, "driver")
+  assert.equal(c.rearRight, "right")
+  sim.input("fifth", { action: "ride" })
+  assert.equal(c.rearLeft, "fifth")
+  send("ride")
+  sim.step(50)
+  assert.ok(!p.car && !insideCar(p, c) && canStand(p))
+  assert.equal(c.driver, "front")
+  assert.equal(c.frontRight, "")
+  assert.equal(seatCount(c), 3)
+  sim.step(50)
+  assert.equal(c.speed, 0)
+  sim.input("front", { action: "move", wall: { x: 0, z: 1 } })
+  sim.step(50)
+  assert.ok(c.speed > 0)
+})
+
+test("passenger respawn and disconnect release only their seats, a driver handoff clears stale inputs", () => {
+  const { c, p, player, sim, roll } = setup()
+  const front = player("front")
+  const left = player("left")
+  const right = player("right")
+  for (const rider of [p, front, left, right]) sim.input(rider.name, { action: "ride" })
+  roll(10, 1)
+  sim.input("front", { action: "ride" })
+  assert.ok(front.leavingCar)
+  sim.respawn("front")
+  assert.ok(!front.car && !front.leavingCar && !c.frontRight && !insideCar(front, c))
+  assert.ok(sim.remove("right"))
+  assert.ok(!right.car && !c.rearRight && !insideCar(right, c))
+  assert.ok(c.speed > 2 && c.driver === "driver")
+  assert.ok(sim.remove("driver"))
+  assert.equal(c.driver, "left")
+  assert.equal(left.car, "blue")
+  assert.equal(c.rearLeft, "")
+  assert.ok(!insideCar(p, c))
+  sim.step(50)
+  assert.equal(c.speed, 0)
+  sim.input("left", { action: "ride" })
+  sim.step(50)
+  assert.ok(!left.car && !insideCar(left, c) && !c.driver)
+  assert.equal(seatCount(c), 0)
+  for (const a of [p, front, left, right])
+    for (const b of [p, front, left, right]) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) >= 0.75)
 })
 
 test("W accelerates, released pedals coast, S brakes through zero and reverses, B stops under throttle", () => {
@@ -503,7 +593,7 @@ test("a glancing hit during flight leaves enough room to land and reverse away",
 })
 
 test("a jump into the wider river stalls only after reaching float depth", () => {
-  const { c, send, roll } = setup()
+  const { c, p, send, roll } = setup()
   send("ride")
   Object.assign(c, { x: 332, z: 382, yaw: 5.4419, speed: 37.875 })
   let jumped = false
@@ -514,6 +604,12 @@ test("a jump into the wider river stalls only after reaching float depth", () =>
   }
   assert.ok(jumped && c.submerged && !c.airborne)
   assert.equal(c.speed, 0)
+  // This landing crosses a submerged shelf on the Smokey Mountain bank.
+  // The light floating mats must never trap a car or prevent dismounting.
+  send("ride")
+  roll(2)
+  assert.equal(p.car, "")
+  assert.equal(c.driver, "")
 })
 
 test("a shallow crossing stays drivable until float depth, then stalls and lets the driver swim out", () => {

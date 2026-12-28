@@ -6,7 +6,9 @@ import { Color4 } from "@babylonjs/core/Maths/math.color.js"
 import { CAMP_HEIGHT, elevation, smooth } from "../../shared/terrain.js"
 import { upperSupport } from "../../shared/passages.js"
 import { SPAWN } from "../../shared/world.js"
-import { bodyLength, bodyWidth } from "../../shared/driving.js"
+import { bodyLength, bodyWidth, carSeats } from "../../shared/driving.js"
+import { ridePose } from "../../shared/by-the-bay/rides.js"
+import { createByTheBay } from "./world/districts/by-the-bay/district.js"
 import type { WorldConnection } from "./network/room.js"
 import { playerNames } from "./ui/player-names.js"
 import { beacons } from "./world/props/beacons.js"
@@ -24,6 +26,7 @@ import { createLand } from "./world/terrain/ground.js"
 import { painted } from "./rendering/materials/painted.js"
 import { softwareRenderer } from "./rendering/lod.js"
 import { createOcean } from "./world/water/ocean.js"
+import { createFootball } from "./world/moa/football.js"
 import { createTraveler } from "./characters/traveler.js"
 import { treeMaterial } from "./world/vegetation/trees/material.js"
 import { treeBlocksCamera } from "./world/vegetation/trees/species.js"
@@ -43,8 +46,10 @@ import { createSmokey } from "./world/districts/smokey-mountain/district.js"
 import { createBGC } from "./world/districts/bgc/district.js"
 import { createWaterfront } from "./world/districts/waterfront/district.js"
 import { visitors } from "./world/districts/waterfront/people.js"
+import { mallVisitors } from "./world/districts/moa/visitors.js"
 import { streamEstates } from "./world/districts/bgc/estates.js"
 import { createManila } from "./world/districts/metro/district.js"
+import { createBayCity } from "./world/moa/district.js"
 import { catBillboard } from "./world/districts/bgc/cat.js"
 import { createCars } from "./vehicles/cars.js"
 import { createLift } from "./world/buildings/bgc/elevator.js"
@@ -125,9 +130,12 @@ export function mountScene(
   housing.setTexture("metroSigns", citySigns(scene))
   const showVillage = createVillage(housing, software)
   const showSmokey = createSmokey(housing, software)
+  const showFootball = createFootball(housing)
   const showBGC = createBGC(housing, software)
   const showWaterfront = createWaterfront(housing, software)
+  const showPark = createByTheBay(housing, software)
   const manila = createManila(scene, software)
+  const bayCity = createBayCity(scene, software)
   const showEstates = streamEstates(manila.material, software)
   const tabby = catBillboard(housing)
   const parade = skyParade(housing)
@@ -137,7 +145,12 @@ export function mountScene(
   const exhibits = createExhibits(housing)
   const cityArt = cityShows(housing)
   const crowd = crowdMaterial(scene)
-  const promenade = footTraffic(crowd, housing, software, [...promenaders(), ...commuters(), ...visitors()])
+  const promenade = footTraffic(crowd, housing, software, [
+    ...promenaders(),
+    ...commuters(),
+    ...visitors(),
+    ...mallVisitors(),
+  ])
   const tide = createHarbor(housing)
   const turnSails = createDestinations(housing, stone)
   const scenery = landmarks(stone, housing, software)
@@ -160,6 +173,7 @@ export function mountScene(
     timber,
     housing,
     manila.material,
+    bayCity.material,
     crowd,
   ])
     material.setTexture("shadeMap", shade)
@@ -173,6 +187,8 @@ export function mountScene(
     timber,
     housing,
     manila.material,
+    bayCity.material,
+    bayCity.glazing,
     character,
     localCharacter,
     glow,
@@ -180,9 +196,10 @@ export function mountScene(
   ]
   const avatars = new Map<string, ReturnType<typeof createTraveler>>()
   const lives = new Map<string, number>()
+  const onRide = new Set<string>()
   const showBeacons = beacons(housing)
   const carFootprint = new Vector4()
-  const receivers = [land, meadow.material, scenery.material, housing, manila.material]
+  const receivers = [land, meadow.material, scenery.material, housing, manila.material, bayCity.material]
   const drawNames = playerNames(labels, room, camera)
   let localDraw: number | null | undefined
   let backdrop = false
@@ -199,23 +216,49 @@ export function mountScene(
     watching = false,
     feed = 0
   let liftRise = room.state?.liftHeight ?? 0
-  let mode: "foot" | "car" | "cab" | "scope" = "foot"
+  let mode: "foot" | "car" | "cab" | "scope" | "ride" = "foot"
+  let parkTime = room.state?.parkTime ?? 0
+  let rideYaw = 0
   let stored = { radius: camera.radius, beta: camera.beta, alpha: camera.alpha }
   let wallYaw: number | undefined
+  let passengerYaw: number | undefined
   let wallTurn = 0
   camera.onAfterCheckInputsObservable.add(() => {
     const player = avatars.get(room.sessionId)?.root.position
     if (!player) return
     const me = room.state.players.get(room.sessionId)
     const driving = me?.car ? room.state.cars.get(me.car) : undefined
+    const passenger = driving && driving.driver !== room.sessionId
     const onMountain = scope && (me?.x ?? player.x) < 700
-    const next = me?.ridingLift ? "cab" : driving ? "car" : scope ? "scope" : "foot"
+    const ride = me?.ride && me.rideSeat >= 0 ? me.ride : undefined
+    const next = ride ? "ride" : me?.ridingLift ? "cab" : driving ? "car" : scope ? "scope" : "foot"
     if (mode !== next) {
       if (mode === "foot") stored = { radius: camera.radius, beta: camera.beta, alpha: camera.alpha }
-      if (next === "car") {
-        camera.alpha = INITIAL_ALPHA - driving!.yaw
+      if (next === "ride") {
+        rideYaw = avatars.get(room.sessionId)!.root.rotation.y
+        // See the pendulum broadside. On horseback the camera follows the
+        // outside rim below the canopy instead of looking through the roof.
+        if (ride === "ship") {
+          camera.alpha = Math.PI + 0.31
+          camera.beta = 1.08
+          camera.radius = 10.7
+        } else if (ride === "carousel") {
+          camera.alpha = INITIAL_ALPHA - rideYaw + 1.19
+          camera.beta = 1.48
+          camera.radius = 4.9
+        } else if (ride === "flyers") {
+          camera.alpha = INITIAL_ALPHA - rideYaw + 2.26
+          camera.beta = 1.3
+          camera.radius = 4.3
+        } else {
+          camera.alpha = INITIAL_ALPHA - rideYaw + (ride === "eye" ? 0.5 : 0)
+          camera.beta = ride === "eye" ? 1.38 : 1.14
+          camera.radius = ride === "eye" ? 7.5 : 6.8
+        }
+      } else if (next === "car") {
+        camera.alpha = INITIAL_ALPHA - driving!.yaw + (passenger ? 0.63 : 0)
         camera.beta = 1.235
-        camera.radius = 9.8
+        camera.radius = passenger ? 7.6 : 9.8
         lastLook = 0
       } else if (next === "cab" || next === "scope") {
         camera.alpha =
@@ -240,6 +283,17 @@ export function mountScene(
     showVillage(player.x, player.z, player.y)
     showBaguio(player.x, player.z, player.y)
     const activeTrees = grove(player.x, player.z, player.y)
+    if (ride) {
+      for (const site of activeTrees) site.tree.isVisible = true
+      const yaw = avatars.get(room.sessionId)!.root.rotation.y
+      const delta = rideYaw - yaw
+      camera.alpha += Math.atan2(Math.sin(delta), Math.cos(delta))
+      rideYaw = yaw
+      camera.beta = Math.max(0.25, Math.min(player.y < 15 ? 1.64 : 2.31, camera.beta))
+      camera.fov = ride === "eye" ? 0.92 : 1.02
+      camera.target.set(player.x, player.y + (ride === "eye" || ride === "coaster" ? 1.42 : 1.03), player.z)
+      return
+    }
     if (mode === "cab" || mode === "scope") {
       for (const site of activeTrees) site.tree.isVisible = true
       // Pin the eye inside the glass car or just over the eyepiece. The
@@ -266,7 +320,12 @@ export function mountScene(
       )
       return
     }
-    if (driving && Math.abs(driving.speed) > 0.6 && performance.now() - lastLook > 1000) {
+    if (passenger) {
+      // A passenger's chosen view follows each turn without snapping back.
+      if (passengerYaw !== undefined) camera.alpha += passengerYaw - driving.yaw
+      passengerYaw = driving.yaw
+    } else passengerYaw = undefined
+    if (driving && !passenger && Math.abs(driving.speed) > 0.6 && performance.now() - lastLook > 1000) {
       const delta = INITIAL_ALPHA - driving.yaw - camera.alpha
       const follow = 1 - Math.exp(-engine.getDeltaTime() / 155)
       camera.alpha += Math.atan2(Math.sin(delta), Math.cos(delta)) * follow
@@ -317,8 +376,13 @@ export function mountScene(
     const dt = Math.min(0.12, engine.getDeltaTime() / 1000)
     const blend = 1 - Math.exp(-engine.getDeltaTime() / 65)
     liftRise += (state.liftHeight - liftRise) * blend
+    const elapsed = state.parkTime - parkTime
+    parkTime = Math.abs(elapsed) > 0.45 ? state.parkTime : parkTime + elapsed * blend
     fire.isVisible = state.fireLit
     waters.contacts.begin(now)
+    const me = state.players.get(room.sessionId)
+    if (!me) return
+    const cars = showCars(me.x, me.z, state.cars, now, blend)
     for (const [session, player] of state.players) {
       let avatar = avatars.get(session)
       // Respawn without sweeping the camera or a running pose across the map.
@@ -341,7 +405,41 @@ export function mountScene(
         avatars.set(session, avatar)
       }
       const { root } = avatar
-      const hidden = !!player.car || (session === room.sessionId && (player.ridingLift || scope))
+      if (player.ride && player.rideSeat >= 0) {
+        onRide.add(session)
+        const pose = ridePose(player.ride, player.rideSeat, parkTime)
+        root.position.set(pose.x, pose.y, pose.z)
+        root.rotation.set(pose.pitch, pose.yaw, pose.roll)
+        root.setEnabled(true)
+        const grip =
+          player.ride === "carousel"
+            ? "reins"
+            : player.ride === "ship" || player.ride === "flyers"
+              ? "rail"
+              : undefined
+        avatar.sit(now, dt, player.character, 0, 0, grip)
+        continue
+      }
+      if (onRide.delete(session)) {
+        root.position.set(player.x, elevation(player.x, player.z) + player.lift, player.z)
+        root.rotation.set(0, player.yaw, 0)
+      }
+      if (player.car) {
+        const model = cars.get(player.car)
+        const car = state.cars.get(player.car)
+        const seat = car && carSeats.find((s) => car[s.key] === session)
+        if (!model?.occupied || !seat) {
+          root.setEnabled(false)
+          root.position.set(player.x, elevation(player.x, player.z) + player.lift, player.z)
+          continue
+        }
+        root.setEnabled(true)
+        root.position.copyFrom(model.root.position)
+        root.rotation.copyFrom(model.root.rotation)
+        avatar.sit(now, dt, player.character, seat.x, seat.z, seat.key === "driver" ? car.steer : undefined)
+        continue
+      }
+      const hidden = session === room.sessionId && (player.ridingLift || scope)
       root.setEnabled(!hidden)
       const dx = player.x - root.position.x
       const dz = player.z - root.position.z
@@ -349,8 +447,8 @@ export function mountScene(
       root.position.z += blend * dz
       const speed = (Math.hypot(dx, dz) * blend) / Math.max(0.001, dt)
       const { x, z } = root.position
-      if (player.car || player.ridingLift) {
-        root.position.y = player.car ? elevation(x, z) + player.lift : skyLift.base + liftRise
+      if (player.ridingLift) {
+        root.position.y = skyLift.base + liftRise
         root.rotation.y = player.yaw
         continue
       }
@@ -384,19 +482,18 @@ export function mountScene(
         root.dispose()
         avatars.delete(session)
         lives.delete(session)
+        onRide.delete(session)
       }
     }
     const traveler = avatars.get(room.sessionId)
     if (!traveler) return
     const hero = traveler.root.position
-    const me = state.players.get(room.sessionId)
-    const clear = me && ranged(me.weapon) && !me.climbing && !me.car && !me.ridingLift && !scope
+    const clear = me && ranged(me.weapon) && !me.climbing && !me.car && !me.ride && !me.ridingLift && !scope
     const radius = clear ? engine.getRenderHeight() * 0.25 * (1 - smooth(4.2, 6.18, camera.radius)) : 0
     sight.set(engine.getRenderWidth() / 2, engine.getRenderHeight() / 2, radius)
     localCharacter.setVector3("sight", sight)
     localCharacter.alpha = radius > 0 ? 0.99 : 1
     localCharacter.needDepthPrePass = radius > 0
-    const cars = showCars(hero.x, hero.z, state.cars, now, blend)
     for (const [id, car] of cars) {
       const stateCar = state.cars.get(id)
       if (stateCar) waters.contacts.vehicle(id, car, stateCar)
@@ -409,13 +506,16 @@ export function mountScene(
     } else carFootprint.set(0, 0, 0, 0)
     for (const material of receivers) material.setVector4("carFootprint", carFootprint)
     if (sightings) showBeacons(sightings.current, hero, now)
-    showSmokey(hero.x, hero.z, now, hero.y)
+    showSmokey(hero.x, hero.z, now, hero.y, state.drift)
+    showFootball(hero.x, hero.z, state, blend)
     atmosphere(hero.x, hero.y, hero.z, now)
     showBGC(hero.x, hero.z, hero.y)
     showProvince(hero.x, hero.z, hero.y)
     showWaterfront(hero.x, hero.z, hero.y, now)
+    showPark(hero.x, hero.z, hero.y, parkTime)
     showEstates(hero.x, hero.z, hero.y)
     manila.update(hero.x, hero.z, hero.y, now)
+    bayCity.update(hero.x, hero.z, hero.y)
     cabin(hero.x, hero.z, hero.y, liftRise, state.liftDoors)
     portal(hero.x, hero.y, hero.z, feed)
     exhibits(hero.x, hero.y, hero.z, now, state.installations)

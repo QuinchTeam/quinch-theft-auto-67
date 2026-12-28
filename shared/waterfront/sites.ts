@@ -82,7 +82,14 @@ function site(kind: Kind, x: number, z: number, w: number, d: number, angle = 0,
 }
 function body(s: WaterfrontSite, u: number, v: number, w: number, d: number, top: number, base = 0) {
   const p = worldPoint(s, u, v)
-  waterfrontSolids.push({ ...plot(p.x, p.z, w, d, s.angle), y: s.y + top, bottom: s.y + base })
+  const part: Solid = { ...plot(p.x, p.z, w, d, s.angle), y: s.y + top, bottom: s.y + base }
+  waterfrontSolids.push(part)
+  return part
+}
+function roof(...args: Parameters<typeof body>) {
+  const part = body(...args)
+  part.climb = true
+  part.climbBase = args[0].y
 }
 function slab(p: Rectangle, y: number, thickness: number) {
   const solid = { ...p, y, bottom: y - thickness }
@@ -131,7 +138,7 @@ function platform(s: WaterfrontSite) {
 function canopy(x: number, z: number, angle: number, variant: number, y = cityY) {
   const s = site("awning", x, z, 10, 6, angle, variant, y)
   for (const a of [-1, 1]) for (const b of [-1, 1]) body(s, a * 4.36, b * 2.48, 0.19, 0.19, 3.45)
-  body(s, 0, 0, s.width, s.depth, 4.32, 3.43)
+  roof(s, 0, 0, s.width, s.depth, 4.32, 3.43)
 }
 function seat(x: number, z: number, angle: number, y = cityY) {
   body(site("bench", x, z, 2.75, 0.75, angle, 0, y), 0, 0, 2.75, 0.75, 0.92)
@@ -185,8 +192,8 @@ for (const [i, z] of [
   const porch = site("landing", x + 3.13 + d / 2, z, d, 13.8, 0, i, jettyLevel)
   platform(porch)
   const s = site("hut", face + 2, z, 11, 8, -Math.PI / 2, i, jettyLevel)
-  body(s, 0, 0, 11, 8, 3.86)
-  body(s, 0, -5.12, 11.6, 2.6, 3.15, 2.86)
+  roof(s, 0, 0, 11, 8, 3.86)
+  roof(s, 0, -5.12, 11.6, 2.6, 3.15, 2.86)
 }
 for (const [i, z] of [881, 945, 1021, 1122, 1180, 1259, 1402, 1474, 1545, 1606, 1709, 1773].entries()) {
   const line = waterline(-1, z)
@@ -221,7 +228,7 @@ for (let i = 0, z = 884; z < 1843; z += 15.6 + rand() * 5, i++) {
   const a = Math.PI / 2 + rand() * 0.09
   if (occupied(plot(x, z, w, d, a))) continue
   const s = site(kind, x, z, w, d, a, i)
-  body(s, 0, 0, w, d, kind === "warehouse" ? 5.45 : 2.36)
+  body(s, 0, 0, w, d, kind === "warehouse" ? 5.45 : 2.36).climb = kind === "warehouse"
 }
 
 function tree(x: number, z: number, kind: "palm" | "rain" | "grove", variant: number) {
@@ -289,8 +296,8 @@ function beachFurniture() {
   for (const [i, x] of [489, 709, 893, 1157, 1370, 1573].entries()) {
     const s = site("rescue", x, sandEdge(x) + 0.8, 5.4, 4.6, Math.PI, i)
     for (const a of [-1, 1]) for (const b of [-1, 1]) body(s, a * 2.2, b * 1.67, 0.26, 0.26, 2.81, -0.32)
-    body(s, 0, 0, 5.4, 4.45, 3, 2.74)
-    body(s, 0, 0.67, 4, 2.9, 5.9, 3)
+    roof(s, 0, 0, 5.4, 4.45, 3, 2.74)
+    body(s, 0, 0.67, 4, 2.9, 5.9, 3).climb = true
     for (const side of [-1, 1]) body(s, side * 0.8, 2.51, 0.12, 0.79, 2.98)
   }
   for (const [i, x] of foodStops.entries()) {
@@ -298,8 +305,8 @@ function beachFurniture() {
     reserve(plot(x - 4.8, z + 2.73, 36.4, 14.3))
     slab(plot(x - 4.8, z + 2.73, 36.4, 14.3), cityY + 0.029, 0.15)
     const kiosk = site("kiosk", x, z, 10.6, 5.8, Math.PI, i)
-    body(kiosk, 0, 0, 10.6, 5.8, 4.4)
-    body(kiosk, 0, -3.65, 11.8, 2.2, 3.96, 3.12)
+    roof(kiosk, 0, 0, 10.6, 5.8, 4.4)
+    roof(kiosk, 0, -3.65, 11.8, 2.2, 3.96, 3.12)
     canopy(x - 17, z, 0, i)
     seat(x - 17, z - 1.9, Math.PI)
     const shelf = site("surf", x + 10.3, z + 1, 5.5, 2, Math.PI, i)

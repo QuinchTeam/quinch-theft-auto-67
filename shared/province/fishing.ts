@@ -18,7 +18,9 @@ function register(s: FishingSite) {
   fishingSites.push(s)
   function block(u: number, v: number, w: number, d: number, h: number, low = -1.3) {
     const p = worldPoint(s, u, v)
-    fishingSolids.push({ ...plot(p.x, p.z, w, d, s.angle), y: s.y + h, bottom: s.y + low })
+    const body: Solid = { ...plot(p.x, p.z, w, d, s.angle), y: s.y + h, bottom: s.y + low }
+    fishingSolids.push(body)
+    return body
   }
   if (s.kind === "banca") {
     block(0, 0, 5.68, 1.14, 0.62)
@@ -43,7 +45,9 @@ function register(s: FishingSite) {
   }
   block(-6.3, 0, 4.36, 3.08, 0.72, -0.36)
   for (const x of [-8.25, -4.35]) for (const z of [-1.33, 1.33]) block(x, z, 0.16, 0.16, 3.05, -10)
-  block(-6.3, 0, 5.3, 4, 4.05, 3)
+  const hut = block(-6.3, 0, 5.3, 4, 4.05, 3)
+  hut.climb = true
+  hut.climbBase = s.y - 1.3
 }
 
 // The Taal Overlook faces the unnetted channel between two pairs of

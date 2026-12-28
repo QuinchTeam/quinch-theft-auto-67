@@ -21,6 +21,8 @@ import {
 } from "../client/src/world/vegetation/trees/species.js"
 import { plantings } from "../shared/baguio/pines.js"
 import { LAND_RADIUS, ORIGINAL_RADIUS } from "../shared/geography.js"
+import { citySand } from "../shared/waterfront/dunes.js"
+import { mallTrees } from "../shared/moa/boulevard.js"
 import { manilaTrees } from "../shared/metro/blocks.js"
 import { waterfrontTrees } from "../shared/waterfront/sites.js"
 import { waterfrontClearance } from "../shared/waterfront/survey.js"
@@ -57,7 +59,7 @@ test("the catalog accounts for all 18 designs, including both palms and the Bale
   for (const { group, placements } of catalog) totals[group] = (totals[group] ?? 0) + placements
   assert.deepEqual(totals, {
     Woodland: trees.length,
-    BGC: 1046 + manilaTrees.length + waterfrontTrees.length,
+    BGC: 1046 + manilaTrees.length + waterfrontTrees.length + mallTrees.length,
     Pantalan: 16,
     "Smokey Mountain": 206,
     Indoor: 22,
@@ -91,6 +93,7 @@ test("the Metro Manila coast has woodland on every verge and keeps bridges and s
       for (let z = z0 + 4; z < z1; z += 8)
         if (
           inland(x, z) > 11 &&
+          citySand(x,z,inland(x,z)) <= 0.81 &&
           bank(x, z) > 4 &&
           manilaClearance(x, z) >= 9 &&
           waterfrontClearance(x, z) > 3.1 &&
@@ -105,6 +108,7 @@ test("the Metro Manila coast has woodland on every verge and keeps bridges and s
     const [x, z] = trunk
     assert.ok(manilaClearance(x, z) >= 9 && !crossingAt(x, z, 12))
     assert.ok(waterfrontClearance(x, z) > 3.1)
+    assert.ok(citySand(x,z,inland(x,z)) <= 0.81)
     assert.ok(inland(x, z) > 11 && bank(x, z) > 4)
     const area = nearby(x, z)
     assert.ok(area.trees.includes(trunk))

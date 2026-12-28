@@ -12,6 +12,7 @@ import {
   tile,
 } from "../../../rendering/frame.js"
 import {
+  arch,
   at,
   beam,
   bench,
@@ -20,7 +21,6 @@ import {
   column,
   cream,
   iron,
-  multiPane,
   planter,
   railing,
   ring,
@@ -32,12 +32,29 @@ import type { Detail } from "../../../rendering/lod.js"
 import { border } from "../../vegetation/flowers/bed.js"
 import { flag } from "./street.js"
 import { coach } from "../../../vehicles/baguio.js"
+import { roomPane } from "../../buildings/baguio/windows.js"
 
 const ivory = 0xffedcd,
   ochre = 0xdbab6e,
   red = 0x96432b,
   jade = 0x285948,
   sky = 0x5a8997
+
+// Deep painted casings stand proud of the stucco. The room projection lives
+// at the back of the casing, behind the sash and the fanlight.
+function fanlight(
+  f: Frame, x: number, y: number, z: number, w: number, h: number, trim: number, close: boolean, arched = false,
+) {
+  f.panel(x, y, z - 0.027, w, h, trim)
+  roomPane(f, x, y + 0.13, z - 0.054, w - 0.28, h - 0.27, Math.round(x + 60), trim, false)
+  if (!close) return
+  f.box(x, y - 0.14, z - 0.21, w + 0.43, 0.18, 0.49, cream, concrete)
+  for (const s of [-1, 1]) f.box(x + s * (w / 2 - 0.115), y, z - 0.15, 0.14, h, 0.31, trim)
+  const n = Math.ceil(w / 1.6)
+  for (let i = 1; i < n; i++) f.box(x - w / 2 + (w * i) / n, y, z - 0.16, 0.076, h, 0.1, trim)
+  f.box(x, y + h * 0.68, z - 0.2, w, 0.1, 0.11, trim)
+  if (arched) arch(f, x, y + h * 0.81, z - 0.28, w / 2, h * 0.32, cream, 0.19)
+}
 
 function colonnade(f: Frame, x: number, z: number, h: number, r: number) {
   f.box(x, -0.29, z, r * 2.18, 1.81, r * 2.18, ochre, concrete)
@@ -74,15 +91,15 @@ function cityHall(f: Frame, detail: Detail) {
       const x = (j - (bays - 1) / 2) * (end ? 5.39 : 5.91) + (end ? 5 * side : 0)
       for (let k = 0; k < 3; k++) {
         if (side === 0 && Math.abs(x) < 5 && k === 0) continue
-        if (detail) multiPane(face, x, 2.09 + k * 5.48, -0.036, 4.31, 4.14, jade, close)
-        else face.panel(x, 2.09 + k * 5.48, -0.037, 4.24, 4.08, 0x365059)
+        if (detail) fanlight(face, x, 2.09 + k * 5.48, -0.036, 4.31, 4.14, jade, close)
+        else roomPane(face, x, 2.09 + k * 5.48, -0.037, 4.24, 4.08, j, jade, false)
       }
       if (detail) face.box(x + 2.71, 1.42, -0.1, 0.57, 17.3, 0.55, ivory, plaster)
     }
   }
   if (!detail) return
   f.box(0, 0.01, -12.06, 11.74, 6.69, 0.59, beam, planks)
-  for (const x of [-3.6, 0, 3.6]) multiPane(f, x, 0.28, -12.45, 3.36, 5.72, brass, close, true)
+  for (const x of [-3.6, 0, 3.6]) fanlight(f, x, 0.28, -12.45, 3.36, 5.72, brass, close, true)
   for (const s of [-1, 1]) {
     border(f, s * 31, -14.25, 15, 2.4, red, close)
     at(f.g, s * 31, 0, -17.18, 0, (b) => bench(b, 0, 0, 0, beam, 5.84))
@@ -121,12 +138,12 @@ function palace(f: Frame, detail: Detail) {
   for (const s of [-1, 1]) {
     const wall = new Frame(f.g, s, 30.53)
     for (let x = -2; x <= 2; x++)
-      for (const y of [1.91, 8.69]) multiPane(wall, s * 4 + x * 6.6, y, 0, 4.25, 5.19, jade, close, y < 4)
+      for (const y of [1.91, 8.69]) fanlight(wall, s * 4 + x * 6.6, y, 0, 4.25, 5.19, jade, close, y < 4)
     for (let j = 0; j < 5; j++) {
       const x = (j * 5.86 + 4.9) * s
       for (const y of [1.91, 8.69]) {
-        if (j !== 0) multiPane(f, x, y, -14.06, 3.91, 4.81, jade, close, true)
-        multiPane(new Frame(f.g, 2, 22.05), x, y, 0, 4, 4.81, jade, close)
+        if (j !== 0) fanlight(f, x, y, -14.06, 3.91, 4.81, jade, close, true)
+        fanlight(new Frame(f.g, 2, 22.05), x, y, 0, 4, 4.81, jade, close)
       }
       if (close && j > 1) planter(f, x, 1.27, -14.57, 4.2, 0xd95451)
     }
@@ -147,7 +164,7 @@ function palace(f: Frame, detail: Detail) {
     })
   }
   f.box(0, 0.12, -14.17, 7.9, 6.72, 0.69, beam, planks)
-  for (const x of [-1.87, 1.87]) multiPane(f, x, 0.89, -14.56, 3.25, 5.27, brass, true, true)
+  for (const x of [-1.87, 1.87]) fanlight(f, x, 0.89, -14.56, 3.25, 5.27, brass, true, true)
   signboard(f, "The Mansion", 0, 11.37, -25.48, 13.54, 2.44)
   f.oval([0, 14.88, -25.31], [1.17, 1.17, 0.24], brass, 9)
   for (const s of [-1, 1]) signboard(f, "The Mansion", s * 12, 1.65, -33.33, 7.52, 1.84)
@@ -221,14 +238,14 @@ function terminal(f: Frame, detail: Detail) {
       continue
     }
     at(f.g, x, 0, -10, -0.19, (b) => coach(b, name, tint, stripe, close))
-    multiPane(f, x, 1.14, 4.94, 10.51, 3.1, jade, close)
+    fanlight(f, x, 1.14, 4.94, 10.51, 3.1, jade, close)
     signboard(f, name, x, 4.33, 4.77, 7.62, 1.66, tint)
     signboard(f, name, x, 5.28, -6.68, 6.56, 1.81, tint)
     bench(f, x, 0, 3.87, beam, 11.4)
     for (const s of [-1, 1]) {
       f.box(x + s * 6.4, 0.07, 4.87, 0.28, 6.57, 0.46, tint)
       f.box(x + s * 5.94, 6.36, -2, 2.46, 0.28, 0.54, cream, light)
-      multiPane(new Frame(f.g, 2, 17.01), x + s * 3, 0.93, 0, 5, 3.27, jade, close)
+      fanlight(new Frame(f.g, 2, 17.01), x + s * 3, 0.93, 0, 5, 3.27, jade, close)
     }
   }
 }

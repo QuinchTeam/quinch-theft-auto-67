@@ -7,6 +7,7 @@ import type { WorldConnection } from "../network/room.js"
 import { cameraReach } from "../camera/collision.js"
 import { ranged } from "../../../shared/actions.js"
 import { maxHealth } from "../../../shared/battle.js"
+import { carSeats, seatCount } from "../../../shared/driving.js"
 
 type Avatar = ReturnType<typeof createTraveler>
 type Cars = ReturnType<ReturnType<typeof createCars>>
@@ -53,7 +54,7 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
       const car = player.car ? cars.get(player.car) : undefined
       // An equipped ranged weapon always has a center sight. At close
       // zoom the local label could cover it even before drawing.
-      if (!car && (!avatar.root.isEnabled() || (local && ranged(player.weapon)))) {
+      if (!car && (!avatar.root.isEnabled() || (local && !player.ride && ranged(player.weapon)))) {
         tag.hidden = true
         continue
       }
@@ -85,7 +86,14 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
         label.bar.classList.toggle("critical", player.health < maxHealth * 0.25)
       }
       tag.style.opacity = String(Math.min(1, (55 - distance) / 12))
-      tag.style.transform = `translate(${Math.round(screen.x)}px,${Math.round(screen.y)}px) translate(-50%, -100%)`
+      // Use two columns above the roof. A long name grows outward, away
+      // from the other rider, and the back row gets its own health bars.
+      const auto = car && room.state.cars.get(player.car)
+      const seat = auto && seatCount(auto) > 1 && carSeats.find((s) => auto[s.key] === id)
+      const align = seat ? (seat.x < 0 ? -100 : 0) : -50
+      const x = screen.x + (seat ? Math.sign(seat.x) * 6 : 0)
+      const y = screen.y - (seat && seat.z > 0 ? 34 : 0)
+      tag.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(${align}%, -100%)`
     }
   }
 }

@@ -2,6 +2,7 @@ import { schema, t, type SchemaType } from "@colyseus/schema"
 import { defaultCharacter, type Character } from "../shared/characters.js"
 import type { ChatKind } from "../shared/social.js"
 import { maxHealth } from "../shared/battle.js"
+import type { RideKey } from "../shared/by-the-bay/rides.js"
 
 export const Player = schema(
   {
@@ -17,6 +18,9 @@ export const Player = schema(
     lift: t.number(),
     climbing: t.boolean(),
     car: t.string().default(""),
+    leavingCar: t.boolean().default(false),
+    ride: t.string<RideKey | "">().default(""),
+    rideSeat: t.number().default(-1),
     ridingLift: t.boolean().default(false),
     liftCall: t.boolean().default(false),
     stamps: t.number().default(0),
@@ -43,6 +47,9 @@ export const Car = schema(
     speed: t.number(),
     steer: t.number(),
     driver: t.string(),
+    frontRight: t.string().default(""),
+    rearLeft: t.string().default(""),
+    rearRight: t.string().default(""),
     paint: t.number(),
     braking: t.boolean(),
     exiting: t.boolean(),
@@ -71,7 +78,12 @@ export const WorldState = schema(
     liftDoors: t.number().default(1),
     liftMoving: t.boolean().default(false),
     paradeTime: t.number().default(0),
+    parkTime: t.number().default(0),
     installations: t.map("number"),
+    drift: t.map("number"),
+    footballU: t.number().default(0),
+    footballV: t.number().default(0),
+    footballLift: t.number().default(0),
     fireLit: t.boolean(),
   },
   "WorldState",

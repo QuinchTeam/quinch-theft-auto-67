@@ -25,6 +25,7 @@ const badges = [
   ["#eae4dc", "#644541"],
 ]
 const ids: Record<string, [string, string, string, string]> = {
+  "Bonifacio Grand": ["BONIFACIO GRAND", "R E S I D E N C E S    /    P O O L", "#103b40", "#fae8b4"],
   "Meridian One": ["MERIDIAN", "ONE     /     OBSERVATORY", "#122436", "#edca8b"],
   "One Bonifacio": ["ONE BONIFACIO", "HIGH STREET   /   GALLERY", "#172533", "#fff1cf"],
   "Central Square": ["Central Square", "LIGHT STUDIO", "#f7f5ec", "#2e3b49"],
@@ -122,6 +123,10 @@ for (const [key, title, legend, bg, ink] of [
   ["Taste", "THE TABLE", "MODERN   DINING", "#ad4b36", "#fcf1db"],
   ["Shop", "ORDINARY", "GOODS   &   APPAREL", "#232936", "#f8eddb"],
   ["Club", "S T A T E", "HEALTH   CLUB", "#d8e9c4", "#112e29"],
+  ["GT", "Q  MOTORS", "G R A N   T U R I S M O", "#14212b", "#ffcea1"],
+  ["Pool", "POOL   ↑", "LOUNGE   /    SUN   DECK", "#123f4a", "#e9eed8"],
+  ["Pool bar", "DALANDAN", "COLD    PRESSED    /    JUICE", "#f8db94", "#215142"],
+  ["Residences", "LOBBY   ↓", "BONIFACIO    GRAND", "#103b40", "#fae8b4"],
   ["Bakery", "Choux", "PATISSERIE", "#fff3ed", "#903828"],
   ["East", "SOUTH FORD", "↑   KENNON ROAD", "#1a6748", "#ffffff"],
   ["Camp", "CAMP DRIVE", "CARS   /   SOUTH FORD", "#114a4f", "#f4f0db"],

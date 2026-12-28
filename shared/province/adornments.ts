@@ -121,7 +121,8 @@ for (const p of fieldCorners) {
       bottom: p.y + bottom,
       y: p.y + top,
       ridge,
-      climb: false,
+      climb: p.kind === "shelter" && !!ridge,
+      climbBase: p.y - 0.5,
     })
   }
   if (p.kind === "salakot") {

@@ -27,9 +27,12 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - Press **Enter** to chat with everyone on the island. Press it again to send, or leave the field empty to close. **Esc** cancels a draft. Hold **Alt** to release the pointer and scroll the top-right feed. On touchscreens, tap **Chat**.
 - Messages can contain up to 180 characters. The feed keeps the last 60 messages, kills, joins, departures and kicks combined. It clears when the last player leaves.
 - The server warns after 4½ minutes of inactivity and disconnects after 5 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
-- Open **M** and pin the nearest available car. Press **F** beside it to drive. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. **F** stops the car and lets you out.
+- Open **M** and pin the nearest available car. Press **F** to drive or join a stopped car as one of three passengers. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. Press **F** again to exit or request the next stop.
+- Press **F** where **Climb** appears on a building. Hold **W** to pull onto the roof, **S** to descend or **A/D** to move sideways. Press **F** again to let go.
+- Head east through BGC to [SM Mall of Asia](docs/bay-city.md). Open **M**, choose **MOA guide** and pick a floor or destination. Press **E** at a seaside ride gate to board or leave.
 - Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Press **M** and choose **Metro Manila guide**. Pin **Pier 06** for the docks, **Duyan** for the rooftop court or **Mabuhay Skyway** for the highway ramp.
 - For [the coast and countryside](docs/province/README.md), pin **Tinago Falls**, **Taal** or **Mayon**. Follow the highway west of Camp and look for the signed turnouts. **BGC Beach Park** is at the north end of Fifth Avenue.
+- Swim out to the dashed line on the map. Along [Smokey Mountain](docs/smokey-mountain/README.md), push through loose rubbish or climb onto the compacted rafts.
 - At speed, a crest can launch the car. Steering and braking resume on landing. You can cross rough ground and shallows. Deep water floods the engine. Press **F** to swim out.
 
 ## Project layout and asset checks

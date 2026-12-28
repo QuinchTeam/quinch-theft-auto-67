@@ -10,6 +10,7 @@ import {
   MILL,
   SUMMIT,
   SWIM_LIMIT,
+  WORLD_SIZE,
   TOWER,
   inland,
   monuments,
@@ -23,7 +24,7 @@ import { segments } from "../shared/paths.js"
 import { boulders, elevation, nearby, trees } from "../shared/terrain.js"
 import { blocked, canStand } from "../shared/world.js"
 
-test("both city peninsulas span 3.62 by 3.14 km with room for the offshore swim", () => {
+test("the new bay spans 4.21 by 3.14 km with room for the offshore swim", () => {
   let east = 0,
     west = 0,
     north = 0,
@@ -33,13 +34,14 @@ test("both city peninsulas span 3.62 by 3.14 km with room for the offshore swim"
       dx = Math.sin(a),
       dz = Math.cos(a)
     const radius = inland(dx, dz) + 1
-    assert.ok(radius + SWIM_LIMIT < LAND_RADIUS)
+    assert.ok(radius + SWIM_LIMIT < WORLD_SIZE)
+    assert.ok(Math.max(Math.abs(dx), Math.abs(dz))*radius < LAND_RADIUS)
     west = Math.min(west, dx * radius)
     east = Math.max(east, dx * radius)
     north = Math.max(north, dz * radius)
     south = Math.min(south, dz * radius)
   }
-  assert.ok(Math.abs(east - west - 3622) < 1)
+  assert.ok(Math.abs(east - west - 4214) < 1)
   // The coves of Manila Bay cut back the former northernmost headland.
   assert.ok(Math.abs(north - south - 3136) < 1)
 })

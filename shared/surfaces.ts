@@ -7,6 +7,7 @@ import { crossings, harbor } from "./streets.js"
 import { buildings, elevation } from "./terrain.js"
 import { manilaDeck } from "./metro/transit.js"
 import { waterfrontDeck } from "./waterfront/sites.js"
+import { mallDeck } from "./moa/layout.js"
 import { bridgeAt } from "./province/roads.js"
 import { sidewalkHeight } from "./metro/sidewalks.js"
 import { crossingAt, linkLevel } from "./metro/crossings.js"
@@ -86,6 +87,7 @@ export function roofLevel(x: number, z: number, padding = radius) {
 // A fresh location on a road starts at street level. An explicit height
 // retains a lower route under the same street, such as the sewer quay.
 export function streetDeck(x: number, z: number, feet?: number) {
+  if (x>1660 && z>950) return mallDeck(x,z,feet)
   const link = crossingAt(x, z)
   if (link) {
     const top = linkLevel(link, x)

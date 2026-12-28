@@ -12,6 +12,7 @@ import {
 import { baleteLimbs, baleteOrigin, rootRadii } from "../../../../shared/balete.js"
 import { lake, lakeBed } from "../../../../shared/baguio/lake.js"
 import { skyline } from "../../../../shared/bgc/roads.js"
+import { grandPool } from "../../../../shared/bgc/condo.js"
 import { LAND_RADIUS } from "../../../../shared/geography.js"
 import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
 import { districtDetail, lodRanges, type Detail } from "../../rendering/lod.js"
@@ -25,7 +26,7 @@ export type Jet = {
   show?: number
 }
 
-type SiteId = BasinId | "lake" | "dyers" | `skyline-${number}`
+type SiteId = BasinId | "lake" | "dyers" | "grandPool" | `skyline-${number}`
 export type WaterSite = {
   id: SiteId
   pools: Basin[]
@@ -103,6 +104,7 @@ export const waterSites: WaterSite[] = [
     return { id, profile: profiles[id], pools: [pool, ...raised], jets: jets(id) }
   }),
   { id: "dyers", profile: "pantalan", jets: [], pools: dyePools },
+  { id: "grandPool", profile: "bgc", pools: [grandPool], jets: [] },
   ...skyline.pools.map((pool): WaterSite => ({ id: pool.id, profile: "bgc", pools: [pool], jets: [] })),
 ]
 

@@ -14,6 +14,9 @@ import { upperSquare } from "../shared/metro/transit.js"
 import { manilaLots } from "../shared/metro/blocks.js"
 import { residence, residenceFloor, residenceName } from "../shared/metro/residences.js"
 import { central, rizal } from "../shared/metro/skyways.js"
+import { atMall, levelY } from "../shared/moa/site.js"
+import { mallBays } from "../shared/moa/boulevard.js"
+import { rideStations } from "../shared/by-the-bay/layout.js"
 import { lotDistance, worldPoint } from "../shared/village.js"
 import { createDatabase } from "../server/database.js"
 import type { SavedPosition } from "../server/store.js"
@@ -243,6 +246,77 @@ test("two players fight, respawn on a private pin, break it and share standings"
       await expect(table).toHaveCount(0)
     }, "Tala")
   }, "Alon")
+})
+
+test("MOA guide follows destinations across floors and restores the rooftop pitch", async ({ page, request }) => {
+  const start = { ...atMall(18, 12), floorY: levelY(4) }
+  await visit(page, request, start, async (saved) => {
+    await expect(page.locator(".location")).toContainText("Mall of Asia")
+    await expect(page.locator(".street")).toHaveText("Football Pitch")
+    await page.keyboard.press("m")
+    const dialog = page.getByRole("dialog", { name: "Island map" })
+    await dialog.getByRole("button", { name: "MOA guide" }).click()
+    const map = dialog.locator("canvas")
+    await expect(map).toHaveAttribute("data-mall-floor", "4")
+    const list = dialog.getByLabel("Pin a MOA destination")
+    for (const [name, floor] of [["Lower concourse", "0"], ["IMAX", "2"], ["Ice Skating", "3"]]) {
+      await list.selectOption(name)
+      await expect(map).toHaveAttribute("data-destination", name)
+      await expect(map).toHaveAttribute("data-mall-floor", floor)
+    }
+    await dialog.getByRole("button", { name: "Roof", exact: true }).click()
+    await expect(map).toHaveAttribute("data-mall-floor", "7")
+    await page.keyboard.press("m")
+    await expect(page.locator(".pinned")).toHaveText("Ice Skating")
+    await leave(page)
+    await expect.poll(async () => (await saved()).floorY).toBeCloseTo(start.floorY)
+    await play(page)
+    await expect(page.locator(".neighborhood")).toHaveText("MOA Sky")
+    await expect(page.locator(".street")).toHaveText("Football Pitch")
+  })
+})
+
+test("MOA Eye boards a moving cabin and disembarks at the gate", async ({ page, request }) => {
+  const { x, z } = rideStations.find((ride) => ride.key === "eye")!
+  await visit(page, request, { x, z }, async (saved) => {
+    const action = page.locator(".action")
+    await expect(action).toHaveText("Ride MOA Eye E")
+    await page.keyboard.press("e")
+    await expect(action).toHaveText("Leave MOA Eye E")
+    await page.keyboard.press("e")
+    await expect(action).toHaveText("Ride MOA Eye E")
+    await leave(page)
+    await expect.poll(async () => {
+      const spot = await saved()
+      return Math.hypot(spot.x - x, spot.z - z)
+    }).toBeLessThan(4)
+  })
+})
+
+test("a passenger can ride a stopped GT at the mall and take over when the driver exits", async ({
+  browser, request,
+}) => {
+  test.setTimeout(170_000)
+  const driver = await browser.newPage(), guest = await browser.newPage()
+  const { x, z } = mallBays[0]
+  await visit(driver, request, { x: x - 2, z }, async () => {
+    await expect(driver.getByRole("button", { name: "Drive", exact: true })).toBeVisible()
+    await driver.keyboard.press("f")
+    await expect(driver.locator(".occupancy")).toHaveText("Driver · 1/4")
+    await visit(guest, request, { x: x + 2, z }, async () => {
+      await expect(guest.getByRole("button", { name: "Ride", exact: true })).toBeVisible()
+      await guest.keyboard.press("f")
+      await expect(guest.locator(".occupancy")).toHaveText("Passenger · 2/4")
+      await expect(driver.locator(".occupancy")).toHaveText("Driver · 2/4")
+      await expect(guest.locator(".pedals")).toHaveCount(0)
+      await driver.keyboard.press("f")
+      await expect(guest.locator(".occupancy")).toHaveText("Driver · 1/4")
+      await expect(guest.locator(".pedals")).toBeVisible()
+      await guest.keyboard.press("f")
+      await expect(guest.locator(".dashboard")).toHaveCount(0)
+      await expect(driver.locator(".dashboard")).toHaveCount(0)
+    }, "Tala")
+  }, "Ari")
 })
 
 test("Metro Manila guide and upper market preserve the saved floor across visits", async ({ page, request }) => {

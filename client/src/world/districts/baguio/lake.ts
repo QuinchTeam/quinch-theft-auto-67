@@ -1,7 +1,8 @@
 import { pontoons, swans } from "../../../../../shared/baguio/city.js"
 import { landmarks } from "../../../../../shared/baguio/grade.js"
 import { lake, lakeShore } from "../../../../../shared/baguio/water.js"
-import { Frame, concrete, foliage, glass, light, planks, tile, woven } from "../../../rendering/frame.js"
+import { Frame, concrete, foliage, light, planks, tile, woven } from "../../../rendering/frame.js"
+import { roomPane } from "../../buildings/baguio/windows.js"
 import { waterGardens } from "../../vegetation/flowers/water-lilies.js"
 import { leaf, stem } from "../../vegetation/foliage.js"
 import { Geometry, TAU, type XYZ } from "../../../rendering/geometry.js"
@@ -188,7 +189,7 @@ function boathouse(g: Geometry, detail: Detail) {
   roof(f, 0, 6.46, 2, 35, 12, 2.72, 0xad392b)
   for (const u of [-11, 0, 11]) {
     f.panel(u, 0.13, -3.03, 8.72, 4.56, 0x673925)
-    f.panel(u, 0.48, -3.09, 8.26, 3.92, 0x263f44, glass)
+    roomPane(f, u, 0.48, -3.09, 8.26, 3.92, u + 12, 0x263f44, false)
     f.box(u, 0.19, -3.11, 9.2, 1.13, 0.73, 0xc27b3e)
     for (const side of [-1, 1]) f.box(u + side * 4.48, 0, -3.18, 0.34, 6.3, 0.61, cream)
     if (detail) {

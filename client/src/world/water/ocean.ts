@@ -184,6 +184,21 @@ void main() {
   sheet += vec3(.158,.113,.095)*smoothstep(.67,.85,streaks);
   water = mix(water,sheet,.92*drop);
 
+  // Oily refuse collects in thin folds down the Smokey bend. Keep the
+  // waterline, near-shore bubbles, impacts and swimmer wakes legible.
+  float runoff = finish == 0. ? clamp(-data.b,0.,1.) : 0.;
+  if(runoff > .001) {
+    float film = noise(p*vec2(.33,.127)+vec2(.043*time,.21*time)) + .091*riffle;
+    float eddy = noise(p*.86+film*3.1+vec2(.016*time,.085*time));
+    float vein = abs(fract(film*3.3+eddy*.54+.068*grain.g)-.5);
+    vec3 tar = vec3(.025,.033,.034)+vec3(.041,.046,.029)*film+.012*grain.a;
+    tar+=vec3(.047,.067,.081)*fresnel+.31*glint;
+    vec3 sheen = mix(vec3(.136,.061,.106),vec3(.043,.148,.127),smoothstep(.36,.67,eddy));
+    tar+=sheen*(1.-smoothstep(.013,.083,vein))*(.49+.33*near);
+    tar+=vec3(.196,.163,.091)*step(.74,film+.26*grain.b)*step(.67,eddy+.14*grain.r);
+    water=mix(water,tar,runoff);
+  }
+
   // Rainbows of fuel on the estero, with a much darker roof reflection in
   // the buried section. Impacts and the rim still use the shared wave field.
   if(finish == 0. && p.x < 0. && p.x > ${manilaBounds.west - 36}. && p.y > ${canalZ - 36}. && p.y < ${floodway.z + 12}.) {
@@ -216,13 +231,15 @@ void main() {
   wash += headland * spume * (.46 + .29*surge + .31*riffle);
   float foam = max(wake, wash) * max(near,.58*falls*(1.-smoothstep(65.,217.,d)));
   float froth = .48 * smoothstep(.1, .9, foam) + .65 * step(.52, foam + bubbles) * step(.08, foam);
-  water = mix(water, vec3(.894, .994, .961), min(1., froth)*(1.-.67*drop));
+  vec3 foamTint=mix(vec3(.894,.994,.961),vec3(.651,.629,.468),runoff);
+  water = mix(water, foamTint, min(1., froth)*(1.-.67*drop));
   water = floor(water * 47. + .5) / 47.;
   water = mix(water, haze, .86 * smoothstep(132., 1100., d));
   // The bed remains visible through shallow water. Below the terrain cut-off
   // the surface is fully opaque, including the open sea beyond the island.
   float alpha = mix(.61, 1., smoothstep(0., 1.63, depth));
   alpha += .28 * fresnel + .51 * froth + .38 * glint;
+  alpha = max(alpha,.96*runoff);
   if (finish > 2.5) alpha = .95;
   gl_FragColor = vec4(water, min(1., alpha));
 }

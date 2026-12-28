@@ -24,7 +24,6 @@ import {
   cream,
   cycle,
   iron,
-  multiPane,
   planter,
   railing,
   roof,
@@ -33,14 +32,17 @@ import {
 } from "../../props/fixtures.js"
 import type { Detail } from "../../../rendering/lod.js"
 import { interior } from "./interiors.js"
-import { guitar, painting, stock } from "../../props/merchandise.js"
+import { guitar, painting } from "../../props/merchandise.js"
 import { board } from "../../props/signs/baguio.js"
 import { porch, roofGarden } from "./houses.js"
+import { gallery } from "./galleries.js"
+import { WindowWall, roomPane } from "./windows.js"
 
 const timber = (b: Property) => ["chalet", "log", "halfTimber"].includes(b.facade)
 const horizontal = (b: Property) => ["streamline", "terrace", "ribbon"].includes(b.facade)
 
-function windows(f: Frame, b: Property, width: number, side: number, detail: Detail) {
+function windows(wall: WindowWall, b: Property, width: number, side: number, detail: Detail) {
+  const f = wall.f
   const skin = b.facade,
     front = side === 0,
     close = detail === 2
@@ -52,37 +54,31 @@ function windows(f: Frame, b: Property, width: number, side: number, detail: Det
     const y = floor === 0 ? 0.85 : 6.1 + (floor - 1) * 4.15
     const height = floor === 0 ? 3 : skin === "fin" || skin === "tower" ? 2.98 : 2.39
     if (band && detail) {
-      f.panel(0, y - 0.13, -0.075, width - 0.91, height + 0.23, b.trim)
+      f.panel(0, y - 0.13, -0.075, width - 0.91, 0.13, b.trim)
       f.box(0, y + height + 0.11, -0.28, width + 0.24, 0.24, 0.86, b.paint)
     }
     if (!detail) {
-      if (band) f.panel(0, y, -0.09, width - 2, height * 0.9, 0x43616a)
-      else
-        for (let j = 0; j < n; j++)
-          f.panel((j - (n - 1) / 2) * gap, y, -0.09, gap * 0.66, height * 0.97, 0x395564)
+      for (let j = 0; j < n; j++)
+        roomPane(f, (j - (n - 1) / 2) * gap, y, -0.09, gap * (band ? 0.95 : 0.66),
+          height * 0.97, j + side * 7, b.paint, b.trade === "home")
       continue
     }
     for (let j = 0; j < n; j++) {
       const x = (j - (n - 1) / 2) * gap
       if (front && skin === "fin" && Math.abs(x) < 1.8) continue
       const w = gap * (band ? 0.95 : skin === "fin" ? 0.49 : 0.67)
-      const bay = (skin === "bay" || skin === "mansard") && front && (j === 0 || j === n - 1)
+      const bay = (skin === "bay" || skin === "mansard") && front && (j === 0 || j === n - 1) &&
+        !(b.trade === "home" && floor === 1)
       const z = bay ? -1.05 : band ? -0.119 : -0.09
       if (bay) {
-        f.box(x, y - 0.35, -0.46, w + 0.52, height + 0.77, 1.06, b.trim)
+        f.box(x, y - 0.35, -0.46, w + 0.52, 0.35, 1.06, b.trim)
+        f.box(x, y + height, -0.46, w + 0.52, 0.35, 1.06, b.trim)
+        for (const s of [-1, 1]) f.box(x + s * (w / 2 + 0.12), y, -0.46, 0.24, height, 1.06, b.trim)
         f.box(x, y + height + 0.34, -0.49, w + 0.83, 0.23, 1.36, cream)
       }
-      multiPane(
-        f,
-        x,
-        y,
-        z,
-        w,
-        height,
-        woodwork ? beam : band ? b.trim : cream,
-        close && floor <= 4,
-        skin === "arcade" || skin === "portico",
-      )
+      const french = front && b.trade === "home" && floor === 1 && j === Math.floor(n / 2)
+      const view = french ? "home" : floor ? "upper" : b.open ? "open" : "home"
+      wall.pane(x, french ? 5.39 : y, w, height + (french ? 0.71 : 0), woodwork ? beam : band ? b.trim : cream, view, z)
       if (front && close && (j + floor) % 3 === 0) {
         f.panel(x - w * 0.29, y + 0.27, z - 0.059, w * 0.26, height * 0.83, 0xb9af91, woven)
         f.panel(x + w * 0.31, y + 0.27, z - 0.067, w * 0.21, height * 0.83, 0xd6c7ad, woven)
@@ -97,11 +93,11 @@ function windows(f: Frame, b: Property, width: number, side: number, detail: Det
       }
       if (front && skin === "arcade" && floor === 1)
         arch(f, x, y + height - 0.03, -0.27, gap * 0.45, 0.71, b.trim, 0.17)
-      if (front && close && floor === 1 && (j === 1 || j === n - 2) && !band)
+      if (b.trade !== "home" && front && close && floor === 1 && (j === 1 || j === n - 2) && !band)
         planter(f, x, y - 0.66, z - 0.41, w * 0.9, roses[j % 6])
     }
     if (woodwork) f.box(0, y - 0.82, -0.084, width + 0.26, 0.28, 0.35, b.trim)
-    if (!front && !(skin === "terrace" && side === 2)) continue
+    if (b.trade === "home" || (!front && !(skin === "terrace" && side === 2))) continue
     if (
       skin === "terrace" ||
       (skin === "chalet" && floor === 1) ||
@@ -138,7 +134,8 @@ function crown(f: Frame, b: Property, detail: Detail) {
         const u = w * 0.28 * side
         f.box(u, h + 0.24, -d * 0.36, 3.3, 2.56, d * 0.21, paint)
         const dormer = new Frame(f.g, 0, d * 0.465)
-        multiPane(dormer, u, h + 0.49, -0.06, 2.57, 1.92, trim, detail === 2)
+        roomPane(dormer, u, h + 0.49, -0.06, 2.57, 1.92, side + 2, trim)
+        for (const s of [-1, 0, 1]) dormer.box(u + s * 1.28, h + 0.39, -0.15, 0.08, 2.11, 0.22, cream)
         roof(f, u, h + 2.76, -d * 0.36, 4, d * 0.25, 1.34, trim)
       }
     }
@@ -241,28 +238,32 @@ function crown(f: Frame, b: Property, detail: Detail) {
   }
 }
 
-function entrance(f: Frame, b: Property, detail: Detail) {
-  const { name, width: w, paint, trim, facade: style } = b
-  if (b.trade === "home") return porch(f, b, detail)
+function entrance(wall: WindowWall, b: Property, detail: Detail) {
+  const f = wall.f
+  const { name, width: w, trim, facade: style } = b
+  if (b.trade === "home") {
+    gallery(f, b, detail)
+    return porch(wall, b, detail)
+  }
   const close = detail === 2
   const span = Math.min(w * 0.69, Math.max(7, 3.45 + name.length * 0.76))
   if (!detail) {
-    f.panel(0, 0.65, -0.07, w - 0.94, 3.18, 0x38444a)
+    roomPane(f, 0, 0.65, -0.07, w - 0.94, 3.18, name.length, trim, false)
     return
   }
   if (!b.open) {
     f.panel(0, 0.01, -0.116, 4, 3.66, beam)
     for (const side of [-1, 1]) {
       f.panel(side * 0.93, 0.09, -0.13, 1.72, 3.27, trim)
-      f.panel(side * 0.93, 0.92, -0.149, 1.49, 2.25, 0x345361, glass)
+      roomPane(f, side * 0.93, 0.92, -0.149, 1.49, 2.25, name.length + side, trim, false)
       if (close) {
         f.box(side * 0.17, 1.15, -0.22, 0.085, 0.75, 0.12, brass)
         f.box(side * 0.91, 2.73, -0.2, 1.63, 0.08, 0.09, cream)
       }
     }
   } else {
+    wall.opening(0, 0, door, 4.75)
     for (const side of [-1, 1]) {
-      f.box((side * (w + door)) / 4, 0, 0.26, (w - door) / 2, 4.76, 0.52, paint)
       f.box(side * (door / 2 + 0.12), 0, 0, 0.32, 4.73, 0.54, trim)
       if (close) f.box(side * door * 0.5, 0.05, 0.01, 0.11, 4.45, 0.7, brass)
     }
@@ -272,22 +273,16 @@ function entrance(f: Frame, b: Property, detail: Detail) {
     const width = w / 2 - inner - 1.91,
       u = side * (inner + 0.38 + width / 2)
     const arcade = style === "arcade" || style === "portico"
-    multiPane(f, u, 0.44, -0.086, width, 2.96, trim, close, arcade)
+    wall.pane(u, 0.44, width, 2.96, trim, b.open ? "open" : "shop")
     if (close) {
-      const n = Math.min(5, Math.floor(width / 2.36))
-      if (!["hotel", "inn", "cinema"].includes(b.trade)) {
-        f.box(u, 0.52, -0.48, width, 0.28, 0.92, beam)
-        for (let i = 0; i < n; i++) {
-          const x = u + ((i - (n - 1) / 2) * width) / n
-          stock(f, b, x, 0.82, -0.55, i + (side === 1 ? 3 : 0))
-        }
-      } else if (b.trade === "cinema") {
+      if (b.trade === "cinema") {
         for (let i = -1; i <= 1; i++) {
           const x = u + (i * width) / 3
-          painting(f, x, 0.32, -0.31, width * 0.28, 3.18, i + 2)
-          board(f, side === 1 ? "After Rain" : "Mga Tala", x, 0.38, -0.53, width * 0.261, 0.79)
+          painting(f, x, 0.58, 0.79, width * 0.28, 2.58, i + 2)
+          board(f, side === 1 ? "After Rain" : "Mga Tala", x, 0.6, 0.58, width * 0.261, 0.79)
         }
-      } else planter(f, u, 0.04, -0.59, Math.min(width, 5.1), side < 0 ? 0xe3555b : 0xeaa84b)
+      } else if (b.trade === "hotel" || b.trade === "inn")
+        planter(f, u, 0.04, -0.59, Math.min(width, 5.1), side < 0 ? 0xe3555b : 0xeaa84b)
       if (arcade) {
         f.box(side * (w / 2 - 1.21), 0, -0.92, 0.58, 4.46, 0.56, cream)
         f.box(side * (w / 2 - 1.21), 0, -0.92, 0.91, 0.74, 0.91, trim, masonry)
@@ -363,13 +358,15 @@ export function propertyGeometry(g: Geometry, b: Property, detail: Detail) {
   const base = b.open ? 4.75 : -10
   const finish =
     b.facade === "log" ? planks : b.facade === "mill" || b.facade === "sawtooth" ? masonry : plaster
-  f.box(0, base, 0, w, h - base, d, paint, finish)
+  if (!detail) f.box(0, base, 0, w, h - base, d, paint, finish)
+  else f.box(0, h - 0.13, 0, w, 0.13, d, paint, finish)
   if (b.open) {
     f.box(0, -9, 0, w, 9.03, d, 0x75624e, masonry)
-    if (detail < 2) {
+    if (detail) f.box(0, 4.72, 0, w, 0.03, d, trim)
+    if (!detail) {
       f.box(0, 0, d / 2 - 0.26, w, 4.75, 0.52, trim)
       for (const s of [-1, 1]) f.box(s * (w / 2 - 0.26), 0, 0, 0.52, 4.75, d, paint)
-      if (!detail) f.box(0, 0, -d / 2 + 0.36, w, 4.75, 0.52, trim)
+      f.box(0, 0, -d / 2 + 0.36, w, 4.75, 0.52, trim)
     }
   } else if (detail) f.box(0, -9, 0, w + 0.12, 9.39, d + 0.12, 0x67594f, masonry)
   crown(f, b, detail)
@@ -377,7 +374,8 @@ export function propertyGeometry(g: Geometry, b: Property, detail: Detail) {
   for (let side = 0; side < 4; side++) {
     const width = side % 2 ? d : w
     const wall = new Frame(g, side, (side % 2 ? w : d) / 2)
-    windows(wall, b, width, side, detail)
+    const skin = new WindowWall(wall, detail, b.name.length + side * 11, b)
+    windows(skin, b, width, side, detail)
     if (detail) {
       wall.box(0, 4.82, -0.12, width + 0.19, 0.35, 0.35, trim)
       wall.box(0, h - 0.36, -0.15, width + 0.34, 0.31, 0.42, trim)
@@ -401,7 +399,8 @@ export function propertyGeometry(g: Geometry, b: Property, detail: Detail) {
           wall.box((i / count - 0.5) * (width - 1.6), 4.84, -0.21, 0.44, h - 4.5, 0.53, trim)
       }
     }
-    if (side === 0) entrance(wall, b, detail)
+    if (side === 0) entrance(skin, b, detail)
+    if (detail) skin.finish(width, 0, h, paint, finish)
   }
   if (detail === 2 && b.open) interior(f, b)
 }

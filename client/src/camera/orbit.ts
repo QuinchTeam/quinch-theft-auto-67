@@ -66,6 +66,14 @@ export function orbitFrame(
   // Look over the character's head when the alley is too narrow for a full view.
   const lift = 1.08 * (1 - smooth(0.65, 3.35, reach * Math.hypot(dx, dy, dz)))
   const boom = { x: dx * reach, y: dy * reach + lift, z: dz * reach }
+  // Lifting changes the aim of the boom. A low ceiling or an escalator
+  // can now cross it even though the original ray was clear.
+  if (lift > 0) {
+    const clear = cameraReach(player.x, pivotY, player.z, boom.x, boom.y, boom.z)
+    boom.x *= clear
+    boom.y *= clear
+    boom.z *= clear
+  }
   const eye = { x: player.x + boom.x, y: pivotY + boom.y, z: player.z + boom.z }
   const behind = orbit.back - orbit.distance
   const target = { x: eye.x + x * behind, y: eye.y - radius * Math.cos(beta), z: eye.z + z * behind }

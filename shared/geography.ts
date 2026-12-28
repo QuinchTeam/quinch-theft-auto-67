@@ -2,15 +2,18 @@ import { pathDistance, segments, type Segment } from "./paths.js"
 import { haulRoad, summit, summitGate } from "./smokey/route.js"
 import { manilaWaterEdge } from "./metro/estero.js"
 import { westernRadius } from "./province/capes.js"
+import { reclaimedShore } from "./moa/coast.js"
 
 // Metres, with mean sea level at zero. Scale radius by sqrt(3) for three times the area.
 // Enlarge the original coastline tenfold on both axes. Keep the swimmer's range in metres.
 export const WORLD_SCALE = 10
 export const CAMP_HEIGHT = 24
-export const SWIM_LIMIT = 17
+export const SWIM_LIMIT = 170
 export const ORIGINAL_RADIUS = 128 * WORLD_SCALE
 export const LAND_RADIUS = 256 * WORLD_SCALE
-export const WORLD_SIZE = LAND_RADIUS
+// LAND_RADIUS bounds the square terrain mesh. Diagonal capes reach
+// farther from the origin, with open ocean beyond the mesh on each axis.
+export const WORLD_SIZE = 3300
 export const TOWER = { x: -162, z: 225, radius: 4.3, height: 48 }
 export const POND = { x: -333, z: 72, rx: 94, rz: 68 }
 export const MILL = { x: -521, z: -281, radius: 4.8, height: 15 }
@@ -97,7 +100,15 @@ export function inland(x: number, z: number, originalSurvey = false) {
     return southCape[i] + (southCape[i + 1] - southCape[i]) * (t - i) - Math.hypot(x, z)
   }
   const radius = islandRadius(a)
-  return (x < 0 && !originalSurvey ? westernRadius(a, radius) : radius) - Math.hypot(x, z)
+  const extent = originalSurvey ? radius : x < 0 ? westernRadius(a, radius) : reclaimedShore(a, radius)
+  return extent - Math.hypot(x, z)
+}
+
+export function swimBoundary(angle: number) {
+  const x = Math.sin(angle),
+    z = Math.cos(angle)
+  const r = inland(x, z) + 1 + SWIM_LIMIT
+  return { x: r * x, z: r * z }
 }
 
 export function riverX(z: number) {

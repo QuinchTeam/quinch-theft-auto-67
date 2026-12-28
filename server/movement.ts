@@ -9,6 +9,7 @@ import { inBaguio } from "../shared/baguio/grade.js"
 import { downtownEdge } from "../shared/bgc/roads.js"
 import { manilaClearance } from "../shared/metro/roads.js"
 import { crossingAt } from "../shared/metro/crossings.js"
+import { matSolids } from "../shared/smokey/river.js"
 
 export function readDirection(value: unknown): Point | undefined {
   if (!value || typeof value !== "object" || !("x" in value) || !("z" in value)) return
@@ -55,7 +56,8 @@ export function move(
   // Test the first footfall against its actual slabs, just as the later
   // footfalls are checked once the player has a non-zero lift.
   const stepped =
-    feet !== undefined || city || nearbyStructures(player.x, player.z).some((body) => body.bottom > -Infinity)
+    feet !== undefined || city ||
+    nearbyStructures(player.x, player.z).some((body) => body.bottom > -Infinity || matSolids.has(body))
   let grounded = stepped && Math.abs(footing(player.x, player.z, undefined, level) - level) < 0.001
   // A swimmer's support stays on the bed. Test floating obstacles at the
   // visible feet without turning buoyancy into a jump or a raised deck.

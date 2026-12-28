@@ -6,6 +6,12 @@ From [BGC](../bgc/README.md), pin **Summit tower**. Drive south on Fifth Avenue 
 
 ![The broken gate under the Smokey Mountain sign](gate.png)
 
+## Swim the river bend
+
+Below the mountain, loose bottles, bags and other rubbish drift in the dark water. Swim through a patch to push debris aside for nearby players. The largest piles have a solid center and submerged edges. Swim onto one and walk across it. The fords stay open.
+
+![A player standing on a floating pile of rubbish below Smokey Mountain](river.webp)
+
 ## Follow Haul Road
 
 The climb starts at 98 m. Follow the tyre tracks uphill for **1.64 km** to the 316 m summit. A car fits through the gate and around the bends. Take the turns slowly and use **B** to brake. Leave the rusted trucks and abandoned bus where they are. They belong to the scrap yards.

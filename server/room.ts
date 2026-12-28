@@ -77,7 +77,7 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
       })
       this.onMessage("fire", async (client) => {
         const player = this.state.players.get(client.sessionId)
-        if (!player || !nearFire(player) || this.changingFire) return
+        if (!player || player.car || !nearFire(player) || this.changingFire) return
         this.sessions.get(client.sessionId)?.active(this.clock.elapsedTime)
         this.changingFire = true
         try {
@@ -94,13 +94,15 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
       this.setSimulationInterval((ms) => {
         const before = new Map<string, Pick<Player, "x" | "z" | "lift">>()
         for (const [session, p] of this.state.players) {
-          if (!p.climbing && !p.jump && !p.ridingLift) before.set(session, { x: p.x, z: p.z, lift: p.lift })
+          if (!p.climbing && !p.jump && !p.ridingLift && !p.ride) before.set(session, { x: p.x, z: p.z, lift: p.lift })
         }
         this.battle.step(ms, this.clock.elapsedTime)
         this.simulation.step(ms)
         for (const [session, p] of this.state.players) {
           const presence = this.sessions.get(session)
-          presence?.observe(p, this.clock.elapsedTime, !!p.car || p.ridingLift || this.simulation.traveling(session))
+          // Someone else driving is not evidence of input from a passenger.
+          const driving = !!p.car && this.state.cars.get(p.car)?.driver === session
+          presence?.observe(p, this.clock.elapsedTime, driving || p.ridingLift || this.simulation.traveling(session))
           const id = presence?.userId
           const last = before.get(session)
           // Only save a foothold. Rejoining mid-climb returns to the last safe floor.
@@ -110,6 +112,7 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
             !p.jump &&
             !p.ridingLift &&
             !p.car &&
+            !p.ride &&
             (last?.x !== p.x || last.z !== p.z || last.lift !== p.lift)
           )
             this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
@@ -168,12 +171,11 @@ export function worldRoom(store: Store, authenticate: Authenticate, disposeWhenE
 
     async onLeave(client: Traveler) {
       const p = this.state.players.get(client.sessionId)
-      const driving = p?.car
-      this.simulation.remove(client.sessionId)
+      const safeExit = this.simulation.remove(client.sessionId)
       this.battle.remove(client.sessionId)
       const session = this.sessions.get(client.sessionId)
       const id = session?.userId
-      if (id && driving && p) this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
+      if (id && safeExit && p) this.changed.set(id, { x: p.x, z: p.z, floorY: feet(p) })
       this.state.players.delete(client.sessionId)
       if (!this.state.players.size) {
         this.state.chat.clear()

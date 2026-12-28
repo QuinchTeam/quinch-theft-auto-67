@@ -6,6 +6,10 @@
 
 ![Burnham Lake in the centre of the city, with the Session Road blocks on the right](baguio/hilltown.jpg)
 
+Follow a home's outside stairs to the balcony and terrace. Look through the windows for furnished rooms. At a climbable wall, press **F** and hold **W** to reach the roof. Use **F** at an exposed roof edge to hang, then **S** to descend.
+
+![Steps and timber balcony outside a Baguio home](baguio/veranda.webp)
+
 ## Finding the mountain road
 
 From the [western farmlands](province/README.md#climb-toward-baguio), take Maharlika Highway to the Kennon Link. Follow the outer roads around Baguio for pine groves, hillside houses and views of the rocky coast.

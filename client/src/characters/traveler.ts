@@ -3,6 +3,7 @@ import type { Material } from "@babylonjs/core/Materials/material.js"
 import { Vector3, Quaternion } from "@babylonjs/core/Maths/math.vector.js"
 import { smooth } from "../../../shared/terrain.js"
 import { holdDistance } from "../../../shared/climbing.js"
+import { rideRail } from "../../../shared/by-the-bay/layout.js"
 import { head } from "./appearance/face.js"
 import { outfit } from "./appearance/wardrobe.js"
 import { createRig, armLength, legLength } from "./rig.js"
@@ -36,6 +37,12 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     return { character, ...clothes, face, gaze }
   }
   let appearance = dress(initial)
+  function changeOutfit(character: Character) {
+    if (appearance.character === character) return
+    appearance.face.dispose()
+    appearance.dispose()
+    appearance = dress(character)
+  }
   const [bowHand, swordHand] = rig.sides.map((l) => l.arm.end.node)
   const gear = weapons(material, bowHand, swordHand, rig.torso, rig.hips.node)
   const { blade, stave, string, nocked, sheath, bag, gun, staff } = gear
@@ -140,6 +147,50 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     shot = { weapon: kind === "bullet" ? 3 : 4, beam: kind === "beam", yaw, pitch, time }
   }
 
+  // Keep the body in the vehicle's local frame. The same rig, outfit and
+  // face remain visible through the windows, including after an outfit change.
+  function sit(time: number, dt: number, character: Character, x: number, z: number, grip?: number | "reins" | "rail") {
+    changeOutfit(character)
+    blade.isVisible = sheath.isVisible = stave.isVisible = string.isVisible = nocked.isVisible = false
+    gun.isVisible = staff.isVisible = bag.isVisible = appearance.sling.isVisible = false
+    focus = charge = draw = guard = raise = 0
+    attackStart = released = -10
+    shot = drawingSince = channelSince = undefined
+    pivot.position.set(x, 0, z)
+    pivot.rotation.setAll(0)
+    const driving = typeof grip === "number"
+    const turn = driving ? grip : 0
+    const mounted = grip === "reins"
+    const breath = Math.sin(time * 2.8 + x + z)
+    body.position.set(0, 0.483 + 0.004 * breath, 0)
+    rig.hips.rotate(null, 0, 0, 0)
+    body.rotation.set(mounted ? 0.092 : driving ? 0.019 : -0.09, turn * 0.1, -turn * 0.12)
+    rig.bendSpine(body.rotation)
+    rig.look(-body.rotation.x, driving ? turn * 0.72 : 0.14 * Math.sin(time * 0.87 + x), 0, dt)
+    appearance.gaze.scaling.y = 1 - 0.93 * Math.max(0, 1 - Math.abs(((time + x) % 4.7) - 2.55) / 0.085)
+    for (const { side, leg, hem, collar, arm, fist, palm } of appearance.limbs) {
+      if (mounted) leg.solve(goal.set(side * 0.416, -0.197, 0.217), pole.set(side * 0.95, 0.38, 0.92), dt)
+      else leg.solve(goal.set(side * 0.129, 0.21, driving ? 0.63 : 0.49), pole.set(side * 0.07, 1, 1), dt)
+      leg.point(neutral)
+      hem.node.position.setAll(0)
+      hem.rotate(rig.hips, character === "Camie" ? -1.43 : 0, 0, 0)
+      collar.node.position.x = collar.bind.x + side * appearance.fit.shoulder
+      collar.rotate(rig.chest, 0, -side * 0.1, 0)
+      if (driving) {
+        const a = side * 1.13 + turn * 1.65
+        goal.set(Math.sin(a) * 0.169, 0.896 + Math.cos(a) * 0.159, 0.478)
+      } else if (mounted) goal.set(side * 0.18, 0.832, 0.516)
+      else if (grip === "rail") goal.set(side * rideRail.x, rideRail.y, rideRail.z)
+      else goal.set(side * 0.132, 0.685, 0.29)
+      arm.solve(goal, pole.set(side * 0.35, -1, -0.39), dt, rig.chest)
+      Quaternion.FromEulerAnglesToRef(grip !== undefined ? 0 : -1.69, -side * 0.22, 0, palmTurn)
+      arm.point(palmTurn)
+      fist.isVisible = grip !== undefined
+      palm.isVisible = grip === undefined
+    }
+    appearance.follow?.(time, dt, 0, 0, 0, 0, 0, 0, 0)
+  }
+
   function pose(
     time: number,
     dt: number,
@@ -151,11 +202,9 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     localDraw?: number | null,
   ) {
     // Weapons, planted feet and in-flight attacks belong to the rig, not to an outfit.
-    if (appearance.character !== p.character) {
-      appearance.face.dispose()
-      appearance.dispose()
-      appearance = dress(p.character)
-    }
+    changeOutfit(p.character)
+    pivot.position.setAll(0)
+    root.rotation.x = root.rotation.z = 0
     const { limbs, gaze, sling, fit } = appearance
     const camie = p.character === "Camie"
     const quinch = p.character === "Quinch"
@@ -958,6 +1007,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
       return root.rotation.y + pivot.rotation.y
     },
     pose,
+    sit,
     strike,
     loose,
     fire,

@@ -1,9 +1,10 @@
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
-import { availableCar, carPaint, wheelbase, chassisY as ground, type Auto } from "../../../shared/driving.js"
+import { availableCar, carPaint, carSeats, wheelbase, chassisY as ground, type Auto } from "../../../shared/driving.js"
 import { flyoverHeight } from "../../../shared/metro/transit.js"
 import { Geometry, TAU, type XYZ } from "../rendering/geometry.js"
 import { Frame, light, plaster } from "../rendering/frame.js"
+import { common, shader, vertex } from "../rendering/shaders.js"
 import { board } from "../world/props/signs/bgc.js"
 import { ink, marble } from "../world/palettes/bgc.js"
 
@@ -15,14 +16,17 @@ const tyre = 0x141e29,
 
 // Sections run from tail to nose. The waist, shoulder, belt line and glass
 // have independent widths so the wheel arches and fenders keep their profile.
-function body(g: Geometry, tint: number) {
+function body(g: Geometry, panes: Geometry, tint: number) {
   const f = new Frame(g)
+  const glass = new Frame(panes)
   const profiles = [
     [-2.28, 0.74, 0.73, 0.88],
     [-2.04, 0.92, 0.88, 0.96],
     [-1.53, 0.986, 1, 1.01],
+    [-1.24, 0.976, 0.973, 1.02],
     [-0.88, 0.962, 0.94, 1.03],
     [0.05, 0.945, 0.9, 0.97],
+    [0.78, 0.961, 0.944, 0.92],
     [1.36, 0.975, 0.98, 0.88],
     [1.86, 0.923, 0.86, 0.81],
     [2.27, 0.79, 0.73, 0.68],
@@ -41,11 +45,30 @@ function body(g: Geometry, tint: number) {
     const a = section(profiles[j - 1]),
       b = section(profiles[j])
     for (let i = 0; i < 7; i++) {
+      if (i === 3 && a[i][2] >= -1.24 && b[i][2] <= 0.78) continue
       const dx = a[i + 1][0] - a[i][0],
         dy = a[i + 1][1] - a[i][1]
       f.face([a[i], a[i + 1], b[i + 1], b[i]], [-dy, dx, a[i][1] - b[i][1]], tint, finish)
     }
   }
+  // Recess the cockpit between the fenders. The two ranks of headrests
+  // sit below the glass so passengers can see over the row in front.
+  f.box(0, 0.24, -0.23, 1.52, 0.12, 2.08, ink, plaster)
+  f.box(0, 0.44, 0.872, 1.44, 0.5, 0.28, tyre, plaster)
+  f.box(0, 0.41, -1.29, 1.44, 0.6, 0.16, tyre, plaster)
+  for (const { x, z } of carSeats) {
+    f.box(x, 0.32, z + 0.11, 0.55, 0.118, 0.53, tyre, plaster)
+    f.box(x, 0.41, z - 0.174, 0.555, 0.568, 0.103, 0x253544, plaster)
+    f.box(x, 0.978, z - 0.183, 0.298, 0.123, 0.103, 0x344852, plaster)
+  }
+  const rim = (i: number): XYZ => [
+    carSeats[0].x + Math.sin((TAU * i) / 16) * 0.169,
+    0.896 + Math.cos((TAU * i) / 16) * 0.159,
+    0.62,
+  ]
+  for (let i = 0; i < 16; i++) g.tube(rim(i), rim(i + 1), 0.018, 0.018, tyre, 5)
+  g.tube([-0.39, 0.896, 0.613], [-0.39, 0.796, 0.78], 0.049, 0.035, ink, 8)
+  for (const i of [4, 8, 12]) g.tube([-0.39, 0.896, 0.62], rim(i), 0.026, 0.016, chrome, 5)
   f.box(0, 0.185, 0, 1.67, 0.21, 4.45, tyre, plaster)
   f.box(0, 0.256, -2.21, 1.59, 0.58, 0.166, tint, finish)
   f.box(0, 0.244, 2.18, 1.59, 0.398, 0.202, tint, finish)
@@ -77,7 +100,7 @@ function body(g: Geometry, tint: number) {
   for (let i = 1; i < shell.length; i++) {
     const [za, ya, wa] = shell[i - 1],
       [zb, yb, wb] = shell[i]
-    f.face(
+    glass.face(
       [
         [-wa, ya, za],
         [wa, ya, za],
@@ -89,7 +112,7 @@ function body(g: Geometry, tint: number) {
       i === 2 || i === 3 ? finish : 23,
     )
     for (const s of [-1, 1]) {
-      f.face(
+      glass.face(
         [
           [s * wa, ya, za],
           [s * wb, yb, zb],
@@ -102,6 +125,10 @@ function body(g: Geometry, tint: number) {
       )
       g.tube([s * wa, ya, za], [s * wb, yb, zb], 0.054, 0.054, tint, 6, finish, finish)
     }
+  }
+  for (const index of [1, 3]) {
+    const [z, y, w] = shell[index]
+    g.tube([-w, y, z], [w, y, z], 0.036, 0.036, tint, 6, finish, finish)
   }
   for (const s of [-1, 1]) {
     f.beam([s * 0.667, 1.486, -0.43], [s * 0.856, 0.92, -0.32], 0.072, ink)
@@ -121,6 +148,25 @@ function wheel(side: number) {
     g.tube(axis(0.202), [side * 0.203, Math.sin(a) * 0.241, Math.cos(a) * 0.241], 0.041, 0.024, chrome, 5)
   }
   g.oval(axis(0.226), [0.024, 0.062, 0.062], 0xd5ab59, 8)
+  return g
+}
+// The dealership uses the same fastback silhouette and enamel as drivable
+// cars. Stationary wheels only need their outer tyre, hub and five spokes.
+export function showroomGT(tint: number) {
+  const g = new Geometry()
+  // The showroom batches the parked body and its fixed glazing as one exhibit.
+  body(g, g, tint)
+  for (const side of [-1, 1])
+    for (const z of [-wheelbase / 2, wheelbase / 2]) {
+      const axle = (x: number): XYZ => [side * x, 0.372, z]
+      g.tube(axle(0.72), axle(1.009), wheelRadius, wheelRadius, tyre, 12)
+      g.oval(axle(1.009), [0.026, wheelRadius, wheelRadius], tyre, 8)
+      g.oval(axle(1.038), [0.024, 0.26, 0.26], chrome, 7)
+      for (let i = 0; i < 5; i++) {
+        const a = (i * TAU) / 5
+        g.tube(axle(1.066), [side * 1.057, 0.372 + Math.sin(a) * 0.24, z + Math.cos(a) * 0.24], 0.032, 0.063, ink, 4)
+      }
+    }
   return g
 }
 function marker() {
@@ -144,8 +190,10 @@ function marker() {
 function carModel(car: Auto, m: Material) {
   const root = new TransformNode("Quinchy GT", m.getScene())
   const g = new Geometry()
-  body(g, carPaint[car.paint])
+  const panes = new Geometry()
+  body(g, panes, carPaint[car.paint])
   g.mesh("Enamel body", m, root)
+  const windows = panes.mesh("Panoramic glass", m, root)
   const brakes = new Geometry()
   const tail = new Frame(brakes)
   for (const s of [-1, 1]) tail.box(s * 0.58, 0.641, -2.38, 0.42, 0.128, 0.041, 0xff3933, light)
@@ -164,11 +212,33 @@ function carModel(car: Auto, m: Material) {
   const shade = shadow.mesh("Chassis shade", m, root)
   root.position.set(car.x, car.y + 0.042, car.z)
   root.rotation.y = car.yaw
-  return { root, wheels, brake, key, shade, flying: false }
+  return { root, wheels, brake, key, shade, windows, flying: false, occupied: false }
 }
 export type CarView = ReturnType<typeof carModel>
 export function createCars(m: Material) {
   const scene = m.getScene()
+  // Keep the painted reflections on empty cars. Light tint lets the crew
+  // stay visible from the chase camera and through the side windows.
+  const tint = shader(scene, "GT glass", common + vertex + `
+    void main() {
+      vec4 p = world * vec4(position, 1.);
+      vPosition = p.xyz;
+      vNormal = normalize(mat3(world) * normal);
+      gl_Position = viewProjection * p;
+    }
+  `, common + `
+    varying vec3 vPosition;
+    varying vec3 vNormal;
+    void main() {
+      vec3 eye = normalize(cameraPosition - vPosition);
+      float side = dot(normalize(vNormal), eye);
+      if (side <= 0.) discard;
+      float sheen = pow(1. - side, 3.);
+      vec3 reflected = mix(vec3(.12,.29,.38), vec3(.58,.81,.93), sheen);
+      gl_FragColor = vec4(reflected, .13 + .31 * sheen);
+    }
+  `)
+  tint.alpha = 0.25
   const active = new Map<string, ReturnType<typeof carModel>>()
   return (x: number, z: number, cars: ReadonlyMap<string, Auto>, t: number, blend: number) => {
     const eye = scene.activeCamera?.position
@@ -219,6 +289,11 @@ export function createCars(m: Material) {
         root.metadata = true
       }
       car.shade.setEnabled(!car.flying)
+      const occupied = !!c.driver && distance < 64
+      if (occupied !== car.occupied) {
+        car.occupied = occupied
+        car.windows.material = occupied ? tint : m
+      }
       brake.setEnabled(c.braking)
       car.key.setEnabled(availableCar(c) && distance < 94)
       car.key.position.y = 2.68 + 0.11 * Math.sin(t * 3 + c.paint)

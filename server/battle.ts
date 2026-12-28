@@ -28,7 +28,7 @@ type Cast = Position & { start: number; last: number }
 type Send = (session: string, event: BattleEvent) => void
 
 function stable(p: Player, y: number) {
-  if (p.car || p.climbing || p.ridingLift || p.jump || !insideWorld(p.x, p.z)) return false
+  if (p.car || p.ride || p.climbing || p.ridingLift || p.jump || !insideWorld(p.x, p.z)) return false
   if (y < waterLevel(p.x, p.z, y) || ceiling(p.x, p.z, y) < y + headroom) return false
   return Math.abs(footing(p.x, p.z, undefined, y) - y) < 0.04
 }
@@ -197,6 +197,8 @@ export class Battle implements CombatHooks {
       sprint: false,
       aiming: false,
       car: "",
+      ride: "",
+      rideSeat: -1,
       ridingLift: false,
       liftCall: false,
     })

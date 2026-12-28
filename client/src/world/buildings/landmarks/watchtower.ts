@@ -1,5 +1,6 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import { elevation, randomSequence, TOWER } from "../../../../../shared/terrain.js"
+import { watchtowerCrown } from "../../../../../shared/landmarks.js"
 import { Geometry, TAU, type XYZ } from "../../../rendering/geometry.js"
 import { Frame } from "../../../rendering/frame.js"
 import { leaf, stem } from "../../vegetation/foliage.js"
@@ -39,7 +40,7 @@ export function ruin(stone: Material, material: Material) {
     for (let i = 0; i < 24; i++) {
       const a = (i + (row % 2) * 0.5) * step
       const y = row * 0.65 - 0.18
-      const top = 13 + 5.5 * Math.cos(a - 0.9) + 1.7 * Math.cos(a * 4) + 1.3 * Math.sin(a * 9)
+      const top = watchtowerCrown(a)
       const gap = Math.abs(a - Math.PI)
       if (
         row > Math.round(top) ||

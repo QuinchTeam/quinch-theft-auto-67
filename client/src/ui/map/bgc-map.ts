@@ -13,6 +13,7 @@ import {
 } from "../../../../shared/bgc/roads.js"
 import { meridian, venues, parks, portal, lift, buildingsBGC } from "../../../../shared/bgc/blocks.js"
 import { insideVenue, stampFor, fullPage } from "../../../../shared/bgc/interiors.js"
+import { condominium } from "../../../../shared/bgc/condo.js"
 import { lotDistance } from "../../../../shared/plots.js"
 import { WORLD_NAME } from "../../../../shared/world.js"
 
@@ -40,10 +41,16 @@ export const metroSites = [
   { name: "Dancing fountains", x: 1172, z: 1313 },
   { name: "Bonifacio High Street", x: 1127, z: 1320 },
   { name: "Meridian elevator", x: lift.x, z: lift.landZ },
+  { name: "Bonifacio Grand pool", ...condominium.entrance },
   { name: "Skyline Parkway", x: fifth, z: 827 },
   ...parks.map((p) => ({ x: p.x, z: p.z - 13, name: p.name })),
 ]
 export const metroPins = [
+  {
+    name: "Pool",
+    point: condominium.entrance,
+    path: "M-11 0Q-8-4-5 0T1 0T7 0T13 0V4Q10 8 7 4T1 4T-5 4T-11 4ZM-8-2V-9H-5V-7H1V-9H4V-2H1V-5H-5V-2Z",
+  },
   { name: "The Portal", point: portal, path: "M0-11a11 11 0 1 0 .01 0M0-7a7 7 0 1 0 .01 0" },
   { name: "Elevator", point: lift, path: "M-11 5L-5-7L1 5H-3V11H-7V5ZM1-5L6 7L11-5H8V-11H4V-5Z" },
   {
@@ -79,6 +86,8 @@ export function metroAddress(x: number, z: number, height: number) {
   const estate = skyline.address(x, z)
   if (estate) return estate
   if (downtownEdge(x, z) > 0) return
+  if (lotDistance(condominium, x, z) < 0)
+    return tag(condominium.name, height >= condominium.podium - 2 ? "Pool terrace" : "Residences · Pool stairs")
   const venue = insideVenue(x, z)
   if (venue)
     return tag(
@@ -279,6 +288,7 @@ export function paintMetroGuide(c: CanvasRenderingContext2D, page = 0) {
   text("High Street", px(1504), py(1320), 24, gold)
   text("5th Ave", px(956), py(1164), 24, paper)
   text("Skyline Parkway", px(956), py(875), 21, paper)
+  text("Grand pool", px(condominium.x), py(condominium.z), 19, gold)
   for (const [name, x, z, dx, dz] of [
     ["The Portal", 1003, 1331, 0, -90],
     ["Cat", 934, 1298, -105, 3],

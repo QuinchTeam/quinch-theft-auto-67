@@ -467,14 +467,16 @@ for (const stop of stations) {
   for (const side of [-1, 1]) {
     const s = rect(stop.name, "platform", stop.x, stop.y, lineZ + side * 8.7, 68, 8.5)
     guard(s, -side)
-    const fixture = (u: number, v: number, w: number, d: number, bottom: number, top: number) => {
+    const fixture = (u: number, v: number, w: number, d: number, bottom: number, top: number, roof = false) => {
       stationFixtures.push({
         ...plot(stop.x + u, lineZ + side * v, w, d),
         bottom: stop.y + bottom,
         y: stop.y + top,
+        climb: roof,
+        climbBase: stop.y,
       })
     }
-    fixture(0, 8.95, 69, 9.4, 4.81, 5.22)
+    fixture(0, 8.95, 69, 9.4, 4.81, 5.22, true)
     for (let i = -3; i <= 3; i++) if (i) fixture(i * 10.13, 10.4, 0.39, 0.4, 0, 4.95)
     for (let i = -2; i <= 2; i++) if (i) fixture(i * 12.5, 11.12, 4.41, 0.82, 0, 0.51)
     for (const direction of [-1, 1]) {
@@ -504,6 +506,8 @@ export const upperSquare = { name: "Hagdan Plaza", x: -804.5, z: 1381, y: 26.4 }
 const sq = upperSquare
 for (let i = -1; i <= 1; i++) {
   const plaza = rect(sq.name, "concourse", sq.x + 29 * i, sq.y, sq.z, 29, 60, 0, 0, 1.15)
+  plaza.climb = true
+  plaza.climbBase = streetHeight
   for (const side of [-1, 1]) {
     // The two stairs arrive at diagonally opposite corners. Leave
     // those landings and the cross-block walk open between the rails.

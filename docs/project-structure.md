@@ -13,6 +13,9 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Streets, paths, barriers and the harbor | [world/infrastructure](../client/src/world/infrastructure/) |
 | Furniture, signs and small objects | [world/props](../client/src/world/props/) |
 | Site layouts, district landmarks and streaming | [world/districts](../client/src/world/districts/) |
+| Mall of Asia, parking, market and rooftop attractions | [floor plans and collision](../shared/moa/), [rendering](../client/src/world/moa/), [directory](../client/src/ui/map/mall-directory.ts), [walking routes](../client/src/ui/map/mall-route.ts) |
+| SM by the Bay | [ride paths and stations](../shared/by-the-bay/), [boarding and seats](../server/park-rides.ts), [park models](../client/src/world/districts/by-the-bay/) |
+| Smokey Mountain rubbish | [rafts and drift cells](../shared/smokey/river.ts), [shared displacement](../server/drift.ts) |
 | Western province, farm roads, rivers and crater lakes | [survey and movement](../shared/province/), [landmarks](../client/src/world/districts/province/), [paving](../client/src/world/terrain/paving/province.ts), [route planner](../client/src/ui/map/province-map.ts) |
 | BGC beach and both banks of the Manila channel | [survey](../shared/waterfront/), [meshes](../client/src/world/districts/waterfront/), [map](../client/src/ui/map/waterfront-map.ts) |
 | Skyline estates and Baguio slopes | [parcels](../shared/bgc/parcels.ts), [villas](../client/src/world/districts/bgc/estates.ts), [hillside homes](../shared/baguio/homes.ts), [cliffs](../shared/baguio/coast.ts) |
@@ -66,9 +69,10 @@ Run `pnpm assets` from the project root. The client build runs the same checks a
 - **[Districts](../scripts/assets/districts.ts)** measures Baguio features, BGC blocks and street batches, Smokey Mountain patches and Pantalan houses. Each visible tier must draw valid geometry within its budget. Triangle counts may stay level or fall with distance. Limits round up from measured counts per site or tree mesh.
 - **[Regions](../scripts/assets/regions.ts)** checks every provincial site, waterfront tile and Skyline Hills estate. It tests each visible level of detail twice, verifies placement bounds and compares triangle counts against the region's budget. The [island guide](province/README.md) shows where to inspect the results in game.
 - **[Metro Manila](../scripts/assets/manila.ts)** checks the city's tile catalog, sign atlas, station geometry and building details at street, middle and rooftop heights. The [district checks](metro.md#district-checks) cover both directions of each skyway, stairs, pier routes, shop entrances and map selections.
+- **[Mall of Asia](../scripts/assets/mall.ts)** rebuilds every visible tier of each streamed exhibit, checks its bounds and material channels, and verifies each sign against the lettering atlas. The [directory tests](../tests/moa-directory.test.ts) walk the actual collision surfaces to each destination.
 
 The shared [mesh checks](../scripts/assets/mesh.ts) build each audited form twice and compare positions, normals, colors, indices and any texture coordinates. The paint check verifies that the running materials bind the shared texture with the expected dimensions, wrapping, sampling and mipmaps.
 
 Source coverage follows imports. It cannot measure a new function inside an existing module. Independent renderers such as characters and standalone props receive source checks only. Atlas views, masks and menu artwork have their own dimensions.
 
-Run `pnpm test` for the regression suite and `pnpm build` for type checks, asset checks and the production bundles. The [province tests](../tests/province.test.ts) also compare the eastern BGC shoreline, trees and beach placements against the island before the western expansion.
+Run `pnpm test` for the regression suite and `pnpm build` for type checks, asset checks and the production bundles. The [province tests](../tests/province.test.ts) check tree placement and the strandline on the extended shore. The [Bay City tests](../tests/baycity.test.ts) cover the offshore limit, pier, garage ramps and floor transitions.

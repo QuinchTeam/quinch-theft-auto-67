@@ -1,5 +1,4 @@
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 import { test } from "node:test"
 import { scenerySites } from "../client/src/world/landmarks.js"
 import { meadowPatch } from "../client/src/world/vegetation/grass/clumps.js"
@@ -28,29 +27,21 @@ import {
   watercourse,
   whitewater,
 } from "../shared/province/water.js"
-import { bank, boulders, elevation, inland, trees } from "../shared/terrain.js"
+import { boulders, elevation, inland, trees } from "../shared/terrain.js"
 import { canStand, canStep, type Point } from "../shared/world.js"
 
-// Reference survey from 0f2c4ba. The reserved strip east of BGC includes
-// the beach, tree variants, scales and strandline. Ignore sub-millimetre drift.
-function surveyHash(samples: unknown) {
-  const records = JSON.stringify(samples, (_, v) => (typeof v === "number" ? Math.round(v * 1e5) : v))
-  return createHash("sha256").update(records).digest("hex")
-}
-
-test("the east BGC shore retains its original contours, forest and beach placements", () => {
+test("Beach Park joins the new bay without trapped strandlines or trees on the mall apron", () => {
   const east = (p: Point) => p.x >= 1670 && p.z >= 850
-  const samples = []
-  for (let z = 850; z <= 1940; z += 4) {
-    for (let x = 1670; x <= 1900; x += 4) samples.push([inland(x, z), elevation(x, z), bank(x, z)])
+  const coast = scenerySites().filter(east).filter(s=>["shell","star","driftwood","kelp"].includes(s.kind))
+  assert.ok(coast.length > 120)
+  for (const { x,z } of coast) assert.ok(inland(x,z)>0 && inland(x,z) < 8.2, [x,z].join(", "))
+  const forest = woodland.filter(east)
+  assert.ok(forest.some(t=>t.x>1900))
+  for (const { x,z } of forest) assert.ok(z < 971 || z > 1669 || x > 2317)
+  for(let z=1072;z<=1568;z+=2) {
+    assert.ok(inland(2396,z)>=27)
+    assert.equal(elevation(2396,z),8)
   }
-  assert.equal(surveyHash(samples), "05e08d9062ecc4ba1cea48958a08611510926f53104a909a64175716a837a138")
-  const canopy = woodland.filter(east)
-  const beach = scenerySites().filter(east)
-  assert.equal(canopy.length, 244)
-  assert.equal(beach.length, 361)
-  assert.equal(surveyHash(canopy), "5d55951fb1a1aa1749e63b61b1e9339aa154769c716d2af562075111351e894c")
-  assert.equal(surveyHash(beach), "7d9abf138b6e944d21c4d3582eacf5cf2f8de239c8b926d571fd894818955aef")
 })
 
 test("western capes add land without cutting into the old coast and leave long, level beaches", () => {

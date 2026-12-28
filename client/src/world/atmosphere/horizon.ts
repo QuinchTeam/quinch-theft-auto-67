@@ -1,5 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene.js"
-import { inland, randomSequence } from "../../../../shared/terrain.js"
+import { inland, randomSequence, SWIM_LIMIT } from "../../../../shared/terrain.js"
 import { manilaBounds } from "../../../../shared/metro/roads.js"
 import { Geometry, TAU } from "../../rendering/geometry.js"
 import { common, shader, vertex, landscapeVertex } from "../../rendering/shaders.js"
@@ -11,10 +11,10 @@ function offshore(angle: number, size: number, initial: number) {
   const depth = 1 - size * 0.55
   const arc = Math.atan(size / depth)
   let range = initial
-  for (let sample = -16; sample <= 16; sample++) {
-    const a = angle + (arc * sample) / 16
+  for (let sample = -64; sample <= 64; sample++) {
+    const a = angle + (arc * sample) / 64
     const radius = inland(Math.sin(a), Math.cos(a)) + 1
-    range = Math.max(range, (radius + 230) / depth)
+    range = Math.max(range, (radius + SWIM_LIMIT + 185) / depth)
   }
   return range
 }

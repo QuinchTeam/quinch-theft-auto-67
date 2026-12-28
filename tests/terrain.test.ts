@@ -53,12 +53,13 @@ test("movement slows on slopes and in deep water and allows swimming back to sho
   assert.ok(hill.z > 10 && hill.z < 10 + stride)
   const shore = inland(0, 1) + 1
   const player = { x: 0, z: shore - 2 }
-  for (let i = 0; i < 120; i++) move(player, forward, 100)
+  const swimSteps = Math.ceil((SWIM_LIMIT + 4) / (stride * 0.3))
+  for (let i = 0; i < swimSteps; i++) move(player, forward, 100)
   assert.ok(player.z <= shore + SWIM_LIMIT && player.z > shore + SWIM_LIMIT - stride)
   const limit = player.z
   move(player, { x: 0, z: -1 }, 100)
   assert.ok(limit - player.z > 0 && limit - player.z < stride * 0.6)
-  for (let i = 0; i < 70; i++) move(player, { x: 0, z: -1 }, 100)
+  for (let i = 0; i < swimSteps && player.z > shore - 2; i++) move(player, { x: 0, z: -1 }, 100)
   assert.ok(elevation(player.x, player.z) > 0)
 })
 

@@ -12,6 +12,7 @@ import { waysideClearance } from "../../../../../shared/province/laybys.js"
 import { metroClearance, metroLanes, promenade } from "../../../../../shared/bgc/roads.js"
 import { crossingAt } from "../../../../../shared/metro/crossings.js"
 import { waterfrontTurf } from "../../../../../shared/waterfront/survey.js"
+import { estateEdge } from "../../../../../shared/moa/site.js"
 import { manilaWaterEdge } from "../../../../../shared/metro/estero.js"
 import { planted } from "../../../../../shared/metro/gardens.js"
 import { manilaClearance } from "../../../../../shared/metro/roads.js"
@@ -108,6 +109,7 @@ function pantalanTurf(x: number, z: number): Turf | false | undefined {
 
 // Undefined returns to the wild meadow's existing shore, trail and crop rules.
 export function cityTurf(x: number, z: number): Turf | false | undefined {
+  if(x>1660 && estateEdge(x,z) < 1) return false
   if (
     x < 112 &&
     z < 752 &&

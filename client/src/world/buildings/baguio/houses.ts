@@ -1,14 +1,15 @@
 import type { Property } from "../../../../../shared/baguio/city.js"
 import { Frame, fabric, glass, light, metal, planks, wood } from "../../../rendering/frame.js"
-import { arch, beam, brass, cream, iron, multiPane, planter, ring, signboard } from "../../props/fixtures.js"
+import { beam, brass, cream, iron, planter, signboard } from "../../props/fixtures.js"
+import { roomPane, WindowWall } from "./windows.js"
 import type { Detail } from "../../../rendering/lod.js"
 
 // The small upper streets have family homes, with the shop windows and projecting
 // marquees of the commercial blocks replaced by a deep porch and a name plate.
-export function porch(f: Frame, b: Property, detail: Detail) {
+export function porch(wall: WindowWall, b: Property, detail: Detail) {
+  const f = wall.f
   const { width: w, trim, paint, facade: style, name } = b
   const gable = ["log", "chalet", "halfTimber", "mansard", "mill"].includes(style)
-  const curved = style === "arcade" || style === "portico" || style === "bay"
   const sash = style === "log" || style === "bay" ? cream : trim
   const close = detail === 2
   const bays = w < 22 ? 1 : w < 33 ? 2 : 3
@@ -17,7 +18,7 @@ export function porch(f: Frame, b: Property, detail: Detail) {
   f.panel(0, 0, -0.11, 2.91, 3.36, sash)
   f.panel(0, 0.08, -0.17, 2.53, 3.09, trim, planks)
   for (const s of [-1, 1]) {
-    f.panel(s * 0.56, 1.63, -0.19, 0.87, 1.29, 0x3a5b60, glass)
+    roomPane(f, s * 0.56, 1.63, -0.19, 0.87, 1.29, s + 4, 0x3a5b60)
     if (detail) {
       f.box(s * 2.39, -0.36, -1.39, 0.24, 4.39, 0.26, sash, wood)
       f.box(s * 2.39, -0.3, -1.39, 0.51, 1.08, 0.58, trim)
@@ -31,10 +32,10 @@ export function porch(f: Frame, b: Property, detail: Detail) {
     for (let i = 0; i < bays; i++) {
       const x = s * (2.95 + spacing * (0.5 + i))
       if (!detail) {
-        f.panel(x, 1.23, -0.1, glassW, 2.27, 0x405962)
+        roomPane(f, x, 1.23, -0.1, glassW, 2.27, i + 4, 0x405962)
         continue
       }
-      multiPane(f, x, 1.23, -0.1, glassW, 2.27, sash, close, curved)
+      wall.pane(x, 1.23, glassW, 2.27, sash, "home")
       if (!close) continue
       if (gable || name === "Angelica")
         for (const side of [-1, 1]) {
@@ -47,32 +48,7 @@ export function porch(f: Frame, b: Property, detail: Detail) {
   }
   if (!detail) return
   f.box(0, 3.78, -0.78, 5.97, 0.33, 1.99, trim, wood)
-  if (gable) {
-    f.face(
-      [
-        [-2.92, 4.1, -1.62],
-        [0, 5.53, -1.62],
-        [2.92, 4.1, -1.62],
-      ],
-      [0, 0, -1],
-      paint,
-    )
-    for (const s of [-1, 1]) {
-      f.beam([s * 3.08, 4.04, -1.81], [0, 5.55, -1.81], 0.15, trim)
-      f.face(
-        [
-          [s * 3.08, 4.04, -1.81],
-          [0, 5.55, -1.81],
-          [0, 5.55, 0.12],
-          [s * 3.08, 4.04, 0.12],
-        ],
-        [s * 0.44, 0.9, 0],
-        trim,
-      )
-    }
-    if (close) ring(f, 0, 4.61, -1.71, 0.35, 0.057, cream, true, 12)
-  } else if (curved) arch(f, 0, 3.22, -1.57, 2.39, 0.72, cream, 0.15)
-  else for (const k of [0, 1, 2]) f.box(0, 3.93 + 0.22 * k, -0.96, 6.11 - 0.63 * k, 0.099, 2.12, cream)
+  for (const k of [0, 1, 2]) f.box(0, 3.93 + 0.22 * k, -0.96, 6.11 - 0.63 * k, 0.099, 2.12, k ? cream : paint)
   if (close) {
     signboard(f, name, 0, 3.21, -0.36, 3.56, 0.77, beam)
     f.box(-2.4, 1.34, -1.69, 0.89, 0.62, 0.43, trim, metal)

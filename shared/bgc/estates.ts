@@ -20,7 +20,13 @@ for (const b of estates) {
     return plot(x, z, a.w, a.d, p.angle)
   }
   function body(a: Block) {
-    estateSolids.push({ ...footprint(a), y: p.y + a.y + a.h, bottom: p.y + a.y - 0.03, climb: false })
+    estateSolids.push({
+      ...footprint(a),
+      y: p.y + a.y + a.h,
+      bottom: p.y + a.y - 0.03,
+      climb: a === b.deck,
+      climbBase: a === b.deck ? p.y : undefined,
+    })
   }
   for (const a of [
     b.core,
@@ -53,7 +59,8 @@ for (const b of estates) {
       bottom: low,
       slope: a.slope,
       slab: a.h,
-      climb: false,
+      climb: true,
+      climbBase: p.y + b.level,
     })
   }
   if (p.pool) {

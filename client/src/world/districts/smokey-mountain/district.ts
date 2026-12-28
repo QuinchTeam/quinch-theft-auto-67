@@ -3,12 +3,13 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import { perimeter } from "../../infrastructure/perimeter.js"
 import { settlement } from "./settlement.js"
 import { spoil } from "./spoil.js"
+import { DriftMesh, riverPatches } from "./flotsam.js"
 import { roadsidePatches } from "../../infrastructure/haul.js"
 import { plateMaterial } from "../../props/signs/smokey-mountain.js"
 import type { Patch } from "../../props/smokey-mountain/kit.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
 
-export const patches: Patch[] = [...perimeter(), ...settlement(), ...roadsidePatches(), ...spoil()]
+export const patches: Patch[] = [...perimeter(), ...settlement(), ...roadsidePatches(), ...spoil(), ...riverPatches]
 
 type Cell = { site: Patch; meshes: Mesh[]; level: number; target: number; distance: number }
 export function createSmokey(material: Material, software = false) {
@@ -20,14 +21,17 @@ export function createSmokey(material: Material, software = false) {
     z0 = Infinity,
     y0 = Infinity
   let pending: Cell[] = []
+  const moving = new Map<Cell, ReturnType<DriftMesh["animate"]>>()
   function place(c: Cell) {
     const { site } = c
+    moving.delete(c)
     for (const m of c.meshes) m.dispose()
     c.level = c.target
     c.meshes = []
     if (c.level < 0) return
     const kit = site.model(c.level as Detail)
     if (kit.g.indices.length) c.meshes.push(kit.g.mesh(site.name, material))
+    if (kit instanceof DriftMesh && c.level > 0) moving.set(c, kit.animate(c.meshes[0]))
     if (kit.labels.indices.length) c.meshes.push(kit.labels.mesh(site.name + " • signs", type))
     for (const m of c.meshes) {
       m.position.set(site.x, site.y, site.z)
@@ -35,7 +39,7 @@ export function createSmokey(material: Material, software = false) {
       m.freezeWorldMatrix()
     }
   }
-  return (x: number, z: number, now: number, y: number) => {
+  return (x: number, z: number, now: number, y: number, drift: ReadonlyMap<string, number>) => {
     type.setFloat("time", now)
     if (Math.abs(x - x0) + Math.abs(y - y0) + Math.abs(z - z0) > 3.2) {
       for (const c of cells) {
@@ -55,5 +59,7 @@ export function createSmokey(material: Material, software = false) {
       place(pending.pop()!)
       if (performance.now() > end) break
     }
+    for (const [cell, animate] of moving)
+      if (cell.distance < 82 && (cell.level === 2 || drift.size)) animate(now, drift)
   }
 }

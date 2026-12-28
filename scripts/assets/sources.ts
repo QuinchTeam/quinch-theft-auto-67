@@ -21,12 +21,18 @@ const tiered = {
   pantalan: ["world/districts/pantalan/district", "world/districts/province/district"],
   bgc: ["world/districts/bgc/district"],
   bgcDense: [
+    "world/moa/district",
+    "world/moa/football",
+    "world/moa/material",
+    "world/moa/signs",
     "world/infrastructure/bgc-streets",
     "world/infrastructure/lanes",
     "world/districts/metro/district",
     "world/districts/metro/material",
     "world/districts/bgc/estates",
     "world/districts/waterfront/district",
+    "world/districts/by-the-bay/district",
+    "world/districts/moa/visitors",
   ],
   smokey: ["world/districts/smokey-mountain/district"],
 } satisfies Record<LodProfile, [string, ...string[]]>
