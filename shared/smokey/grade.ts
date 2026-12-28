@@ -1,4 +1,5 @@
 import { FORDS, northTrail, riverHalfWidth, riverX, smooth, tipAccess } from "../geography.js"
+import { groundRelief } from "../erosion.js"
 import { projection, segments } from "../paths.js"
 import { localPoint, lotDistance, plot } from "../plots.js"
 import { fenceRadius, nearestCut, onRoad, rimRadius, roadStation, slopeRadius, summit } from "./route.js"
@@ -164,6 +165,7 @@ export function ashGrade(x: number, z: number, height: number) {
     const weight = (1 - smooth(0, reach, outside)) * smooth(0, 72, edge)
     const ribs = 15 * Math.sin(a * 11 - outside * 0.017) + 5 * Math.sin(0.067 * x + 0.11 * z)
     const spur = ledge + (ribs - 0.22 * outside) * smooth(0, 47, outside)
+      + groundRelief(x, z, 0.87) * smooth(0, 14, outside)
     const outer = height + (spur - height) * weight
     const pass = 95.1 + 2.9 * smooth(354, 410, z)
     const shoulder = (1 - smooth(7, 32, Math.abs(dx))) * smooth(336, 356, z) * (1 - smooth(404, 414, z))
@@ -175,6 +177,7 @@ export function ashGrade(x: number, z: number, height: number) {
       2.9 * Math.cos(x * 0.092 + z * 0.121) +
       1.15 * Math.sin(x * 0.3 - z * 0.24)
     const rubble = 0.42 * Math.sin(z * 0.73 + x * 0.31) + 0.24 * Math.cos(z * 1.12 - x * 0.41)
+      + groundRelief(x, z, 1.23)
     const ridges = 10.5 * Math.sin(a * 4 + 0.61) + 6.3 * Math.cos(a * 7 + r * 0.057)
     // Spread the change in rim elevation over the whole lower mountain.
     // A short blend here would form a vertical ring under the first loop.

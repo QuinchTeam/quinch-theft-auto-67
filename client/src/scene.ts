@@ -33,8 +33,9 @@ import { createTraveler } from "./characters/traveler.js"
 import { treeMaterial } from "./world/vegetation/trees/material.js"
 import { treeBlocksCamera } from "./world/vegetation/trees/species.js"
 import { growTrees } from "./world/vegetation/trees/forest.js"
-import { createTerrainGrid, terrainResolution } from "./world/terrain/grid.js"
+import { createTerrainGrid, prepareTerrain, terrainResolution } from "./world/terrain/grid.js"
 import { createMeadow } from "./world/vegetation/grass/meadow.js"
+import { createGroundCover } from "./world/vegetation/grass/cover.js"
 import { architecture } from "./rendering/materials/architecture.js"
 import { storefronts, signColumns, signRows } from "./world/props/signs/atlas.js"
 import { citySigns } from "./world/props/signs/bgc.js"
@@ -65,6 +66,7 @@ import { commuters } from "./world/districts/metro/people.js"
 import { lift as skyLift, skyStage, telescope } from "../../shared/bgc/blocks.js"
 import { summitScope } from "../../shared/smokey/route.js"
 import { createHarbor } from "./world/infrastructure/harbor.js"
+import { createCurbs } from "./world/infrastructure/curbs.js"
 import { surfaceHeight } from "./world/water/waves.js"
 import { afloat } from "../../shared/baguio/water.js"
 
@@ -116,11 +118,20 @@ export function mountScene(
 
   // Keep the same physical island when the browser has to run WebGL on the CPU.
   const software = softwareRenderer.test(engine.getGlInfo().renderer)
+  const surveyController = new AbortController()
+  scene.onDisposeObservable.addOnce(() => surveyController.abort())
+  const survey = prepareTerrain(surveyController.signal)
+  // Browsers without a worker also sample each new tile on the render
+  // thread. Keep the 20 m walking ring but cap its per-frame survey cost.
+  const resolution = terrainResolution(software || !survey)
+  const start = room.state?.players?.get(room.sessionId)
+  if (start) survey?.start(start.x, start.z, resolution)
   const land = createLand(scene, software)
   const waters = createOcean(scene, software)
   const ocean = waters.material
-  const terrain = createTerrainGrid(land, ocean, terrainResolution(software))
+  let terrain: ReturnType<typeof createTerrainGrid> | undefined
   const meadow = createMeadow(scene, software)
+  const cover = createGroundCover(scene, software)
   const stone = painted(scene, "stone")
   const character = painted(scene, "character")
   const localCharacter = painted(scene, "character", true)
@@ -131,6 +142,7 @@ export function mountScene(
   housing.setTexture("signMap", storefronts(scene))
   housing.setTexture("metroSigns", citySigns(scene))
   const showVillage = createVillage(housing, software)
+  const showCurbs = createCurbs(housing, software)
   const showSmokey = createSmokey(housing, software)
   const showFootball = createFootball(housing)
   const showBGC = createBGC(housing, software)
@@ -171,6 +183,7 @@ export function mountScene(
     land,
     ocean,
     meadow.material,
+    cover.material,
     scenery.material,
     stone,
     timber,
@@ -185,6 +198,7 @@ export function mountScene(
     ocean,
     land,
     meadow.material,
+    cover.material,
     scenery.material,
     stone,
     timber,
@@ -202,7 +216,7 @@ export function mountScene(
   const onRide = new Set<string>()
   const showBeacons = beacons(housing)
   const carFootprint = new Vector4()
-  const receivers = [land, meadow.material, scenery.material, housing, manila.material, bayCity.material]
+  const receivers = [land, meadow.material, cover.material, scenery.material, housing, manila.material, bayCity.material]
   const drawNames = playerNames(labels, room, camera)
   let localDraw: number | null | undefined
   let backdrop = false
@@ -528,6 +542,7 @@ export function mountScene(
     showFootball(hero.x, hero.z, state, blend)
     atmosphere(hero.x, hero.y, hero.z, now)
     showBGC(hero.x, hero.z, hero.y)
+    showCurbs(hero.x, hero.z)
     showProvince(hero.x, hero.z, hero.y)
     showWaterfront(hero.x, hero.z, hero.y, now)
     showPark(hero.x, hero.z, hero.y, parkTime)
@@ -541,8 +556,11 @@ export function mountScene(
     parade(hero.x, hero.z, state.paradeTime, dt)
     promenade(hero.x, hero.y, hero.z, now)
     tabby(hero.x, hero.z, now, state.installations.get("cat") ?? 0)
+    // Collect any tiles the worker finished while the scene was being built.
+    terrain ??= createTerrainGrid(land, ocean, resolution, survey?.finish())
     terrain(hero.x, hero.z)
-    meadow.update(hero.x, hero.z)
+    meadow.update(hero.x, hero.z, terrain.sample)
+    cover.update(hero.x, hero.z, terrain.sample)
     scenery.update(hero.x, hero.z)
     turnSails(now)
     tide(now)

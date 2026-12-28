@@ -120,7 +120,7 @@ wall(portal.x, portal.z, 1.5, 7.8, 7.3)
 wall(rooftopPortal.x, rooftopPortal.z, 7.8, 1.5, 7.3, skyDeck.y)
 wall(skyStage.x, skyStage.z, 4.4, 1.16, 1.42, skyDeck.y)
 for (const f of streetItems) {
-  solid(f, cityY + f.top)
+  solid(f, f.y + f.top)
   if (f.kind === "grove") wall(f.x, f.z, 1, 1, 8)
 }
 for (const r of highwayRails) solid(r, elevation(r.x, r.z) + 1.08)

@@ -695,6 +695,13 @@ street("terrace", "Kabibe", 2.1, 0, [388, 954], [414, 948], [447, 943], [470, 95
 street("terrace", "Mutya", 1.8, 0, [500, 918], [506, 959], [494, 974])
 street("terrace", "Tanaw", 1.9, 0, [408, 988], [388, 954])
 street("terrace", "Daplis", 2.45, 0, [581, 987], [580, 936])
+
+// Both the road crown and the two paving scales stop at the same edge.
+// Foot lanes retain their local paving and bridges have a separate deck.
+export function hasPavedBed(road: Road) {
+  return !road.pedestrian && (road.type === "avenue" || road.type === "lane")
+}
+
 export function hasSidewalk(road: Road, side: number) {
   return !!(road.sidewalk & (side > 0 ? 1 : 2))
 }

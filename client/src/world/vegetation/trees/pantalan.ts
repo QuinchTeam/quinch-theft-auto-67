@@ -1,7 +1,7 @@
 import { grove } from "../../../../../shared/passages.js"
 import { baleteLimbs, rootRadii } from "../../../../../shared/balete.js"
 import { Frame } from "../../../rendering/frame.js"
-import { TreeGeometry, fixedBark, lamp, limb, offset, solid } from "./branches.js"
+import { TreeGeometry, canopyLight, fixedBark, lamp, limb, offset, solid } from "./branches.js"
 import type { TreeDetail } from "./detail.js"
 import { spray } from "./sprays.js"
 import { scarlet } from "../../palettes/pantalan.js"
@@ -27,13 +27,13 @@ export function floweringTree({ x, z, h, color }: FloweringTree, detail: TreeDet
   limb(g, [[0, -0.32, 0], [0, 0.51, 0], fork], [h * 0.068, h * 0.052, h * 0.033], bark, close ? 10 : 6)
   for (let j = 0; j < 6; j++) {
     const a = j * 2.4
-    const tip: XYZ = [Math.sin(a) * h * 0.247, h * (0.6 + j * 0.058), Math.cos(a) * h * 0.247]
+    const tip: XYZ = [Math.sin(a) * h * 0.313, h * (0.64 + j * 0.058), Math.cos(a) * h * 0.313]
     const elbow: XYZ = [tip[0] * 0.54, tip[1] * 0.75, tip[2] * 0.66]
     limb(g, [fork, elbow, tip], [h * 0.038, h * 0.025, h * 0.012], bark, close ? 6 : 4)
     spray(
       g,
       tip,
-      [0.235 * h, 0.188 * h, 0.266 * h],
+      [0.325 * h, 0.209 * h, 0.336 * h],
       j % 2 ? leaf : fern,
       bark,
       907 + x * 113 + z * 317 + j * 229,
@@ -41,7 +41,7 @@ export function floweringTree({ x, z, h, color }: FloweringTree, detail: TreeDet
       color,
     )
   }
-  return g
+  return canopyLight(g, h * 0.67, h * 1.19)
 }
 
 export function baleteTree(detail: TreeDetail) {
@@ -75,5 +75,5 @@ export function baleteTree(detail: TreeDetail) {
     limb(g, [knots[i], tip], [0.48, 0.1], bark, sides)
     spray(g, tip, [4.3, 3.12, 4.5], 0x447b39, bark, 1481 + 211 * i, detail)
   }
-  return g
+  return canopyLight(g, 14, 21)
 }

@@ -8,7 +8,7 @@ import { places } from "../../../../../shared/places.js"
 import { baleteOrigin } from "../../../../../shared/balete.js"
 import { worldPoint } from "../../../../../shared/plots.js"
 import { treesOnTip } from "../../../../../shared/smokey/sites.js"
-import { streetTrees } from "./bgc.js"
+import { streetCrowns, streetTrees } from "./bgc.js"
 import type { TreeGeometry } from "./branches.js"
 import { indoorTrees } from "./indoor.js"
 import { baleteTree, floweringTree, floweringTrees } from "./pantalan.js"
@@ -50,6 +50,7 @@ type Collection = {
 // collision and room data. Only the renderer chooses a level of detail.
 function streetSites(kind: keyof typeof streetTrees) {
   const sites: RegionalSite[] = []
+  const { trunk, radius, height } = streetCrowns[kind]
   const palm = kind === "palm",
     rain = kind === "rain"
   const forms = Array.from(
@@ -65,18 +66,19 @@ function streetSites(kind: keyof typeof streetTrees) {
     if (item.kind !== kind) continue
     const { x, z, angle, variant } = item
     const key = ((variant % forms.length) + forms.length) % forms.length
-    const scale = palm
-      ? 1 + (1.5 * Math.sin(variant * 2.71)) / 9.7
+    const variation = palm
+      ? 1.5 * Math.sin(variant * 2.71)
       : rain
-        ? 1 + (1.1 * Math.sin(variant * 1.97)) / 5.7
-        : 1 + (Math.cos(variant) * 0.86) / 8.85
+        ? 1.1 * Math.sin(variant * 1.97)
+        : Math.cos(variant) * 0.86
+    const scale = 1 + variation / trunk
     sites.push({
       x,
       y: "y" in item ? item.y : cityY,
       z,
       angle: angle + (variant - key) * (palm ? -0.61 : rain ? 2.4 : 1),
-      height: (palm ? 11.7 : rain ? 9 : 12.5) * scale,
-      radius: palm ? 4.9 : rain ? 5.3 : 7.7,
+      height: height * scale,
+      radius,
       crownBase: palm ? 0.53 : 0.32,
       scale,
       silhouette: { type, width: 1, scale },
@@ -98,8 +100,8 @@ for (const place of ["plaza", "garden", "spring"] as const) {
       y: p.y,
       z: p.z + tree.z,
       angle: 0,
-      height: tree.h * 1.12,
-      radius: tree.h * 0.51,
+      height: tree.h * 1.19,
+      radius: tree.h * 0.67,
       crownBase: 0.35,
       silhouette: { type, width: scale, scale },
       build: (detail) => floweringTree(tree, detail),

@@ -1,7 +1,8 @@
 import { bank, inland, riverHalfWidth, riverX, smooth } from "../geography.js"
+import { groundRelief } from "../erosion.js"
 import { lotDistance, plot } from "../plots.js"
 import { deeds } from "./blocks.js"
-import { cut, grid, kennonGround, station } from "./roads.js"
+import { closestRoute, cut, grid, kennonGround, station } from "./roads.js"
 import { lake, lakeBed, parkLevel } from "./lake.js"
 import { coastRelief, mountainEdge, rockClearance, shoreDistance } from "./coast.js"
 import { scenicClearance, scenicGrade } from "./cuts.js"
@@ -168,7 +169,7 @@ function foothills(x: number, z: number, base: number) {
     plateau(crest, z) * (f + f * (1 - f) * (0.32 + 0.37 * f)) +
     (shelf + 7.6 * folds * smooth(0, 52, d)) * (1 - smooth(0.34, 1, f))
   const w = smooth(-523, -296, z) * (1 - smooth(159, 345, z)) * (1 - smooth(463, 515, x))
-  return base + (h - base) * w
+  return base + (h + groundRelief(x, z, 0.53) * smooth(3, 24, d) - base) * w
 }
 
 function cityGrade(x: number, z: number, base: number, coast: number) {
@@ -193,7 +194,13 @@ function cityGrade(x: number, z: number, base: number, coast: number) {
         )) *
       smooth(46, 177, coast)
     const ridge = 33 * Math.exp(-(((x - 535) / 92) ** 2 + ((z + 375) / 38) ** 2))
-    y += (planned + ridge - y) * shoulder * smooth(-552, -447, z) * smooth(334, 432, x)
+    // Break up the grassy banks and the exposed faces behind the hairpins.
+    // Leave the central park, stair landings and paved routes on their survey.
+    const outskirts = Math.max(outside, 495 - x, -325 - z)
+    const exposure = smooth(-74, 18, outskirts)
+    const open = exposure > 0 ? smooth(0.5, 6.5, closestRoute(x, z, 7).gap) : 0
+    const bank = open > 0 ? open * exposure * groundRelief(x, z, exposure) : 0
+    y += (planned + ridge + bank - y) * shoulder * smooth(-552, -447, z) * smooth(334, 432, x)
   }
   if (z < -263 && x < 1276) {
     const { distance, level } = kennonGround(x, z)

@@ -5,7 +5,7 @@ import { homeClearance } from "./homes.js"
 import { lotDistance, worldPoint, type Rectangle } from "../plots.js"
 import { landmarks, properties, stops } from "./grade.js"
 import { closestRoute, grid, station, type Pair } from "./roads.js"
-import { lakeEdge, lakeShore } from "./water.js"
+import { lakeEdge, lakeShore } from "./lake.js"
 
 type Plant = {
   x: number

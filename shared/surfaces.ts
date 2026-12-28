@@ -10,6 +10,7 @@ import { waterfrontDeck } from "./waterfront/sites.js"
 import { mallDeck } from "./moa/layout.js"
 import { bridgeAt } from "./province/roads.js"
 import { sidewalkHeight } from "./metro/sidewalks.js"
+import { curbSupport } from "./curbs.js"
 import { crossingAt, linkLevel } from "./metro/crossings.js"
 import {
   landing,
@@ -87,7 +88,8 @@ export function roofLevel(x: number, z: number, padding = radius) {
 // A fresh location on a road starts at street level. An explicit height
 // retains a lower route under the same street, such as the sewer quay.
 export function streetDeck(x: number, z: number, feet?: number) {
-  if (x>1660 && z>950) return mallDeck(x,z,feet)
+  // The mall survey overlaps the east sidewalk of 10th Avenue.
+  if (x > 1660 && z > 950) return Math.max(mallDeck(x, z, feet), curbSupport(x, z, feet))
   const link = crossingAt(x, z)
   if (link) {
     const top = linkLevel(link, x)
@@ -98,7 +100,7 @@ export function streetDeck(x: number, z: number, feet?: number) {
   const bridge = bridgeAt(x,z)
   if (bridge && (feet === undefined || feet >= bridge.y - 0.54)) return bridge.y
   if (x < 0 && z > 500) return Math.max(manilaDeck(x, z, feet), sidewalkHeight(x, z, feet))
-  return -Infinity
+  return curbSupport(x, z, feet)
 }
 export function footing(x: number, z: number, ground = elevation(x, z), feet?: number) {
   const height = feet ?? Math.max(ground, streetDeck(x, z))

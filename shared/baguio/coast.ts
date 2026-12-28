@@ -1,5 +1,6 @@
 import { bank, inland, riverHalfWidth, riverX, smooth, trailDistance } from "../geography.js"
 import { randomSequence } from "../random.js"
+import { groundRelief } from "../erosion.js"
 import { homeClearance } from "./homes.js"
 import { closestRoute, grid } from "./roads.js"
 
@@ -97,7 +98,8 @@ export function coastRelief(x: number, z: number, distance: number, base: number
   const ridges = (10.8 * folds + 4.1 * seams) * smooth(6, 114, d)
   const grain =
     (0.45 * Math.sin(x * 0.31 + z * 0.28) + 0.24 * Math.cos(z * 0.59 - x * 0.42)) * smooth(2, 18, d)
-  const height = d * (0.237 + 0.085 * smooth(122, 450, -z)) + toes + shelves + ridges + grain
+  const talus = groundRelief(x, z, 0.75) * smooth(4, 30, d)
+  const height = d * (0.237 + 0.085 * smooth(122, 450, -z)) + toes + shelves + ridges + grain + talus
   // The northern cape descends before meeting Skyline Parkway.
   const shoulder = 1 - 0.56 * smooth(281, 675, z)
   const blend = weight * (1 - smooth(231, reach, d))

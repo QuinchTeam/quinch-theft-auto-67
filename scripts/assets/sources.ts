@@ -16,7 +16,8 @@ const tiered = {
     "world/vegetation/trees/regional",
     "world/vegetation/trees/shade",
   ],
-  meadow: ["world/vegetation/grass/meadow"],
+  meadow: ["world/vegetation/grass/meadow", "world/vegetation/grass/cover"],
+  thickets: ["world/vegetation/grass/thickets"],
   baguio: ["world/districts/baguio/district"],
   pantalan: ["world/districts/pantalan/district", "world/districts/province/district"],
   bgc: ["world/districts/bgc/district"],
@@ -40,6 +41,7 @@ const tiered = {
 const surfaces = {
   landscape: [
     "world/terrain/grid",
+    "world/terrain/survey.worker",
     "world/terrain/ground",
     "world/terrain/material",
     "world/landmarks",
@@ -63,6 +65,7 @@ const independent = {
   paving: [
     "world/terrain/paving/baguio",
     "world/terrain/paving/bgc",
+    "world/terrain/paving/detail",
     "world/terrain/paving/smokey-mountain",
     "world/terrain/paving/manila",
     "world/terrain/paving/province",
@@ -72,6 +75,7 @@ const independent = {
     "world/buildings/landmarks/watchtower",
     "world/districts/pantalan/community",
     "world/districts/pantalan/landmarks",
+    "world/infrastructure/curbs",
     "world/infrastructure/harbor",
     "world/infrastructure/pantalan-streets",
     "world/props/camp",

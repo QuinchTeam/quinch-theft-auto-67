@@ -127,8 +127,9 @@ void main(){
     float vein=fract((uv.y-abs(uv.x)*.17)*4.);
     ridge+=.49*(1.-smoothstep(.04,.12,abs(vein-.5)))*(1.-abs(uv.x));
     col=sunlight(col,lit)*(.83+.18*uv.y+.095*abs(uv.x));
-    col+=vec3(.14,.13,.033)*(tip*.50+ridge*.63)*(1.-smoothstep(7.,20.,d));
-    col+=vec3(.26,.225,.053)*back*(.42+.58*lit);
+    float exposure=smoothstep(.07,.45,max(vColor.r,vColor.g));
+    col+=vec3(.14,.13,.033)*(tip*.50+ridge*.63)*(1.-smoothstep(7.,20.,d))*exposure;
+    col+=vec3(.26,.225,.053)*back*(.42+.58*lit)*exposure;
     grain+=dot(tile.gb,vec2(.14,.18));
   } else {
     col=sunlight(col,.44+.33*max(0.,diffuse));

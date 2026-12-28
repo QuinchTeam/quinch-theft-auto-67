@@ -42,6 +42,11 @@ const profiles = {
     software: { near: 9, middle: 19 },
     retain: { near: 4, middle: 6 },
   },
+  thickets: {
+    gpu: { near: 18, middle: 76 },
+    software: { near: 12, middle: 39 },
+    retain: { near: 5, middle: 8 },
+  },
 } satisfies Record<string, Profile>
 
 export type LodProfile = keyof typeof profiles

@@ -79,8 +79,12 @@ void main() {
   float area = max(.0000001, abs(dx.x * dz.y - dx.y * dz.x));
   float slope = length(dx * rise.y - dz * rise.x) / area;
   float inland = clamp(data.r, 0., 1.);
-  float falls = finish < .5 ? clamp(data.b,0.,1.) : 0.;
+  bool paddy = vColor.g < -.001;
+  float falls = finish < .5 && !paddy ? clamp(data.b,0.,1.) : 0.;
   vec3 face = cross(dFdx(vPosition), dFdy(vPosition));
+  // A coarse tile can span both sides of a riser. Never draw water up
+  // its face or connect the higher pond to the next flooded terrace.
+  if (paddy && (d > 51. || data.g > -.985 || abs(face.y) < mix(.9997,.993,near) * length(face))) discard;
   float drop = falls * (1.-smoothstep(.38,.94,abs(face.y)/max(.000001,length(face))));
   float streaks = 0.;
   float wind = noise(p * vec2(1.45, 5.28) - time * vec2(.81, 1.17)) - .5;
@@ -170,6 +174,13 @@ void main() {
     tree = .46+.72*(foliage-.5)+.12*near*wind;
   }
   reflection = mix(reflection, vec3(.064,.283,.268), tree * inland * .75);
+  if (paddy) {
+    float siltBeds = .62*noise(p*.61) + .38*noise(p*2.17) + .16*grain.g;
+    vec3 mud = mix(vec3(.31,.222,.14),vec3(.585,.497,.318),siltBeds);
+    water = mix(mud,vec3(.279,.414,.343),smoothstep(.066,.263,depth));
+    reflection = mix(reflection,vec3(.447,.557,.472),.32);
+    water = mix(water,reflection,.19 + .16*riffle);
+  }
   water = mix(water, reflection, .08 + .66 * fresnel);
   float glint = smoothstep(.987, .9998, max(dot(reflect(-sun, n), view), 0.)) * (.75 + .43 * grain.g);
   float caustic = abs(wind + .76 * crossWind + .09 * grain.b);
@@ -224,6 +235,7 @@ void main() {
   float fringe = 1. - smoothstep(.014, .17, shore + .067 * swash + .087 * grain.g);
   float crest = step(.78, swash + .42 * wind) * (1. - smoothstep(.15, 1.63, shore));
   float wash = fringe * (.78 - .32 * calm + .47 * riffle) + crest * (finish > .5 ? .12 : .57 - .25 * inland);
+  if (paddy) wash = 0.;
   // A receding breaker leaves broken bands of white between the sea stacks.
   float headland = smoothstep(748.,848.,p.x)*(1.-smoothstep(682.,814.,p.y))*(1.-inland);
   float surge = sin(1.83*shore - time*1.72 + 1.8*wind + .61*crossWind);
@@ -241,6 +253,12 @@ void main() {
   alpha += .28 * fresnel + .51 * froth + .38 * glint;
   alpha = max(alpha,.96*runoff);
   if (finish > 2.5) alpha = .95;
+  if (paddy) {
+    // Let the replacement canopy show through as the blades recede.
+    // The finest ripples and sun glints linger over the open channels.
+    alpha = (.56 + .32*fresnel + .37*wake) * (1.-smoothstep(16.,39.,d));
+    alpha += (.38*glint + .13*filaments) * (1.-smoothstep(18.,51.,d));
+  }
   gl_FragColor = vec4(water, min(1., alpha));
 }
 `

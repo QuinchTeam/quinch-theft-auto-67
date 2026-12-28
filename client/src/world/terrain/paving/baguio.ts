@@ -107,8 +107,13 @@ export function paintRoads(c: Brush, map: boolean) {
       c.setLineDash([])
     }
   }
+  paintHighlandMarks(c)
+}
+
+export function paintHighlandMarks(c: Brush) {
+  const white = "#fff3d3"
   stroke(c, oval(1220, -350, 26, 26), 0.36, white)
-  paintPlots(c, baguioMarkings, map)
+  paintPlots(c, baguioMarkings, false)
   function arrow(x: number, z: number, angle: number) {
     c.save()
     c.translate(x, z)
@@ -158,7 +163,7 @@ export function paving(scene: Scene) {
   const canvas = document.createElement("canvas")
   canvas.width = bound.w * 2
   canvas.height = bound.d * 2
-  const c = canvas.getContext("2d")!
+  const c = canvas.getContext("2d", { willReadFrequently: true })!
   c.scale(2, 2)
   c.translate(-bound.x, -bound.z)
   paintRoads(c, false)

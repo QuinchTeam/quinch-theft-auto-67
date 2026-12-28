@@ -305,7 +305,7 @@ test("distant Kennon trunks meet coarse hillside triangles without stretching th
           const tile = tiles.find(
             (q) => site.x >= q.x && site.x < q.x + q.size && site.z >= q.z && site.z < q.z + q.size,
           )!
-          const sample = groundSampler(site.x, site.z, 15, (terrainResolution(software) * 40) / tile.size)
+          const sample = groundSampler(site.x, site.z, 15, terrainResolution(software), tile.size)
           let stems = 0
           for (let j = 0; j < layers * 3; j++) {
             const i = (index * layers * 3 + j) * 4

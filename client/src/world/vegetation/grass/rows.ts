@@ -1,6 +1,9 @@
 import { trailDistance } from "../../../../../shared/geography.js"
 import { adornmentClearance } from "../../../../../shared/province/adornments.js"
-import { crops, fieldAt, fieldsNear, type CropType } from "../../../../../shared/province/crops.js"
+import { crops, fieldAt, fieldRoadMargin, fieldsNear, isRice, type CropType } from "../../../../../shared/province/crops.js"
+import { ruralRoad } from "../../../../../shared/province/roads.js"
+import { utilityClearance } from "../../../../../shared/province/utilities.js"
+import { terraceAt } from "../../../../../shared/province/terraces.js"
 import { randomSequence } from "../../../../../shared/random.js"
 import { TAU, type PaintedGeometry } from "../../../rendering/geometry.js"
 import type { Detail } from "../trees/detail.js"
@@ -76,9 +79,9 @@ function broadleaf(
 }
 
 const length: Record<CropType, number> = {
-  palay: 0.82,
-  seedlings: 0.47,
-  stubble: 0.21,
+  palay: 0.98,
+  seedlings: 0.53,
+  stubble: 0.31,
   cane: 2.13,
   taro: 0.94,
 }
@@ -115,12 +118,30 @@ export function plantRows(
         const hit = fieldAt(x, z)
         if (
           hit?.field !== field ||
-          hit.gap < 1.42 ||
+          hit.gap < 1.04 ||
           cityTurf(x, z) === false ||
           trailDistance(x, z) < 1.2 ||
-          adornmentClearance(x, z) < 0.24
+          adornmentClearance(x, z) < 0.24 ||
+          utilityClearance(x, z) < 0.24
         )
           continue
+        if (isRice(crop)) {
+          const cut = terraceAt(x, z, hit)
+          if (!cut) continue
+          // Sedges take root on the raised lips, including beside fallow
+          // plots. Leave the open inlet, deep furrows and walls free of rice.
+          if (cut.gap > 1.04 && (cut.gap < 2.24 || (cut.across > 0.72 && cut.across < 1.49))) {
+            const a = random() * TAU
+            const height = 0.13 + random() * 0.28
+            for (let k = 0; k < 5; k++) {
+              const r = a + k * 2.4
+              shoot(x + Math.cos(r) * 0.09, z + Math.sin(r) * 0.09, r, height * (0.61 + 0.49 * random()),
+                0.025 + 0.024 * random(), 0.11 + 0.14 * random(), k < 3 ? 0x718439 : 0x97ad46)
+            }
+            continue
+          }
+          if (field.fallow || cut.gap < 3.78 || cut.furrow > 0.35 || cut.level - cut.mud < 0.085) continue
+        } else if (hit.gap < 1.42 || ruralRoad(x, z).gap < fieldRoadMargin) continue
         const h = length[crop] * (0.84 + random() * 0.29)
         const a = random() * TAU
         if (crop === "cane" || crop === "taro") {

@@ -7,6 +7,7 @@ import { wayside } from "./wayside.js"
 import { fishing } from "./fishing.js"
 import { adornments } from "./adornments.js"
 import { basalt } from "./basalt.js"
+import { transmission } from "./transmission.js"
 
 export const provinceSites: ProvinceSite[] = [
   ...farms,
@@ -15,6 +16,7 @@ export const provinceSites: ProvinceSite[] = [
   ...fishing,
   ...adornments,
   ...basalt,
+  ...transmission,
 ]
 type Item = { site: ProvinceSite; level: number; next: Detail; distance: number; mesh?: Mesh }
 

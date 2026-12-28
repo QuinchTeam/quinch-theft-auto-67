@@ -20,9 +20,9 @@ vec2 village(vec3 p) {
   return texture2D(shadeMap,tile).gb;
 }
 float shade(vec3 p) {
-  float shadow = country(p).x;
-  float leaves = noise(floor(p.xz * 8.) * 0.38 + time * 0.11);
-  return 1.0 - shadow * (0.55 + 0.42 * smoothstep(0.2, 0.54, leaves));
+  // Stable world-space pixels keep the penumbra flat across roads and grass.
+  p.xz = (floor(p.xz * 12.) + .5) / 12.;
+  return 1. - .82 * floor(country(p).x * 24. + .5) / 24.;
 }
 float groundShade(vec3 p) {
   return shade(p) * (1.0 - village(p).y * 0.78);

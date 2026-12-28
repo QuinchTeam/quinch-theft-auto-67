@@ -1,5 +1,6 @@
 import { plot, type Rectangle } from "../plots.js"
 import { elevation } from "../terrain.js"
+import { curbSupport } from "../curbs.js"
 import { lakeShore } from "./water.js"
 
 export type Fixture = Rectangle & {
@@ -34,7 +35,8 @@ export const furniture: Fixture[] = []
 function furnish(kind: keyof typeof sizes, x: number, z: number, degrees = 0, color = 0x8d502f, label = "") {
   const [width, depth, height] = sizes[kind],
     angle = (degrees * Math.PI) / 180
-  const object = { ...plot(x, z, width, depth, angle), y: elevation(x, z), angle, height, kind, color, label }
+  const y = Math.max(elevation(x, z), curbSupport(x, z))
+  const object = { ...plot(x, z, width, depth, angle), y, angle, height, kind, color, label }
   furniture.push(object)
   return object
 }

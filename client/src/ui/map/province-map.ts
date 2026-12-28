@@ -123,7 +123,7 @@ export function provinceAddress(x: number, z: number) {
     if (lot) return tag(lot.title, road)
   }
   const field = fieldAt(x, z)
-  if (field) return tag(fields[field.field.crop], road)
+  if (field) return tag(field.field.fallow ? "Flooded paddies" : fields[field.field.crop], road)
   if (near(mayon, 245)) return tag("Mayon", "Foothills")
 }
 

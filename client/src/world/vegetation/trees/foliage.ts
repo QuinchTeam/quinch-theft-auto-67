@@ -1,6 +1,6 @@
 import { randomSequence } from "../../../../../shared/random.js"
 import { type XYZ, TAU } from "../../../rendering/geometry.js"
-import { TreeGeometry, between, fruitSkin, limb, mixColor, offset, palmBark, roots } from "./branches.js"
+import { TreeGeometry, between, canopyLight, fruitSkin, limb, mixColor, offset, palmBark, roots } from "./branches.js"
 import type { Detail, TreeDetail } from "./detail.js"
 import { conifer, fruitTree, species, type Species } from "./species.js"
 
@@ -161,14 +161,14 @@ function crown(
       const n = detail === "near" ? 7 : detail === "light" ? 3 : 2
       for (let k = 0; k < n; k++) {
         const angle = direction + (k / n - 0.46) * (close ? 5.69 : 3.95) + details() * 0.39
-        const len = size * (0.41 + details() * 0.39) * (detail === "near" ? 1 : 1.3)
+        const len = size * (0.46 + details() * 0.42) * (detail === "near" ? 1 : 1.31)
         const width =
           len *
           (detail === "near"
-            ? (form === lance ? 0.236 : 0.31) * (0.84 + details() * 0.53)
+            ? (form === lance ? 0.304 : 0.384) * (0.84 + details() * 0.53)
             : close
-              ? 0.41
-              : 0.68)
+              ? 0.5
+              : 0.72)
         const h = len * (details() * 0.94 - 0.65 + rise * 0.26)
         const tint = tone(tree, lit + (details() - 0.55) * 1.32 + h * 0.62)
         blade(g, base, angle, len, width, h, details() * 1.22 - 0.61, tint, close ? form : simple)
@@ -197,7 +197,7 @@ function broadleaf(g: TreeGeometry, tree: Species, detail: Detail, seed: number)
     const t = i / (count - 1)
     const a = i * 2.4 + sway + 0.37 * random()
     const origin = centre(0.215 + t * 0.55)
-    const span = r * (0.51 + 0.23 * random()) * Math.sqrt(1 - t * t)
+    const span = r * (0.52 + 0.19 * random()) * Math.sqrt(1 - t * t)
     const high = (0.422 + 0.466 * t + (random() - 0.5) * 0.115) * h
     const top = offset(centre(high / h), a, span, 0)
     const fork = offset(between(origin, top, 0.34), a + 0.99, 0.28, -0.27)
@@ -211,8 +211,10 @@ function broadleaf(g: TreeGeometry, tree: Species, detail: Detail, seed: number)
       const split = randomSequence(id)
       const heading = a + [1.31, -1.27, 0.18, 2.46][j] + (split() - 0.5) * 0.68
       const source = j === 3 ? fork : j === 2 ? top : bend
+      // Carry a fourth cluster back toward the trunk. The other three spread
+      // past the fork, leaving a broken silhouette above a shaded lower tier.
       const tip = offset(
-        top,
+        j === 3 ? between(bend, top, 0.27) : top,
         heading,
         (0.15 + 0.122 * split()) * r,
         (split() - 0.34) * r * 0.26 + (j === 3 ? 0.54 : 0),
@@ -343,11 +345,11 @@ function evergreen(g: TreeGeometry, tree: Species, detail: Detail, seed: number)
         const base = between(bough[segment], bough[segment + 1], along - segment)
         for (const side of [-1, 1]) {
           const angle = a + side * (1.35 - u * 0.76 + bud() * 0.26)
-          const len = (0.68 + span * 0.196) * (1.15 - 0.48 * u) * (0.77 + bud() * 0.33) * (1 - 0.41 * t ** 5)
+          const len = (0.79 + span * 0.219) * (1.15 - 0.48 * u) * (0.77 + bud() * 0.33) * (1 - 0.41 * t ** 5)
           const drop = -(0.21 + bud() * 0.49) * len + 0.35 * (t + u - 0.73)
           const shade = c + u * 0.82 + bud() * 0.62 - 0.22
           if (detail === "near") {
-            blade(g, base, angle, len, len * 0.314, drop, 0.38 * side, tone(tree, shade), needles)
+            blade(g, base, angle, len, len * 0.365, drop, 0.38 * side, tone(tree, shade), needles)
             const eye = offset(base, angle, len * 0.31, drop * 0.31 + 0.065)
             blade(
               g,
@@ -445,14 +447,14 @@ export function palmFronds(g: TreeGeometry, crown: XYZ, radius: number, detail: 
       const tint = tone(tree, col + t * 0.52)
       g.tube(p, end, width, width * 0.94, tint, 4)
       for (const s of [-1, 1]) {
-        const reach = 0.31 + 0.83 * Math.sin((t + 0.13) * 2.61)
+        const reach = 0.39 + 0.97 * Math.sin((t + 0.13) * 2.61)
         const heading = a + s * (1.28 - 0.88 * t + random() * 0.12)
         blade(
           g,
           p,
           heading,
           reach,
-          0.09 + random() * 0.046 + extraWidth,
+          0.119 + random() * 0.055 + extraWidth,
           -0.42 - 0.52 * t + random() * 0.26 + 0.38 * Math.cos(t * Math.PI),
           0.57 * s,
           tone(tree, col + 0.91 * random() + 0.24 * t),
@@ -469,5 +471,5 @@ export function treeGeometry(type: number, detail: Detail) {
   if (conifer(tree)) evergreen(g, tree, detail, type)
   else if (tree.name === "palm") palm(g, tree, detail)
   else broadleaf(g, tree, detail, type)
-  return g
+  return canopyLight(g, tree.radius, tree.height)
 }

@@ -87,7 +87,7 @@ const patches: Record<keyof typeof grassPalettes, [number, number]> = {
   pitch: [1050, -42],
 }
 const habitats = Object.keys(patches) as (keyof typeof grassPalettes)[]
-const groundSizes = [40, 80, 160, 320, 640]
+const groundSizes = [20, 40, 80, 160, 320, 640]
 
 // Each district garden stays in the building batch. Its paint projects from
 // XYZ, while the leaf and petal coordinates travel in the fractional finish.

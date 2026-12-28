@@ -5,6 +5,8 @@ import { surface } from "../../../rendering/lighting.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../../rendering/pixels.js"
 import { meadowPatch, patchSize } from "./clumps.js"
+import { thicketPatch, thicketSize } from "./thickets.js"
+import type { PatchSampler } from "../../terrain/grid.js"
 
 const grassVertex =
   common +
@@ -15,12 +17,14 @@ varying vec2 vDetail;
 varying vec3 vRest;
 uniform vec3 hero;
 uniform float range;
+uniform float thicketRange;
 void main() {
   vec3 p = position;
   float t = color.a;
   // Short mown turf bends less than a wild tuft, even in the same gust.
   float trim = step(uv.y,-.9);
-  float bend = mix(1.,.31,trim);
+  float tall = step(3.5,uv.y);
+  float bend = 1.-.69*trim-.29*tall;
   float wind = .48 + .4 * sin(p.x * .66 + p.z * .35 - time * 2.35)
     + .25 * sin(p.x * 1.24 - p.z * 1.8 - time * 3.3);
   p.x += t * t * wind * .19 * bend;
@@ -28,12 +32,19 @@ void main() {
   vec2 foot = p.xz - hero.xz;
   float crush = 1. - smoothstep(.12,.7,length(foot));
   p.xz += foot * t * crush;
-  // Keep petals out of the lens when looking up from the foot of a landmark.
-  float close = 1. - smoothstep(.45,1.3,distance(cameraPosition,p));
-  float fade = smoothstep(.62 * range,range,distance(hero,p));
-  p.y -= t * (.26 * crush + .085 * wind * wind * bend + 1.75 * close + mix(1.75,.5,trim) * fade);
+  // Lower brush in the first metre around the camera's sight line. Stop
+  // short of the player so plants keep their height beside the character.
+  vec3 eye = p - cameraPosition;
+  vec3 boom = hero + vec3(0.,1.3,0.) - cameraPosition;
+  float along = clamp(dot(eye,boom)/max(.01,dot(boom,boom)),0.,.43);
+  float lens = length(eye - boom * along * tall);
+  float close = (1.-smoothstep(.45+.24*tall,1.3+.4*tall,lens)) * mix(1.,smoothstep(.5,1.5,length(foot)),tall);
+  float limit = mix(range,thicketRange,tall);
+  float fade = smoothstep(.62 * limit,limit,distance(hero,p));
+  float drop = mix(1.75,3.1,tall);
+  p.y -= t * ((.26 + 1.3*tall) * crush + .085 * wind * wind * bend + drop * close + mix(drop,.5,trim) * fade);
   vRest=position-${pixelOrigin};
-  vDetail=vec2(uv.x,mix(uv.y,-1.-uv.y,trim));
+  vDetail=vec2(uv.x,mix(uv.y,-1.-uv.y,trim)-4.*tall);
   vColor = color;
   vNormal = normalize(normal);
   vPosition = p;
@@ -87,16 +98,34 @@ type Job = { key: number; x: number; z: number; distance: number; detail: Detail
 export function createMeadow(scene: Scene, software: boolean) {
   const material = shader(scene, "meadow breeze", grassVertex, grassFragment, ["uv"])
   const ranges = lodRanges("meadow", software)
+  const thickets = lodRanges("thickets", software)
   material.setFloat("range", ranges.middle)
+  material.setFloat("thicketRange", thickets.middle)
   material.setTexture("grassPixels", pixelGrain(scene))
-  const size = patchSize
+  const grass = streamPatches("wild grass", material, software, patchSize, ranges, meadowPatch)
+  const brush = streamPatches("thicket", material, software, thicketSize, thickets, thicketPatch)
+  function update(x: number, z: number, sample?: PatchSampler) {
+    grass(x, z, sample)
+    brush(x, z, sample)
+  }
+  return { material, update }
+}
+
+function streamPatches(
+  name: string,
+  material: ReturnType<typeof shader>,
+  software: boolean,
+  size: number,
+  ranges: ReturnType<typeof lodRanges>,
+  build: typeof meadowPatch,
+) {
   // Stream only the meadow around the local traveler. Seeds keep every return visit identical.
   const tiles = new Map<number, Patch>()
   const reach = Math.ceil((ranges.middle + ranges.retain.middle) / size) + 1
   const pending: Job[] = []
   let lastX = Infinity,
     lastZ = Infinity
-  function update(x: number, z: number) {
+  function update(x: number, z: number, sample?: PatchSampler) {
     const first = lastX === Infinity
     if (Math.hypot(x - lastX, z - lastZ) > 1) {
       lastX = x
@@ -127,18 +156,19 @@ export function createMeadow(scene: Scene, software: boolean) {
         }
       pending.sort((a, b) => b.distance - a.distance)
     }
-    // Build the first view immediately. Later strips arrive one patch per frame
-    // while still outside the visible grass, keeping the cost of a crossing bounded.
+    // Start with the plants inside the fade band and one full ring of
+    // neighbours. Distant patches and later crossings arrive one per frame.
+    const initial = Math.max(ranges.near + size, ranges.middle * 0.62)
     while (pending.length) {
       const job = pending.pop()!
       const level = job.detail === 2 ? (software ? "light" : "near") : "middle"
-      const g = meadowPatch(job.x, job.z, level, software)
-      const mesh = g.indices.length ? g.mesh("wild grass " + level, material) : undefined
+      const g = build(job.x, job.z, level, software, sample)
+      const mesh = g.indices.length ? g.mesh(name + " " + level, material) : undefined
       mesh?.freezeWorldMatrix()
       tiles.get(job.key)?.mesh?.dispose()
       tiles.set(job.key, { detail: job.detail, mesh })
-      if (!first) break
+      if (!first || pending[pending.length - 1]?.distance > initial) break
     }
   }
-  return { material, update }
+  return update
 }

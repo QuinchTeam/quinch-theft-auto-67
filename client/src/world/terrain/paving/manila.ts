@@ -308,7 +308,7 @@ export function manilaTexture(scene: Scene) {
   const canvas = document.createElement("canvas")
   canvas.width = atlas.width * 1.5
   canvas.height = atlas.depth * 1.5
-  const c = canvas.getContext("2d")!
+  const c = canvas.getContext("2d", { willReadFrequently: true })!
   c.scale(1.5, 1.5)
   c.translate(-atlas.x, -atlas.z)
   paintManila(c)

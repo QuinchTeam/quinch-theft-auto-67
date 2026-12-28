@@ -8,6 +8,7 @@ import {
   signs,
 } from "../../../../../shared/province/wayside.js"
 import { worldPoint } from "../../../../../shared/plots.js"
+import { serviceLines, sluices } from "../../../../../shared/province/utilities.js"
 import { elevation } from "../../../../../shared/terrain.js"
 import { concrete, Frame, light, metal } from "../../../rendering/frame.js"
 import { Geometry, type XYZ } from "../../../rendering/geometry.js"
@@ -17,6 +18,7 @@ import { text } from "../../props/pixel-letters.js"
 import type { ProvinceSite } from "./sites.js"
 import { spanModel } from "./bridges.js"
 import { vistaModel } from "./lookouts.js"
+import { sluice } from "./irrigation.js"
 
 const white = 0xfff3d9,
   yellow = 0xffbf22,
@@ -269,6 +271,11 @@ for (const poles of lines) {
     place(p, 4, pole)
     if (i > 0) connect(poles[i - 1], p)
   }
+}
+for (const gate of sluices) place(gate, 3.1, sluice)
+for (const branch of serviceLines) {
+  place(branch.pole, 4, pole)
+  connect(branch.source, branch.pole)
 }
 
 function clusters(): ProvinceSite[] {

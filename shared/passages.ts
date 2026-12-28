@@ -14,8 +14,10 @@ import { waysideSolids } from "./province/wayside.js"
 import { carabaos } from "./province/herds.js"
 import { fishingSolids } from "./province/fishing.js"
 import { adornmentSolids } from "./province/adornments.js"
+import { utilitySolids } from "./province/utilities.js"
 import { basaltSolids } from "./province/basalt.js"
 import { sidewalkHeight } from "./metro/sidewalks.js"
+import { curbSupport } from "./curbs.js"
 import { mallSolids } from "./moa/layout.js"
 import { landmarkSolids } from "./landmarks.js"
 
@@ -97,6 +99,7 @@ for (const b of homesteads) for (const body of farmSolids(b)) register(body)
 for (const body of waysideSolids) register(body)
 for (const body of fishingSolids) register(body)
 for (const body of adornmentSolids) register(body)
+for (const body of utilitySolids) register(body)
 for (const body of basaltSolids) register(body)
 for (const b of carabaos) register({ ...b, bottom: -Infinity, y: b.y + 1.45 })
 
@@ -274,7 +277,7 @@ export function ceiling(x: number, z: number, feet: number) {
 
 // Descending through a thin floor on a long tick must still land on it.
 export function upperSupport(x: number, z: number, feet: number) {
-  let surface = sidewalkHeight(x, z, feet)
+  let surface = x < 0 && z > 500 ? sidewalkHeight(x, z, feet) : curbSupport(x, z, feet)
   for (const s of nearbyStructures(x, z)) {
     if (
       s.bottom > -Infinity &&

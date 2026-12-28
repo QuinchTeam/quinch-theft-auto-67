@@ -127,10 +127,10 @@ test("terrain tiles cover the island once and share the same edge vertices at ev
       tiles.reduce((area, t) => area + t.size ** 2, 0),
       (LAND_RADIUS * 2) ** 2,
     )
-    // 8 by 8 coarse tiles, with at most nine subdivisions at each of four levels.
-    assert.ok(tiles.length <= ((2 * LAND_RADIUS) / 640) ** 2 + 9 * 3 * 4)
+    // 8 by 8 coarse tiles, with at most nine subdivisions at each of five levels.
+    assert.ok(tiles.length <= ((2 * LAND_RADIUS) / 640) ** 2 + 9 * 3 * 5)
     assert.ok(
-      tiles.some((t) => t.size === 40 && x >= t.x && x < t.x + t.size && z >= t.z && z < t.z + t.size),
+      tiles.some((t) => t.size === 20 && x >= t.x && x < t.x + t.size && z >= t.z && z < t.z + t.size),
     )
     for (const n of [28, 48]) {
       const edges = new Map<string, number>()

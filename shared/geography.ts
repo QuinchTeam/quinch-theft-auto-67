@@ -17,6 +17,8 @@ export const WORLD_SIZE = 3300
 export const TOWER = { x: -162, z: 225, radius: 4.3, height: 48 }
 export const POND = { x: -333, z: 72, rx: 94, rz: 68 }
 export const MILL = { x: -521, z: -281, radius: 4.8, height: 15 }
+// Keep the Windmill Ogre's starting meadow clear for the first charge and dodge.
+export const OGRE_CLEARING = { x: -302, z: -160, radius: 26 }
 export const BEACON = { x: -1632, z: 219, radius: 5.5, height: 20 }
 export const SUMMIT = summit
 // Pantalan's west bank stays put. Carry its east-bank survey out by the

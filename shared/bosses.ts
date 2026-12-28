@@ -2,6 +2,7 @@ import type { Position } from "./actions.js"
 import { lake } from "./baguio/lake.js"
 import { FLOAT_DEPTH, waterLevel } from "./baguio/water.js"
 import { centre as highStreet, cityY } from "./bgc/roads.js"
+import { OGRE_CLEARING } from "./geography.js"
 import { manilaCenter } from "./metro/roads.js"
 import { streetHeight } from "./metro/estero.js"
 import { elevation } from "./terrain.js"
@@ -50,7 +51,7 @@ export type BossEffect = {
 
 // All positions are in world metres. The anchor stays fixed even when a
 // chasing boss moves away from it. Map, server leash and spawn exclusion agree.
-const clearing = { x: -302, z: -160 }
+const clearing = { x: OGRE_CLEARING.x, z: OGRE_CLEARING.z }
 export const bossSpecs: Record<BossKind, BossSpec> = {
   ogre: {
     kind: "ogre",

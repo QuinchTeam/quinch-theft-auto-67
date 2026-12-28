@@ -16,7 +16,7 @@ import { footing } from "../shared/surfaces.js"
 import { elevation } from "../shared/terrain.js"
 import { canStep } from "../shared/world.js"
 
-test("Players walking directly off a dry paddy cannot pass through a scarecrow", () => {
+test("Players walking through a paddy cannot pass through a scarecrow", () => {
   for (const p of fieldCorners.filter((p) => p.kind === "salakot")) {
     const q = worldPoint(p, 0, -1.38)
     const post = adornmentSolids.find((s) => s.x === p.x && s.z === p.z)

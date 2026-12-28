@@ -107,15 +107,22 @@ function pantalanTurf(x: number, z: number): Turf | false | undefined {
   return "lawn"
 }
 
-// Undefined returns to the wild meadow's existing shore, trail and crop rules.
 export function cityTurf(x: number, z: number): Turf | false | undefined {
+  const site = grassSite(x, z)
+  if (typeof site === "object") return site.gap < 2.3 ? false : undefined
+  return site
+}
+
+// Undefined returns to the wild meadow's existing shore, trail and crop rules.
+// Only wild ground cover can grow on an earth shoulder. Keep the pavement,
+// house drives, bus stops, lookouts and bridge decks clear.
+export function grassSite(x: number, z: number): Turf | false | { gap: number } | undefined {
   if(x>1660 && estateEdge(x,z) < 1) return false
-  if (
-    x < 112 &&
-    z < 752 &&
-    (ruralRoad(x, z).gap < 2.3 || farmClearance(x, z) < 0.6 || waysideClearance(x, z) < 0.2)
-  )
-    return false
+  if (x < 130 && z < 780) {
+    const { gap } = ruralRoad(x, z)
+    if (gap < 0.12 || farmClearance(x, z) < 0.6 || waysideClearance(x, z) < 0.2) return false
+    if (gap < 7) return metroClearance(x, z) > 0 && manilaClearance(x, z) > 0 ? { gap } : false
+  }
   if (x > 165 && z < 800 && homeClearance(x, z) < 4.5) return false
   if (estatePaving(x, z)) return false
   if (z < -576 && x < 720) return pantalanTurf(x, z)

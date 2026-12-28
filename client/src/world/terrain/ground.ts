@@ -4,12 +4,14 @@ import { common, shader, landscapeVertex } from "../../rendering/shaders.js"
 import { surface, townMask } from "../../rendering/lighting.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../rendering/pixels.js"
 import { beach } from "../shoreline/beach.js"
+import { geology } from "./geology.js"
 import { paving, streetShader } from "./paving/baguio.js"
 import { haulSurface, spoilMap } from "./paving/smokey-mountain.js"
 import { waterfrontShader } from "./paving/waterfront.js"
 import { metroShader, metroTexture } from "./paving/bgc.js"
 import { manilaShader, manilaTexture } from "./paving/manila.js"
 import { provinceShader, provinceTexture } from "./paving/province.js"
+import { bindRoadDetail, roadShader } from "./paving/detail.js"
 import { pavingMap } from "./masks.js"
 
 const ground =
@@ -17,6 +19,7 @@ const ground =
   surface +
   pixelProjection +
   beach +
+  geology +
   `
 uniform sampler2D pavingMap;
 uniform sampler2D landPixels;
@@ -27,6 +30,7 @@ ${manilaShader}
 ${haulSurface}
 ${waterfrontShader}
 ${provinceShader}
+${roadShader}
 
 vec3 streetFinish(vec2 p,vec3 base,vec3 sand,vec3 earth,float grain,float patches){
   vec2 uv=(p-vec2(${townMask.x}.,${townMask.z}.))/vec2(${townMask.radius * 2}.,${townMask.radius}.)+.5;
@@ -61,7 +65,7 @@ void main() {
   float patches = noise(pixel * 0.23) + 0.42 * noise(pixel * 1.2) + grain * 0.13;
   // Project weathering along the face of tall rock cuts. A top-down
   // sample on a cliff stretches into vertical stripes from across a bay.
-  float relief = (1.-smoothstep(.58,.94,normal.y))*(1.-smoothstep(805.,840.,p.y));
+  float relief = 1.-smoothstep(.61,.947,normal.y);
   if (relief>.001) {
     vec2 seam = vec2(dot(p,vec2(.789,.614))+.18*paint.y,paint.y-.067*p.y);
     vec2 chips = vec2(dot(p,vec2(-.55,.835)),paint.y+.28*p.x);
@@ -80,6 +84,11 @@ void main() {
   meadow=mix(meadow,vec3(.21,.481,.298),.37*smoothstep(.62,.87,clover));
   meadow*=.91+.177*noise(pixel*4.)+.145*grain+.116*fleck.a;
   meadow+=close*(vec3(.189,.125,.032)*straw-vec3(.054,.069,.026)*leaf);
+  // Shallow rain channels expose patches of reddish loam between clumps.
+  float wash=noise(.072*pixel+.016*paint.y)+.48*patches+.11*grain;
+  float bare=.81*smoothstep(.82,1.36,wash+.4*(1.-normal.y));
+  vec3 loam=mix(vec3(.294,.207,.113),vec3(.656,.497,.253),clover*.73+.25*patches);
+  loam*=.9+.14*patches+.23*grain+.15*fleck.b;
   float ring = length(p) + patches * 0.75 + grain * 0.22;
   float worn = 1. - smoothstep(1.5, 3.7, ring);
   meadow = mix(meadow, vec3(0.68,0.485,0.285) * (0.85 + 0.22 * patches + 0.13 * grain), worn);
@@ -107,13 +116,22 @@ void main() {
   vec2 field = abs(p - vec2(${MILL.x}.,${MILL.z}.)) - vec2(69.,47.);
   float farm = 1. - smoothstep(-1.,1.,max(field.x,field.y) + patches);
   float rows = .5 + .5 * cos(pixel.x * 3.4 + pixel.y * .48);
-  vec3 wheat = mix(vec3(.72,.44,.15),vec3(.96,.78,.28),patches + rows*.13);
+  vec3 wheat = mix(vec3(.514,.335,.118),vec3(.914,.719,.237),.71*patches + rows*.24);
   meadow = mix(meadow,wheat,farm);
   meadow = mix(meadow,vec3(.67,.62,.28) * (.68+.48*patches),
     .61 * (1.-smoothstep(-830.,-600.,p.y)) * grass);
   meadow = mix(meadow,vec3(.25,.46,.38) * (.7+.48*patches),smoothstep(47.,107.,altitude));
-  vec3 undergrowth = meadow;
-  meadow = mix(meadow,rock,max(steep,smoothstep(88.,126.,altitude)));
+  // Slope and altitude control broad coverage. At the edge of each wash
+  // the roughness of each material decides which parts remain visible.
+  bare *= (1.-farm)*(1.-worn);
+  float outcrop=max(steep,smoothstep(88.,126.,altitude));
+  vec3 cover=vec3((1.-bare)*(1.-outcrop),bare*(1.-outcrop),outcrop);
+  vec3 height=vec3(.63*clover+.32*patches+.26*fleck.g,
+                   .23+.27*wash+.29*fleck.b+.33*grain,
+                   .59+.19*strata-.29*split+.22*quartz+.34*fleck.a);
+  vec3 blend=layerWeights(cover,height,close);
+  vec3 undergrowth = mix(meadow,loam,bare);
+  meadow = meadow*blend.r + loam*blend.g + rock*blend.b;
   float waste = smoothstep(.02,.98,vColor.r+vColor.r*(1.-vColor.r)*(patches+grain*.45-.68));
   float snow = smoothstep(119.,135.,altitude-23.*steep);
   if(p.x < -238.) {
@@ -161,6 +179,7 @@ void main() {
     vec3 mossGreen=mix(undergrowth,vec3(.298,.395,.132)*(.68+.55*patches),.62);
     meadow=mix(meadow,mossGreen,shelf*moss*(1.-waste)*(.61+.35*steep));
   }
+  if(relief>.001) meadow=rockFace(meadow,paint,normal,relief,grain,patches,waste);
   meadow = mix(meadow,vec3(.80,.89,.954) * (.92+.075*patches+.063*grain+.053*quartz*close),snow);
   vec3 col = mix(sand, meadow, grass);
   float bank = 1. - smoothstep(.18,1.09,paint.y+.14*fleck.b);
@@ -204,6 +223,7 @@ void main() {
   col = lowland(col,p,grain);
   col = waterfrontFinish(col,p,shore,grain,patches,fleck);
   col = metropolis(col,p,grain);
+  col = roadFinish(col,p,grain,patches,fleck);
   col = wornTracks(col,p,grain);
   float diffuse = dot(normal, sun);
   float light = smoothstep(-.25, 1., diffuse);
@@ -227,5 +247,6 @@ export function createLand(scene: Scene, software = false) {
   land.setTexture("metroMap", metroTexture(scene))
   land.setTexture("manilaMap", manilaTexture(scene))
   land.setTexture("farmMap", provinceTexture(scene, software))
+  bindRoadDetail(scene, land, software)
   return land
 }

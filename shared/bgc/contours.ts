@@ -1,4 +1,5 @@
 import { bends, grid, type Route } from "../baguio/roads.js"
+import { groundRelief } from "../erosion.js"
 import { projection, segments } from "../paths.js"
 import { lotDistance, type Rectangle } from "../plots.js"
 import { smooth } from "../geography.js"
@@ -269,6 +270,6 @@ export function hillside(roads: TerraceRoad[], descent: Survey[], sites: (Rectan
     const saddle = smooth(1250, 1330, x) * (1 - smooth(1480, 1565, x))
     const edge =
       smooth(900, 933, x) * (1 - smooth(1666, 1690, x)) * smooth(505 - 94 * saddle, 537 - 6 * saddle, z)
-    return base + (height - base) * edge
+    return base + (height + groundRelief(x, z, 0.31) - base) * edge
   }
 }

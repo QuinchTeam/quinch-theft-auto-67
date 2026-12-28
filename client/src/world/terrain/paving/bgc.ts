@@ -192,7 +192,7 @@ export function metroTexture(scene: Scene) {
   const canvas = document.createElement("canvas")
   canvas.width = 3584
   canvas.height = 2688
-  const c = canvas.getContext("2d")!
+  const c = canvas.getContext("2d", { willReadFrequently: true })!
   c.scale(2, 2)
   c.translate(0, -464)
   paintMetro(c)

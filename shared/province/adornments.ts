@@ -5,7 +5,8 @@ import { lotDistance, plot, worldPoint, type Rectangle } from "../plots.js"
 import { randomSequence } from "../random.js"
 import { elevation, nearby, siteClearance } from "../terrain.js"
 import { villageClearance } from "../village.js"
-import { fieldAt, paddies, type Paddy } from "./crops.js"
+import { fieldAt, isRice, paddies, type Paddy } from "./crops.js"
+import { paddyLevel } from "./terraces.js"
 import { waysideClearance } from "./laybys.js"
 import { ruralRoad } from "./roads.js"
 import { farmClearance } from "./villages.js"
@@ -56,8 +57,10 @@ function corner(field: Paddy, at: number, kind: FarmObject["kind"], seed: number
   if (items.trees.some(([u, v]) => (x - u) ** 2 + (z - v) ** 2 < (w + 2.5) ** 2)) return
   if (items.boulders.some((b) => Math.hypot(x - b.x, z - b.z) < b.radius + w * 0.77)) return
   const y = elevation(x, z)
+  const water = paddyLevel(x, z)
+  if (straw && water !== undefined && water > y - 0.08) return
   const patch: FarmObject = { ...plot(x, z, w, d, angle), kind, y, angle, seed, steps: [] }
-  let high = y
+  let high = shed && water !== undefined ? Math.max(water, y) : y
   for (const sx of [-1, 1])
     for (const sz of [-1, 1]) {
       const q = worldPoint(patch, sx * w * 0.49, sz * d * 0.49)
@@ -82,12 +85,13 @@ function corner(field: Paddy, at: number, kind: FarmObject["kind"], seed: number
 // the middle clear for crop rows, and leave long uninterrupted fields too.
 for (const field of paddies) {
   const choose = randomSequence(field.seed ^ 0x41554)
-  if (choose() > 0.54) continue
+  const rice = isRice(field.crop)
+  if (choose() > (field.fallow ? 0.24 : 0.54)) continue
   const value = choose()
   const kind =
-    field.crop === "cane" || value < 0.227
+    field.crop === "cane" || field.fallow || value < 0.227
       ? "shelter"
-      : field.crop === "stubble" || value < 0.531
+      : !rice && value < 0.82
         ? "rice stack"
         : "salakot"
   const order = [0, 5, 6, 11]

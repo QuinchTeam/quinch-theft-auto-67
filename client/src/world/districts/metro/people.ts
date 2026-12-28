@@ -56,7 +56,9 @@ export function commuters() {
         }
         break
       case "Junction":
-        group(x, z, 0, 30.85, 8)
+        // Use the level plaza between the lamps and the barrier ring.
+        // The outer sidewalk now drops at each of the seven crossings.
+        group(x, z, 0, 26, 8)
         break
       case "Pabrika 12":
       case "Bagsakan":

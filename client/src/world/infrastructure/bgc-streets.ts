@@ -258,7 +258,7 @@ export function streetModels() {
     b.draws.push((g, d) => {
       const piece = new Geometry()
       fixture(piece, p, d)
-      g.append(piece, p.x - b.x, 0, p.z - b.z, p.angle)
+      g.append(piece, p.x - b.x, p.y - cityY, p.z - b.z, p.angle)
     })
   }
   for (const p of fordMarkers) {

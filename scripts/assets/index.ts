@@ -1,9 +1,11 @@
+import { auditGroundCover } from "./cover.js"
 import { auditDistricts } from "./districts.js"
 import { auditLandscape } from "./landscape.js"
 import { auditManila } from "./manila.js"
 import { auditMall } from "./mall.js"
 import { auditRegions } from "./regions.js"
 import { auditSources } from "./sources.js"
+import { auditThickets } from "./thickets.js"
 import { auditTrees } from "./trees.js"
 import { auditWater } from "./water.js"
 
@@ -17,6 +19,9 @@ const landscape = auditLandscape()
 console.log(
   `Landscape passed — ${landscape.designs} designs, ${landscape.variants} generated forms, ${landscape.meshes} meshes.`,
 )
+const thickets = auditThickets()
+console.log(`Thickets passed — ${thickets.designs} plant forms across ${thickets.meshes} meshes.`)
+console.log(`Ground cover passed — ${auditGroundCover()} thin-instance meshes.`)
 const water = auditWater()
 console.log(`Water passed — ${water.sites} sites and ${water.meshes} meshes.`)
 const manila = auditManila()

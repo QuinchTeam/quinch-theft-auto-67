@@ -5,6 +5,7 @@ import {
   campLanes,
   cityY,
   descentLanes,
+  parkway,
   pathLength,
   streets,
   streetsEW,
@@ -83,8 +84,14 @@ function approach(
   // Right-hand traffic approaches the crossing in the -X half of this frame.
   const offset = start + (pedestrian ? 1.36 : 5.88)
   stripe(f, -half * 0.5, offset, half - 0.71, 0.38)
-  if (detail) arrow(f, -(half - (cycle ? 1.86 : 0)) * 0.5, offset + 5.82)
+  // On a two-lane approach the centre of the carriageway is a dashed line.
+  const lane = width >= 16 && width <= 20 ? half * 0.25 : (half - (cycle ? 1.86 : 0)) * 0.5
+  if (detail) arrow(f, -lane, Math.min(offset + 5.82, end - 4.8))
   const begin = offset + 0.54
+  // Neighbouring junctions each draw half a block. Centre whole dashes
+  // in equal intervals so their two end gaps meet in the middle.
+  const count = Math.max(1, Math.round((end - begin) / 9.7))
+  const pitch = (end - begin) / count
   for (const s of [-1, 1]) {
     stripe(f, s * (half - 0.29), start, 0.145, end - start)
     if (cycle) {
@@ -95,9 +102,8 @@ function approach(
     if (width >= 16) {
       stripe(f, s * 0.237, begin, 0.138, end - begin, ochre)
       for (const w of width > 20 ? [3.35, 6.25] : [width / 4])
-        for (let u = begin + 2.07; u < end - 1; u += 9.7) {
-          stripe(f, s * w, u, 0.149, Math.min(4, end - u))
-        }
+        for (let i = 0; i < count; i++)
+          stripe(f, s * w, begin + (i + 0.5) * pitch - 2, 0.149, 4)
     }
   }
   if (width < 16) stripe(f, 0, begin, 0.155, end - begin, ochre)
@@ -113,9 +119,12 @@ function junction(g: Geometry, i: number, j: number, detail: boolean) {
     for (const s of [-1, 1]) stripe(f, 0, s * 7.65, ns, 0.32)
   }
   for (const sign of [-1, 1]) {
-    if (streets[j + sign] !== undefined || (j === 0 && i === 4 && sign < 0)) {
+    // South of 24th Street the narrower parkway runs to the crossing.
+    // Fifth Avenue's cycle lanes start on the other side of the junction.
+    const arrival = j === 0 && i === 4 && sign < 0
+    if (arrival || streets[j + sign] !== undefined) {
       at(g, 0, 0, 0, sign === 1 ? 0 : Math.PI, (f) =>
-        approach(f, onWalk ? 8 : ew / 2, j === 0 && sign < 0 ? 24 : 55, ns, i === 4, onWalk, detail),
+        approach(f, onWalk ? 8 : ew / 2, arrival ? 24 : 55, arrival ? parkway.width : ns, i === 4 && !arrival, onWalk, detail),
       )
     }
     if (avenues[i + sign] !== undefined && (!onWalk || (i === 2 && sign < 0))) {

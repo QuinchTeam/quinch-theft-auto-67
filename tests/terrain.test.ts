@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { FLOAT_DEPTH, floatHeight, surfaceHeight } from "../client/src/world/water/waves.js"
 import { move } from "../server/movement.js"
+import { ARCH, BEACON, MILL } from "../shared/geography.js"
 import {
   bank,
   POND,
@@ -17,9 +18,33 @@ import { canStand, spawns, WALK_SPEED } from "../shared/world.js"
 
 test("all arrivals stand level at camp and tree trunks stay above the beach", () => {
   for (const { x, z } of spawns) assert.equal(elevation(x, z), CAMP_HEIGHT)
+  for (const { x, z, height } of [TOWER, ARCH, BEACON, MILL]) assert.equal(elevation(x, z), height)
   for (const [x, z] of trees) assert.ok(inland(x, z) > 8 && elevation(x, z) > 0)
   assert.ok(elevation(430, -560) > CAMP_HEIGHT)
   assert.ok(elevation(0, 22) < CAMP_HEIGHT)
+})
+
+test("pastures undulate underfoot while exposed mountain slopes have deeper cuts", () => {
+  // A planar slope has zero deviation at the midpoint of a two-metre chord,
+  // irrespective of its gradient. Measure in both directions across each site.
+  function unevenness(cx: number, cz: number) {
+    let total = 0
+    for (let x = cx - 7; x <= cx + 7; x++) {
+      for (let z = cz - 7; z <= cz + 7; z++) {
+        const height = elevation(x, z)
+        total += Math.abs(height - (elevation(x - 1, z) + elevation(x + 1, z)) / 2)
+        total += Math.abs(height - (elevation(x, z - 1) + elevation(x, z + 1)) / 2)
+      }
+    }
+    return total / (15 * 15 * 2)
+  }
+  for (const [x, z] of [[-80, 128], [89, -61], [-185, 114]]) {
+    const variation = unevenness(x, z)
+    assert.ok(variation > 0.01 && variation < 0.04, `meadow at ${x}, ${z} has ${variation} m of relief`)
+  }
+  for (const [x, z] of [[-848, -573], [-851, 333], [631, 549], [-1121, -415]]) {
+    assert.ok(unevenness(x, z) > 0.04, `lost hillside detail at ${x}, ${z}`)
+  }
 })
 
 test("the shoreline follows sea level and the swimming boundary wraps the island", () => {

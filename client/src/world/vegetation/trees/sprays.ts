@@ -29,10 +29,10 @@ export function spray(
   // the age of the tree. Close blades stay near woodland leaf sizes.
   const size = Math.min(rx, rz)
   const length = near
-    ? Math.min(1.02, size * 0.31)
+    ? Math.min(1.58, size * 0.405)
     : light
-      ? Math.min(1.1, size * 0.34)
-      : size * (far ? 0.86 : 0.58)
+      ? Math.min(1.74, size * 0.46)
+      : size * (far ? 0.9 : 0.655)
   const dark = mixColor(green, 0x0d3531, 0.58)
   const sun = mixColor(green, 0xcce75b, 0.45)
   for (let j = 0; j < shoots; j++) {
@@ -52,7 +52,7 @@ export function spray(
         const rise = Math.min(ry, len * 1.6) * (random() - 0.49) * (near ? 0.61 : 0.76)
         const exposure = Math.max(0, Math.min(1, 0.22 + 0.39 * lift + 0.32 * t + 0.48 * (random() - 0.5)))
         const tint = mixColor(dark, sun, exposure)
-        const width = len * (near ? 0.32 : light ? 0.35 : far ? 0.62 : 0.5)
+        const width = len * (near ? 0.39 : light ? 0.43 : far ? 0.62 : 0.55)
         blade(g, base, angle, len, width, rise, random() * 1.29 - 0.64, tint, profile)
       }
     }

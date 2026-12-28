@@ -1,8 +1,10 @@
 import { plot } from "../plots.js"
+import { curbSupport } from "../curbs.js"
 import { FORDS, riverHalfWidth, riverX } from "../geography.js"
 import { eastEnd, riverLinks, sideWidth } from "../metro/crossings.js"
 import {
   avenues,
+  cityY,
   avenuesNS,
   streets,
   streetsEW,
@@ -45,6 +47,7 @@ const sizes = {
 export type Fixture = keyof typeof sizes
 export type StreetItem = ReturnType<typeof plot> & {
   kind: Fixture
+  y: number
   angle: number
   top: number
   label: string
@@ -56,7 +59,8 @@ const west = -Math.PI / 2,
   north = Math.PI
 function place(kind: Fixture, x: number, z: number, angle = 0, label = "", variant = 0) {
   const [w, d, h] = sizes[kind]
-  streetItems.push({ ...plot(x, z, w, d, angle), kind, angle, top: h, label, variant })
+  const y = Math.max(cityY, curbSupport(x, z))
+  streetItems.push({ ...plot(x, z, w, d, angle), kind, angle, y, top: h, label, variant })
 }
 
 // The long axis of the garden stays free for an uninterrupted 960 metre stroll.

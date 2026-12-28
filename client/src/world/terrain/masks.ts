@@ -7,7 +7,7 @@ import { parking, walks, walkWidth } from "../../../../shared/village.js"
 import type { Rectangle } from "../../../../shared/plots.js"
 import { places } from "../../../../shared/places.js"
 import { structures } from "../../../../shared/passages.js"
-import { roads, type Road } from "../../../../shared/streets.js"
+import { hasPavedBed, roads, type Road } from "../../../../shared/streets.js"
 import { TOWER, monuments, trails, trailWidth } from "../../../../shared/geography.js"
 import { projection, segments, type Segment } from "../../../../shared/paths.js"
 import { townMask } from "../../rendering/lighting.js"
@@ -52,15 +52,24 @@ export function canopyShade(scene: Scene) {
   const size = 3072
   const density = size / (2 * LAND_RADIUS)
   const pixels = new Uint8Array(size * size * 4)
-  function stamp(x: number, z: number, radius: number, strength: number) {
+  function stamp(x: number, z: number, radius: number, strength: number, dx = 0, dz = 0) {
     const u = (x + LAND_RADIUS) * density - 0.5,
       v = (z + LAND_RADIUS) * density - 0.5,
       r = radius * density
-    for (let j = Math.floor(v - r); j <= v + r; j++) {
-      for (let i = Math.floor(u - r); i <= u + r; i++) {
-        const d = ((i - u) ** 2 + (j - v) ** 2) / (r * r)
+    const du = dx * density,
+      dv = dz * density,
+      length2 = du * du + dv * dv
+    const left = Math.max(0, Math.ceil(u + Math.min(0, du) - r))
+    const right = Math.min(size - 1, u + Math.max(0, du) + r)
+    const bottom = Math.max(0, Math.ceil(v + Math.min(0, dv) - r))
+    const top = Math.min(size - 1, v + Math.max(0, dv) + r)
+    for (let j = bottom; j <= top; j++) {
+      for (let i = left; i <= right; i++) {
+        const t = length2 ? Math.min(1, Math.max(0, ((i - u) * du + (j - v) * dv) / length2)) : 0
+        const d = ((i - u - t * du) ** 2 + (j - v - t * dv) ** 2) / (r * r)
+        if (d >= 1) continue
         const index = (j * size + i) * 4
-        pixels[index] = Math.max(pixels[index], strength * Math.min(1, Math.max(0, (1 - d) * 2)))
+        pixels[index] = Math.max(pixels[index], strength * (1 - smooth(0.23, 1, d)))
       }
     }
   }
@@ -264,6 +273,7 @@ export function pavingMap(scene: Scene) {
   for (const road of roads) {
     const channel = finish(road)
     if (channel === undefined) continue
+    const inner = hasPavedBed(road) ? road.width / 2 : 0
     const r = road.width / 2 + 2.5
     const left = (road.x - x) * scale + w / 2,
       bottom = (road.z - z) * scale + h / 2
@@ -275,6 +285,8 @@ export function pavingMap(scene: Scene) {
           dz = (j + 0.5 - bottom) / scale
         const t = projection(road, road.x + dx, road.z + dz)
         const d = Math.hypot(dx - t * road.dx, dz - t * road.dz)
+        // Keep local finishes on the doorsteps when the close road atlas fades out.
+        if (d < inner) continue
         const k = (j * w + i) * 4 + channel
         data[k] = Math.max(data[k], 255 * (1 - smooth(r - 2.1, r, d)))
       }

@@ -78,7 +78,7 @@ varying vec3 vRest;
 void main() {
   vRest = position - ${pixelOrigin};
   vPosition = position;
-  vNormal = normal;
+  vNormal = normalize(normal);
   vColor = color;
   gl_Position = viewProjection * vec4(position, 1.);
 }

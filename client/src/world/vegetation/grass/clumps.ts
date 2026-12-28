@@ -2,14 +2,14 @@ import { fieldEdge, MILL, trailDistance } from "../../../../../shared/geography.
 import { rockyCoast } from "../../../../../shared/baguio/coast.js"
 import { sandWidth } from "../../../../../shared/province/relief.js"
 import { citySand } from "../../../../../shared/waterfront/dunes.js"
-import { fieldAt } from "../../../../../shared/province/crops.js"
+import { fieldAt, fieldRoadMargin } from "../../../../../shared/province/crops.js"
 import { villageClearance } from "../../../../../shared/village.js"
 import { bank, inland, randomSequence, smooth, siteClearance } from "../../../../../shared/terrain.js"
 import { PaintedGeometry, TAU } from "../../../rendering/geometry.js"
-import { groundSampler, terrainResolution } from "../../terrain/grid.js"
+import { groundSampler, terrainResolution, type PatchSampler } from "../../terrain/grid.js"
 import { wildflower } from "../flowers/wildflowers.js"
 import type { Detail } from "../trees/detail.js"
-import { cityTurf } from "./lawns.js"
+import { grassSite } from "./lawns.js"
 import { plantRows } from "./rows.js"
 
 export const patchSize = 12
@@ -229,11 +229,12 @@ function clump(
   }
 }
 
-export function meadowPatch(x: number, z: number, detail: Detail, software = false) {
+export function meadowPatch(x: number, z: number, detail: Detail, software = false, sample?: PatchSampler) {
   const seed = 192 + (x + 132) * 537 + (z + 132) * 103
   const random = randomSequence(seed)
   const g = new PaintedGeometry()
-  const ground = groundSampler(x, z, patchSize / 2 + 1, terrainResolution(software))
+  const radius = patchSize / 2 + 1
+  const ground = sample?.(x, z, radius) ?? groundSampler(x, z, radius, terrainResolution(software))
   plantRows(
     g,
     ground,
@@ -248,20 +249,27 @@ export function meadowPatch(x: number, z: number, detail: Detail, software = fal
   for (let i = 0; i < 352; i++) {
     const px = x + patchSize * (random() - 0.5),
       pz = z + patchSize * (random() - 0.5)
-    const turf = cityTurf(px, pz)
-    if (turf === false || (fieldAt(px, pz)?.gap ?? 0) > 0.64) continue
+    const site = grassSite(px, pz)
+    if (site === false) continue
+    const verge = typeof site === "object" ? site.gap : Infinity
+    const turf = typeof site === "object" ? undefined : site
+    if (verge > fieldRoadMargin && (fieldAt(px, pz)?.gap ?? 0) > 0.64) continue
     const coast = inland(px, pz)
     const shore = coast - sandWidth(px, pz)
     if (shore < 5.6 + 12 * rockyCoast(px, pz)) continue
     const water = bank(px, pz)
     if (water < -0.36) continue
-    const field = fieldEdge(px, pz) < 0
+    const field = verge === Infinity && fieldEdge(px, pz) < 0
     const patch = Math.sin(px * 0.53 + Math.sin(pz)) + Math.sin(pz * 0.87 + px * 0.33)
     const groundCover = turf
       ? turf === "pitch"
         ? 0.36
         : 0.63
-      : (field ? smooth(5, 9, Math.hypot(px - MILL.x, pz - MILL.z)) : smooth(0, 1.7, siteClearance(px, pz))) *
+      : (field
+          ? smooth(5, 9, Math.hypot(px - MILL.x, pz - MILL.z))
+          : verge < Infinity
+            ? 0.4 + 0.68 * smooth(0.12, 1.5, verge)
+            : smooth(0, 1.7, siteClearance(px, pz))) *
         smooth(0.22, 1, villageClearance(px, pz))
     const border = water < 2.37 || shore < 11.5
     let cover =
@@ -277,8 +285,10 @@ export function meadowPatch(x: number, z: number, detail: Detail, software = fal
     // The city boundary also encloses Kennon's exposed rock cuts. Thin
     // the lawn where the ground shader blends the meadow into bare rock.
     if (turf === "lawn") {
-      const dx = ground(px + 0.5, pz) - ground(px - 0.5, pz),
-        dz = ground(px, pz + 0.5) - ground(px, pz - 0.5)
+      // Average the bank over two metres so a small clod doesn't turn a
+      // grass-covered slope into a patch of bare cliff on the finer mesh.
+      const dx = (ground(px + 1, pz) - ground(px - 1, pz)) / 2,
+        dz = (ground(px, pz + 1) - ground(px, pz - 1)) / 2
       cover *= smooth(0.57, 0.81, 1 / Math.hypot(1, dx, dz) + patch * 0.027)
       if (cover < 0.09) continue
     }

@@ -1,3 +1,4 @@
+import { smooth } from "../../../../../shared/geography.js"
 import { PaintedGeometry as TreeGeometry, TAU, type XYZ } from "../../../rendering/geometry.js"
 
 // Negative material tags select a bark pattern. Positive values up to
@@ -12,6 +13,24 @@ export const fruitSkin = 2,
 // Coordinates around each limb and along its centreline keep the grain aligned
 // through bends. Leaves use the same channel for the midrib and the tip.
 export { TreeGeometry }
+
+// Bake the light blocked by upper boughs into the shared mesh, so the distant
+// atlas and all close views agree. Leave the outer rim and new shoots bright.
+export function canopyLight(g: TreeGeometry, radius: number, height: number) {
+  const { positions, colors } = g
+  for (let p = 0, i = 0; p < positions.length; p += 3, i += 4) {
+    const tag = colors[i + 3]
+    if (tag > 1 || tag === fixedBark) continue
+    const reach = (positions[p] ** 2 + positions[p + 2] ** 2) / (radius * radius)
+    const rise = positions[p + 1] / height
+    const depth = (1 - smooth(0.05, 0.86, reach)) * (1 - smooth(0.55, 0.99, rise))
+    const shade = depth * (tag > 0 ? 1 : 0.42 * smooth(0.08, 0.35, rise))
+    colors[i] *= 1 - 0.66 * shade
+    colors[i + 1] *= 1 - 0.54 * shade
+    colors[i + 2] *= 1 - 0.31 * shade
+  }
+  return g
+}
 
 export function offset([x, y, z]: XYZ, angle: number, length: number, rise: number): XYZ {
   return [x + Math.cos(angle) * length, y + rise, z + Math.sin(angle) * length]

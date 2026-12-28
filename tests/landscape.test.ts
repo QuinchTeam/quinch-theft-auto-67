@@ -15,8 +15,10 @@ import {
   groundSampler,
   terrainGeometry,
   terrainResolution,
+  terrainTiles,
 } from "../client/src/world/terrain/grid.js"
 import { sceneryMaterial } from "../client/src/world/terrain/material.js"
+import { surveyTile, type Survey, type Tile } from "../client/src/world/terrain/survey.js"
 import { finish } from "../client/src/world/terrain/scenery.js"
 import { waterGardens } from "../client/src/world/vegetation/flowers/water-lilies.js"
 import { meadowPatch } from "../client/src/world/vegetation/grass/clumps.js"
@@ -44,8 +46,9 @@ const shell = sites.find((site) => site.kind === "shell")!
 test("the landscape audit measures all three tiers and every collision silhouette", () => {
   const counts = auditLandscape()
   assert.equal(counts.designs, 25)
-  assert.equal(counts.variants, sites.length + 7 + 8 + 5)
-  assert.equal(counts.meshes, sites.length * 3 + boulders.length + 7 * 3 + 22 + 5 * 2)
+  const terrainLevels = 6
+  assert.equal(counts.variants, sites.length + 7 + 8 + terrainLevels)
+  assert.equal(counts.meshes, sites.length * 3 + boulders.length + 7 * 3 + 22 + terrainLevels * 2)
 })
 
 test("garden audits reject solid placeholders and malformed tree blade coordinates", () => {
@@ -125,9 +128,12 @@ test("a distant respawn has stitched walking detail on its first frame, even dur
       const update = createTerrainGrid(land, sea, n)
       update(-708, 1666)
       const initial = new Set(scene.meshes)
+      // The old distant mesh used to raise a wall across Tinago Road
+      // just past the camera's fine patch during this first frame.
       // Switch from Manila to the Baguio cliff, then back to the four
       // tiles meeting at camp before the full terrain swap can complete.
       for (const [x, z] of [
+        [-926.5, 311.9],
         [557, -366],
         [0, 0],
       ]) {
@@ -138,14 +144,16 @@ test("a distant respawn has stitched walking detail on its first frame, even dur
           if (!mesh.isEnabled() || mesh.material !== land || initial.has(mesh)) continue
           const p = mesh.getVerticesData("position")!
           const indices = mesh.getIndices()!
-          const inside = (i: number) => Math.max(Math.abs(p[i] - x), Math.abs(p[i + 2] - z)) <= 12
+          const distance = (i: number) => Math.max(Math.abs(p[i] - x), Math.abs(p[i + 2] - z))
           const point = (i: number) => [p[i], p[i + 1], p[i + 2]].join(",")
           for (let i = 0; i < indices.length; i++) {
             const a = indices[i] * 3,
               b = indices[i % 3 === 2 ? i - 2 : i + 1] * 3
-            if (!inside(a) || !inside(b)) continue
-            assert.ok(Math.abs(surface(p[a], p[a + 2]) - p[a + 1]) < 0.001)
-            assert.ok(Math.hypot(p[a] - p[b], p[a + 2] - p[b + 2]) <= (40 * Math.SQRT2) / n + 0.001)
+            const d = Math.max(distance(a), distance(b))
+            if (d > 105) continue
+            if (d <= 12) assert.ok(Math.abs(surface(p[a], p[a + 2]) - p[a + 1]) < 0.001)
+            const size = d <= 18 ? 20 : d <= 52 ? 80 : 160
+            assert.ok(Math.hypot(p[a] - p[b], p[a + 2] - p[b + 2]) <= (size * Math.SQRT2) / n + 0.001)
             const k = [point(a), point(b)].sort().join("/")
             edges.set(k, (edges.get(k) ?? 0) + 1)
           }
@@ -164,17 +172,45 @@ test("a distant respawn has stitched walking detail on its first frame, even dur
   }
 })
 
+test("diagonal terrace banks and hillside cuts follow the survey without extra triangles", () => {
+  const size = 40
+  for (const [x, z] of [[-360, 360], [520, -400]]) {
+    for (const software of [false, true]) {
+      const n = terrainResolution(software)
+      const { ground } = terrainGeometry({ x, z, size, stitch: 0 }, n)
+      assert.equal(ground.indices.length, n * n * 6)
+      const sample = groundSampler(x + size / 2, z + size / 2, size / 2, n, size)
+      const height = (k: number) => ground.positions[k * 3 + 1]
+      let error = 0, fixed = 0
+      for (let j = 0; j < n; j++)
+        for (let i = 0; i < n; i++) {
+          // Each cell centre lies halfway along the shared diagonal.
+          const u = x + (i + 0.5) * size / n, v = z + (j + 0.5) * size / n
+          const k = 6 * (j * n + i), sw = j * (n + 1) + i
+          const drawn = (height(ground.indices[k]) + height(ground.indices[k + 2])) / 2
+          assert.ok(Math.abs(drawn - sample(u, v)) < 1e-5)
+          const surveyed = elevation(u, v)
+          error += (drawn - surveyed) ** 2
+          fixed += ((height(sw) + height(sw + n + 2)) / 2 - surveyed) ** 2
+        }
+      assert.ok(error < fixed * 0.6)
+    }
+  }
+})
+
 test("every grass blade follows the actual triangles on a steep Baguio cut", () => {
   for (const software of [false, true]) {
     const n = terrainResolution(software)
-    const { ground } = terrainGeometry({ x: 520, z: -400, size: 40, stitch: 0 }, n)
-    const sample = groundSampler(540, -380, 20, n)
-    // Verify interpolation against the centroid of each drawn triangle.
-    for (let i = 0; i < ground.indices.length; i += 3) {
-      const [a, b, c] = ground.indices.slice(i, i + 3).map((k) => k * 3)
-      const p = ground.positions
-      const mean = (j: number) => (p[a + j] + p[b + j] + p[c + j]) / 3
-      assert.ok(Math.abs(sample(mean(0), mean(2)) - mean(1)) < 0.00001)
+    for (const size of [20, 40]) {
+      const { ground } = terrainGeometry({ x: 520, z: -400, size, stitch: 0 }, n)
+      const sample = groundSampler(520 + size / 2, -400 + size / 2, size / 2, n, size)
+      // Verify interpolation against the centroid of each drawn triangle.
+      for (let i = 0; i < ground.indices.length; i += 3) {
+        const [a, b, c] = ground.indices.slice(i, i + 3).map((k) => k * 3)
+        const p = ground.positions
+        const mean = (j: number) => (p[a + j] + p[b + j] + p[c + j]) / 3
+        assert.ok(Math.abs(sample(mean(0), mean(2)) - mean(1)) < 0.00001)
+      }
     }
     // The wooded verge crosses a tile seam above Kennon's rock face.
     // The gentler dairy slope should retain its full lawn.
@@ -426,6 +462,65 @@ test("lake, spring and pond lilies carry the local water depth on leaves, petals
     }
     const expected = site.kind === "flower" ? [finish.pad, finish.flower, finish.pollen] : [finish.pad]
     assert.deepEqual([...tags], expected)
+  }
+})
+
+test("transferred terrain samples match local land and water at both resolutions", () => {
+  for (const software of [false, true]) {
+    const n = terrainResolution(software)
+    const tile = { x: -640, z: -960, size: 320, stitch: 1 }
+    const samples = surveyTile(tile, n)
+    const survey = structuredClone(samples, { transfer: Object.values(samples).map((a) => a.buffer) })
+    const local = terrainGeometry(tile, n)
+    assert.ok(local.ground.indices.length && local.water.indices.length)
+    assert.deepEqual(terrainGeometry(tile, n, { survey }), local)
+  }
+})
+
+test("crossing a tile keeps land and roots aligned while a survey is in flight or interrupted", () => {
+  const engine = new NullEngine()
+  try {
+    const scene = new Scene(engine)
+    const samples = new Map<string, Survey>()
+    const n = 12, x = -760, z = -280
+    const id = (tile: Tile) => [tile.x, tile.z, tile.size].join("/")
+    let requested: Tile[] = []
+    const grid = createTerrainGrid(new Material("land", scene), new Material("sea", scene), n, {
+      samples,
+      request(tiles) { requested = tiles },
+      busy: () => requested.length > 0,
+    })
+    grid(x - 1, z - 1)
+    const initial = new Set(scene.meshes)
+    const first = new Set(samples.keys())
+    const ground = groundSampler(x, z, 14, n)
+    function checkRoots() {
+      const sample = grid.sample(x, z, 14)
+      for (let i = -13; i <= 13; i++)
+        for (let j = -13; j <= 13; j++)
+          assert.equal(sample(x + i, z + j), ground(x + i, z + j))
+    }
+    checkRoots()
+    grid(x + 1, z - 1)
+    assert.ok(requested.length > 0)
+    assert.ok(requested.every((tile) => !first.has(id(tile))), "Stitch-only changes need no new samples")
+    for (const mesh of initial) assert.ok(mesh.isEnabled() && !mesh.isDisposed())
+    // Change direction before any new heights arrive. A single matched set
+    // must replace the original meshes once the revised survey completes.
+    grid(x - 1, z + 1)
+    assert.ok(requested.length > 0)
+    for (const tile of requested) samples.set(id(tile), surveyTile(tile, n))
+    requested = []
+    for (let i = 0; i < 100; i++) grid(x - 1, z + 1)
+    assert.ok(scene.meshes.every((mesh) => mesh.isEnabled()))
+    assert.ok([...initial].some((mesh) => mesh.isDisposed()))
+    assert.ok([...initial].some((mesh) => !mesh.isDisposed()))
+    const current = terrainTiles(x - 1, z + 1)
+    assert.ok(samples.size <= first.size + current.length)
+    assert.ok(current.every((tile) => samples.has(id(tile))))
+    checkRoots()
+  } finally {
+    engine.dispose()
   }
 })
 

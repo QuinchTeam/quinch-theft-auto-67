@@ -361,8 +361,9 @@ function gradeAt(p: Car, deck: ManilaDeck | undefined) {
 // two chords on either side. Leave the deck when gravity cannot hold the
 // car against the crest, or when the surface ahead ends.
 function clearsCrest(c: Car, horizontal: number, vy: number, deck: ManilaDeck | undefined) {
-  if (manilaClearance(c.x, c.z) > 0) return true
-  const span = wheelbase * (deck ? 4.5 : 2.5)
+  // Loose earth can dip under a single tyre while both axles still
+  // carry the car. Measure a full wheelbase before launching off a rut.
+  const span = wheelbase * (deck ? 4.5 : manilaClearance(c.x, c.z) > 0 ? 1 : 2.5)
   const dx = Math.sin(c.yaw) * span,
     dz = Math.cos(c.yaw) * span
   const seconds = span / horizontal

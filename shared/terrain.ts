@@ -5,6 +5,7 @@ import {
   FORDS,
   ORIGINAL_RADIUS,
   MILL,
+  OGRE_CLEARING,
   TOWER,
   bank,
   fieldEdge,
@@ -24,6 +25,8 @@ import {
   villageClearance,
 } from "./village.js"
 import { randomSequence } from "./random.js"
+import { roadBed } from "./roadbed.js"
+import { groundRelief, noise } from "./erosion.js"
 import { gradeBaguio, urbanEdge } from "./baguio/grade.js"
 import { slopeRocks } from "./baguio/coast.js"
 import { cut } from "./baguio/roads.js"
@@ -39,11 +42,13 @@ import { footpathGrade, mayon, provinceRelief, provinceBed, sandWidth } from "./
 import { channel, streams, taal, watercourse, type Watercourse } from "./province/water.js"
 import { ruralRoad, roadGrade, abutment } from "./province/roads.js"
 import { waysideClearance, laybyGrade } from "./province/laybys.js"
-import { fieldAt, paddyHeight } from "./province/crops.js"
+import { fieldAt } from "./province/crops.js"
+import { paddyGrade, surveyPaddies } from "./province/terraces.js"
 import { farmClearance, farmGrade } from "./province/villages.js"
 import { approachGrade, ashCover, ashGrade } from "./smokey/grade.js"
 import { fenceRadius, slopeRadius, summitGate } from "./smokey/route.js"
 export { randomSequence }
+export { paddyLevel } from "./province/terraces.js"
 
 export {
   bank,
@@ -61,23 +66,6 @@ export {
 
 function hill(x: number, z: number, width: number, depth: number) {
   return Math.exp(-((x / width) ** 2 + (z / depth) ** 2))
-}
-
-function hash(i: number, j: number) {
-  let n = Math.imul(i, 374761393) + Math.imul(j, 668265263)
-  n = Math.imul(n ^ (n >>> 13), 1274126177)
-  return ((n ^ (n >>> 16)) >>> 0) / 2147483648 - 1
-}
-
-function noise(x: number, z: number, scale: number) {
-  const i = Math.floor(x / scale),
-    j = Math.floor(z / scale)
-  const u = smooth(0, 1, x / scale - i),
-    v = smooth(0, 1, z / scale - j)
-  return (
-    (1 - v) * ((1 - u) * hash(i, j) + u * hash(i + 1, j)) +
-    v * ((1 - u) * hash(i, j + 1) + u * hash(i + 1, j + 1))
-  )
 }
 
 // Blend a level building site into the surrounding hills, leaving the approaches walkable.
@@ -166,8 +154,26 @@ function landHeight(x: number, z: number, shore: number, course: Watercourse | u
   const coast = oceanFloor + Math.max(0, shore - 11) * (0.31 + 0.22 * smooth(55, 212, shore) + 0.44 * volcano)
   const slope = edge * (0.19 + 0.21 * smooth(5, 59, edge) + 0.3 * smooth(84, 214, edge))
   let base = Math.min(high, coast, slope)
+  // Vary the undisturbed ground before cutting roads, beds and foundations.
+  // Preserve surveyed yards, streets and landmark clearings. Let the same
+  // small undulations continue through unbuilt parts of Pantalan.
+  const town = Math.max(northWest.x - x, x - southEast.x, z - northWest.z, southEast.z - z)
+  const opening = town < 9 ? Math.max(town, villageClearance(x, z) - 2) : town
+  const camp = Math.sqrt(x * x + z * z)
+  const free = Math.min(
+    opening,
+    camp - 5,
+    Math.sqrt((x - TOWER.x) ** 2 + (z - TOWER.z) ** 2) - 7,
+    Math.sqrt((x - BEACON.x) ** 2 + (z - BEACON.z) ** 2) - 10,
+    Math.sqrt((x - ARCH.x) ** 2 + (z - ARCH.z) ** 2) - 22,
+    fieldEdge(x, z) - 2,
+  )
+  if (free > 0 && base > 1.2) {
+    const amplitude = smooth(0, 9, free) * smooth(1.2, 5, base) * smooth(5, 51, camp)
+    base += amplitude * groundRelief(x, z, smooth(23, 97, base))
+  }
   if (x < 137 && z < 785) {
-    const river = provinceBed(x, z, base + paddyHeight(x, z), shore, course)
+    const river = provinceBed(x, z, base, shore, course)
     const graded = roadGrade(x, z, river)
     base = abutment(x, z, graded, river)
     base = farmGrade(x, z, base)
@@ -196,10 +202,13 @@ function landHeight(x: number, z: number, shore: number, course: Watercourse | u
   const city = manilaGrade(x, z, approachGrade(x, z, grade), shore)
   const district = bayGrade(x,z,waterfrontGrade(x, z, city, shore),shore)
   const link = crossingAt(x, z, 18)
-  if (!link) return district
+  if (!link) return x < 137 && z < 785 ? paddyGrade(x, z, district) : district
   const across = Math.abs(z - link.z) - sideWidth(link)
   return district + (8 - district) * smooth(0, 34, edge) * (1 - smooth(0, 18, across))
 }
+
+// Fit the level beds to the finished hills before placing the first building or tree.
+surveyPaddies((x, z) => landHeight(x, z, inland(x, z), watercourse(x, z)))
 
 export const buildings = lots.map((lot) => {
   const { x, z } = lot.door
@@ -214,7 +223,7 @@ export function elevation(x: number, z: number, shore = inland(x, z)) {
 // The map and terrain mesh already need the water table for each vertex.
 // Reuse that exact survey to cut the channel under the surface.
 export function surveyedElevation(x: number, z: number, shore: number, course: Watercourse | undefined) {
-  const ground = landHeight(x, z, shore, course)
+  const ground = roadBed(x, z, landHeight(x, z, shore, course))
   if (z > northWest.z || z < southEast.z || x < northWest.x || x > southEast.x) return ground
   const pool = basins.spring
   if (Math.abs(x - pool.x) < pool.rx && Math.abs(z - pool.z) < pool.rz) return springBed(x, z)
@@ -271,6 +280,7 @@ export function siteClearance(x: number, z: number, coast?: number) {
   }
   return Math.min(
     Math.hypot(x - TOWER.x, z - TOWER.z) - 5,
+    Math.hypot(x - OGRE_CLEARING.x, z - OGRE_CLEARING.z) - OGRE_CLEARING.radius,
     Math.hypot(x - BEACON.x, z - BEACON.z) - 6,
     slopeRadius(x, z) - fenceRadius - 6,
     Math.max(Math.abs(x - summitGate.x) - 25, Math.abs(z - summitGate.z + 22) - 28),
