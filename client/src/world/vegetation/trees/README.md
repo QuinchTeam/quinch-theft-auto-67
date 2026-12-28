@@ -1,6 +1,6 @@
 # Tree catalog
 
-**18 designs, 8,989 placements.** The island has 8,927 standing outdoor trees, 40 fallen logs and 22 indoor trees. Woodland and BGC palms are separate designs. Metro Manila shares BGC’s three street designs. The Balete counts once. Leafy, bare and frosted mountain snags share one design.
+**18 designs.** Woodland and BGC palms are separate designs. Metro Manila and its waterfront share BGC’s three street designs. The Balete counts once. Leafy, bare and frosted mountain snags share one design. The number of trees changes as roads, slopes and farmland affect available planting space.
 
 Run `pnpm trees` from the project root for current placement counts, triangle counts and texture sizes. [The catalog](catalog.ts) uses the same builders as the game. The preview below shows the original survey and fits each model to its own frame.
 
@@ -23,8 +23,8 @@ The [tree shader](material.ts) projects the tile onto each triangle in its resti
 | Geometry | Indexed triangles with vertex colours, normals and UVs. [Tapered limbs](branches.ts) carry continuous bark coordinates. | Broadleaf trees use folded [blades and shoots](sprays.ts). Conifers use needle sprays. Both palms share [split fronds](foliage.ts). |
 | Surface detail | The material draws fissures, knots, moss, leaf veins and tip highlights. | Palms have trunk rings. Fruit has a specular highlight. No normal, bump or roughness maps. |
 | Light and opacity | Directional sunlight, distance fog, two-sided leaf geometry and warm light through leaves. | Lamps retain their colour. Distant silhouettes use alpha cutouts. |
-| Ambient occlusion | Darker trunk bases and interior leaf tints approximate occlusion. | No baked ambient occlusion, cavity map, screen-space ambient occlusion or dynamic self-shadowing. |
-| Shadows | [Trunks and leafy crowns](shade.ts) cast ground masks with moving dapple. Bare snags skip the crown. | Logs follow the slope. Indoor planters use floor contact patches. The [land mask](../../terrain/masks.ts) resolves about 1.67 metres per texel. |
+| Ambient occlusion | [Canopy shading](branches.ts) darkens the inner boughs and leaves. Upper shoots and the outer rim get more light. | Vertex colours carry the shading into distant views. There is no dynamic self-shadowing. |
+| Shadows | Each [outdoor tree](shade.ts) casts a continuous trunk shadow and a single soft footprint for its crown. [World-space pixels](../../../rendering/lighting.ts) keep the gradient still across grass and roads. | Bare snags skip the crown. Logs cast along their length. Indoor planters use floor contact patches. |
 | Motion | Live crowns sway with the wind. Leaf tips flutter according to their flex weights. | Indoor leaf flex is reduced. Dead wood, Balete roots, snow, pots, stands and lamps stay fixed. |
 | Visibility | Close and middle trees can hide individually when they block the camera. [Mesh pools](pool.ts) reuse woodland, BGC and indoor geometry. | Logs stay visible underfoot. The renderer keeps the original collision data. There is no individual branch collision or picking. |
 | Variation | Seeded branches and colours keep the same tree recognizable across views. | Street trees reuse five forms per design. Flowers, surviving mountain leaves and snow depend on location. |
@@ -37,28 +37,28 @@ Outdoor groups switch to individual meshes within 135 metres of the group centre
 
 ## Triangle counts
 
-Each column counts triangles per tree at one level of detail, from the mesh index count divided by three. Light is the close mesh on software. A pair in the far column gives GPU and software counts. Ranges include the mountain variants. Indoor counts include pots and stands. The counts exclude benches, buildings and terrain.
+Each column counts triangles per tree at one level of detail, from the mesh index count divided by three. Light is the close mesh on software. A pair in the far column gives GPU and software counts. Ranges include flowering and mountain variants. Indoor counts include pots and stands. The counts exclude benches, buildings and terrain.
 
-| Design | Placements | Near | Light | Middle | Far |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| [Oak](foliage.ts) | 1,625 | 76,934 | 25,094 | 10,088 | 18 / 6 |
-| [Linden](foliage.ts) | 1,467 | 52,742 | 18,182 | 10,088 | 18 / 6 |
-| [Gold](foliage.ts) | 789 | 52,742 | 18,182 | 10,088 | 18 / 6 |
-| [Apple](foliage.ts) | 496 | 44,988 | 20,988 | 9,276 | 18 / 6 |
-| [Orange](foliage.ts) | 476 | 33,946 | 15,946 | 9,028 | 18 / 6 |
-| [Fir](foliage.ts) | 928 | 63,984 | 23,704 | 8,254 | 18 / 6 |
-| [Spruce](foliage.ts) | 665 | 74,640 | 27,576 | 9,630 | 18 / 6 |
-| [Woodland palm](foliage.ts) | 616 | 8,584 | 5,704 | 3,056 | 18 / 6 |
-| [Pine](foliage.ts) | 607 | 54,660 | 20,316 | 7,050 | 18 / 6 |
-| [BGC street palm](bgc.ts) | 288 | 8,528 | 5,608 | 3,020 | 18 / 6 |
-| [BGC rain tree](bgc.ts) | 759 | 14,104 | 6,392 | 1,844 | 18 / 6 |
-| [BGC pocket garden](bgc.ts) | 29 | 19,012 | 8,014 | 2,058 | 18 / 6 |
-| [Pantalan flowering tree](pantalan.ts) | 15 | 12,592 | 5,500 | 1,740 | 18 / 6 |
-| [Balete](pantalan.ts) | 1 | 74,956 | 33,408 | 9,956 | 18 / 6 |
-| [Standing snag](smokey.ts) | 166 | 560–7,320 | 452–3,356 | 264–1,104 | 144–272 |
-| [Fallen log](smokey.ts) | 40 | 236–296 | 200–260 | 200–260 | 72–132 |
-| [Potted tree](indoor.ts) | 19 | 12,028 | 5,280 | 1,668 | — |
-| [Bonsai](indoor.ts) | 3 | 7,020 | 3,164 | 1,100 | — |
+| Design | Near | Light | Middle | Far |
+| --- | ---: | ---: | ---: | ---: |
+| [Oak](foliage.ts) | 76,934 | 25,094 | 10,088 | 18 / 6 |
+| [Linden](foliage.ts) | 52,742 | 18,182 | 10,088 | 18 / 6 |
+| [Gold](foliage.ts) | 52,742 | 18,182 | 10,088 | 18 / 6 |
+| [Apple](foliage.ts) | 44,988 | 20,988 | 9,276 | 18 / 6 |
+| [Orange](foliage.ts) | 33,946 | 15,946 | 9,028 | 18 / 6 |
+| [Fir](foliage.ts) | 63,984 | 23,704 | 8,254 | 18 / 6 |
+| [Spruce](foliage.ts) | 74,640 | 27,576 | 9,630 | 18 / 6 |
+| [Woodland palm](foliage.ts) | 8,584 | 5,704 | 3,056 | 18 / 6 |
+| [Pine](foliage.ts) | 54,660 | 20,316 | 7,050 | 18 / 6 |
+| [BGC street palm](bgc.ts) | 8,528 | 5,608 | 3,020 | 18 / 6 |
+| [BGC rain tree](bgc.ts) | 17,224 | 7,448 | 1,844 | 18 / 6 |
+| [BGC pocket garden](bgc.ts) | 19,012 | 8,014 | 2,058 | 18 / 6 |
+| [Pantalan flowering tree](pantalan.ts) | 12,592–15,436 | 5,500–6,412 | 1,740 | 18 / 6 |
+| [Balete](pantalan.ts) | 74,956 | 33,408 | 9,956 | 18 / 6 |
+| [Standing snag](smokey.ts) | 560–7,320 | 452–3,356 | 264–1,104 | 144–272 |
+| [Fallen log](smokey.ts) | 236–296 | 200–260 | 200–260 | 72–132 |
+| [Potted tree](indoor.ts) | 12,028 | 5,280 | 1,668 | — |
+| [Bonsai](indoor.ts) | 7,020 | 3,164 | 1,100 | — |
 
 ## Distant views and the pine regression
 
@@ -78,4 +78,5 @@ The original 2,048 × 1,024 texture only fit 80 complete slices. Woodland needed
 - Edit [woodland species and camera bounds](species.ts), [BGC trees](bgc.ts), [Pantalan trees](pantalan.ts), [Smokey Mountain trees](smokey.ts) or [indoor trees](indoor.ts) here. [Regional sites](sites.ts) map shared placements to builders. Street furniture, garden walls and room furnishings stay with their hosts.
 - Coordinates and collision data stay available to both client and server in [terrain](../../../../../shared/terrain.ts), [Baguio plantings](../../../../../shared/baguio/pines.ts), [street fixtures](../../../../../shared/bgc/streetscape.ts), [Metro Manila plazas](../../../../../shared/metro/blocks.ts), [park groves](../../../../../shared/passages.ts), [mountain sites](../../../../../shared/smokey/sites.ts) and [room plans](../../../../../shared/bgc/interiors.ts).
 - A separate seeded pass covers the new coast outside the original island survey. It runs before the Baguio rows, whose order carries their species and height. For smaller plants and the grass mask, see [lawns and garden foliage](../../../../../docs/vegetation.md).
+- Keep the trunk positions fixed when widening crowns. The renderer shares each species’ height and radius between live boughs, shadow footprints and camera cutaways. [Vegetation tests](../../../../../tests/vegetation.test.ts) check crown overlap, interior shade and the number of shadow projections.
 - Run `pnpm trees` and `node --import tsx --test tests/forest.test.ts` after changing a model. The [forest tests](../../../../../tests/forest.test.ts) cover placement counts, material sharing, UVs, geometry, fruit, camera cutaways and mesh reuse. They check the old 81-slice boundary and the full atlas, including visible pixels in the previously clipped half of the pine crown.

@@ -4,7 +4,7 @@ Press **M**, open the destination list and choose a name under **World bosses** 
 
 | Boss | Home | Health | Notices you | Arena radius |
 | --- | --- | ---: | ---: | ---: |
-| Windmill Ogre | Rice paddies northeast of the windmill | 24,000 | 67 m | 115 m |
+| Windmill Ogre | Pasture among the paddies northeast of the windmill | 24,000 | 67 m | 115 m |
 | Maiden of Burnham | Burnham Lake, Baguio | 12,000 | 86 m | 148 m |
 | Cyborg 07 | Quiapo, Metro Manila | 21,000 | 52 m | 93 m |
 | Solar Phoenix | Fifth Avenue, BGC | 18,000 + 9,000 | 65 m | 110 m |

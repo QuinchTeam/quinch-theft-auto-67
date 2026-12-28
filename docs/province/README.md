@@ -12,9 +12,13 @@ The western province has 13 km of roads. Leave Camp on **Camp Orchard Road** and
 
 <img src="tinago-rise.webp" alt="Approaching the red steel arches of Tinago Bridge" width="49%"> <img src="west-cove.webp" alt="Coconut palms above a white sand cove on the western cape" width="49%">
 
-Pin **Palayan Terrace** for a view across the paddies. Follow the paths between the fields to find stilt houses, roadside shops and carabaos. The bright green plots are rice nurseries. Look for straw stacks in the harvested fields.
+Pin **Palayan Terrace** for a view across the paddies. Look for bright green seedlings, golden palay and flooded plots waiting for planting. On sloping ground the beds step down the valley, each holding its own shallow pool.
 
-<img src="rice.webp" alt="A path between young rice and ripe palay" width="49%"> <img src="homestead.webp" alt="A farm path leading to the stairs of a raised timber house" width="49%">
+Walk along the *pilapil*, the raised banks between plots, to see the irrigation channels and sluice gates. Look up for the steel **Ambuklaw** towers carrying power lines above the smaller farm poles. Follow the paths out to stilt houses, roadside shops and carabaos.
+
+[See the rice beds and sluice gates up close](../landscape/README.md#along-the-pilapil).
+
+<img src="rice.webp" alt="Steel transmission towers above a channel between young rice and ripe palay" width="49%"> <img src="homestead.webp" alt="A farm path leading to the stairs of a raised timber house" width="49%">
 
 ## Visit both volcanoes
 
