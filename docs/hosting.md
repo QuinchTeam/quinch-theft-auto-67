@@ -25,7 +25,14 @@ After publishing, the workflow checks `/health`, `/api/world` and the live HTML,
 
 ### One-time GitHub setup
 
-Restrict the GitHub `production` environment to the `main` branch. Store `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` as environment secrets. Create a [Workers deployment token](https://developers.cloudflare.com/workers/ci-cd/external-cicd/github-actions/#api-token) scoped to the game account and the `quinchy.dev` zone. From the repository, these commands prompt for the values privately.
+Restrict the GitHub `production` environment to the `main` branch. For the existing deployment, create a Cloudflare [account API token](https://developers.cloudflare.com/fundamentals/api/get-started/account-owned-tokens/) with two policies.
+
+| Scope | Resource | Permissions |
+| --- | --- | --- |
+| Specified Workers | `quinch-theft-auto-67` | Individual Workers · Editor |
+| Specified Domains | `quinchy.dev` | Workers Routes Write and Zone Read |
+
+If you changed an account-wide template, clear **Workers Scripts Write** under **Other selected permissions**. The [per-Worker Editor role](https://developers.cloudflare.com/workers/authorization/workers/) allows updates to this Worker. Review both policies and save the token as a GitHub environment secret. From the repository, these commands prompt for the values privately.
 
 ```sh
 gh secret set CLOUDFLARE_ACCOUNT_ID --env production
@@ -39,6 +46,8 @@ The database URL and authentication secret stay in Cloudflare. Apply production 
 For a local Cloudflare runtime, put a **test** database URL, a separate `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL=http://127.0.0.1:8787` in the ignored `.dev.vars` file. Run `pnpm worker:dev` and open [127.0.0.1:8787](http://127.0.0.1:8787). This uses real PostgreSQL connections. Use separate databases for tests and production.
 
 The [Wrangler config](../wrangler.jsonc) sets the [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) and its Better Auth origin. Update both together if the hostname changes. The game uses [Workers and SQLite-backed Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/). The free plan has daily request and duration limits. Sustained multiplayer traffic can exhaust those limits.
+
+The `World` Durable Object loads the simulation and storage modules during initialization. Importing either at the top of the Worker builds the island during [Worker startup](https://developers.cloudflare.com/workers/platform/limits/#worker-startup-time) and can exceed Cloudflare's one-second limit. After `pnpm build:client`, use `pnpm exec wrangler check startup --outfile /tmp/game.cpuprofile` to profile startup locally.
 
 Run `pnpm test:db` with Docker available to test migrations, account creation, session revocation and two players joining a local Cloudflare runtime. The test creates a disposable PostgreSQL 17 database and discards its test accounts and saves on exit. It needs no provider login.
 

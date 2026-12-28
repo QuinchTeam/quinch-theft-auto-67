@@ -5,8 +5,6 @@ import {
 import { PrismaPg } from "@prisma/adapter-pg"
 import { accountConfig, createAccounts } from "../server/accounts.js"
 import { PrismaClient } from "../server/generated/worker/client.js"
-import { worldRoom } from "../server/room.js"
-import { createStore } from "../server/store.js"
 import { GameClock, GameSocket } from "./socket.js"
 
 interface Env {
@@ -49,8 +47,14 @@ export class World extends DurableObject<Env> {
     super(ctx, env)
     const db = database(env)
     const { authenticate } = createAccounts(db, accountConfig(env), true)
-    const Room = worldRoom(createStore(db), authenticate, true)
     ctx.blockConcurrencyWhile(async () => {
+      // Both modules build the island through shared/world. Only the World
+      // object needs it, and Worker startup has a one-second CPU budget.
+      const [{ worldRoom }, { createStore }] = await Promise.all([
+        import("../server/room.js"),
+        import("../server/store.js"),
+      ])
+      const Room = worldRoom(createStore(db), authenticate, true)
       await matchMaker.setup(new LocalPresence(), new LocalDriver())
       matchMaker.defineRoomType("world", class extends Room {
         override clock = new GameClock()
