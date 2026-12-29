@@ -24,6 +24,7 @@ const asphalt = 0x46515d,
   paint = 0xf7f1d6,
   stripe = 0xf9c248
 const ground = plaza + 0.032
+const crossingDepth = 6.1
 
 // Lane paint is batched with the road directly beneath it. Keep the rounded
 // turn at the Globe separate from the two straight connecting avenues.
@@ -95,8 +96,10 @@ function roads(g: Geometry, detail: Detail) {
     }
     if (vertical)
       for (const stop of [-138, -70, 0, 70, 138]) {
+        // The short garage approaches only have room for the centre crossing.
+        if (Math.abs(stop) + crossingDepth / 2 > length / 2) continue
         if (u === -179 && !stop) continue
-        line(0, stop, width, 6.1, 0x70808b, 0.047)
+        line(0, stop, width, crossingDepth, 0x70808b, 0.047)
         for (let j = 1.25; j < width - 0.35; j += 1.45) line(j - width / 2, stop, 0.77, 5.65, bright, 0.06)
       }
   }

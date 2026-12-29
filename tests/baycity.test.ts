@@ -6,15 +6,42 @@ import { Fleet, populate, roadClear, exitPoint } from "../server/driving.js"
 import { chassisY, driveStep, freeRoll, insideCar, seatCount } from "../shared/driving.js"
 import { inland, SWIM_LIMIT, swimBoundary, swimClearance } from "../shared/geography.js"
 import { canStep, insideWorld } from "../shared/world.js"
+import { Geometry } from "../client/src/rendering/geometry.js"
 import { islandMap } from "../client/src/ui/map/minimap.js"
-import { atMall, levelY, plaza } from "../shared/moa/site.js"
-import { mallBays } from "../shared/moa/boulevard.js"
+import { boulevardExhibits } from "../client/src/world/moa/boulevard.js"
+import { atMall, globe, levelY, plaza } from "../shared/moa/site.js"
+import { avenues, mallBays } from "../shared/moa/boulevard.js"
 import { flights } from "../shared/moa/layout.js"
 import { footing } from "../shared/surfaces.js"
 import { randomSequence } from "../shared/random.js"
 import { citySand } from "../shared/waterfront/dunes.js"
 import { elevation } from "../shared/terrain.js"
 import { afloat } from "../shared/baguio/water.js"
+
+test("Seaside Boulevard paint stays on its roads, roundabout and parking bays at every detail", () => {
+  const roads = boulevardExhibits.find((e) => e.name === "Seaside Boulevard")!
+  for (const detail of [0, 1, 2] as const) {
+    const g = new Geometry()
+    roads.draw(g, detail)
+    let crossings = 0
+    for (let i = 0; i < g.positions.length; i += 3) {
+      const u = g.positions[i],
+        v = g.positions[i + 2]
+      const c = i / 3 * 4
+      if (g.colors[c] * 255 === 0x70 && g.colors[c + 1] * 255 === 0x80 && g.colors[c + 2] * 255 === 0x8b)
+        crossings += 1 / 4
+      const { x, z } = atMall(u, v)
+      if (Math.hypot(x - globe.x, z - globe.z) <= 45) continue
+      if (mallBays.some((b) => Math.abs(x - b.x) <= 2.41 && Math.abs(z - b.z) <= 5.31)) continue
+      // Each side of the asphalt has a 39 cm concrete kerb.
+      assert.ok(
+        avenues.some((a) => Math.abs(u - a.u) <= a.w / 2 + 0.4 && Math.abs(v - a.v) <= a.d / 2 + 0.4),
+        "Off-road vertex at " + [x, z] + " at detail " + detail,
+      )
+    }
+    assert.equal(crossings, 18, "14 avenue crossings and one on each of four garage approaches")
+  }
+})
 
 test("the dashed chart line bounds the enlarged swim on every bearing, including the new headland", () => {
   assert.ok(SWIM_LIMIT >= 150)
