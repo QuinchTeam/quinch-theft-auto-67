@@ -240,12 +240,11 @@ void main() {
   gl_Position = viewProjection * vec4(p, 1.);
 }
 `
-const splashFragment = `
-precision highp float;
+const splashFragment = common + `
 varying vec4 vColor;
 void main() {
   if (vColor.a < 0.) discard;
-  gl_FragColor = vec4(vColor.rgb, 1.);
+  gl_FragColor = vec4(vColor.rgb*ambientTint(), 1.);
 }
 `
 

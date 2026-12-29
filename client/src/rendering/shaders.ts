@@ -2,6 +2,7 @@ import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial.js"
 import { Vector4 } from "@babylonjs/core/Maths/math.vector.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { summit } from "../../../shared/smokey/route.js"
+import { daylight } from "./daylight.js"
 import { pixelOrigin } from "./pixels.js"
 
 // A single optical medium follows the active camera. Character previews,
@@ -16,6 +17,18 @@ export function waterFog(scene: Scene) {
   return fog
 }
 
+export function bindEnvironment(material: ShaderMaterial) {
+  const scene = material.getScene()
+  const light = daylight(scene)
+  material.setVector4("waterFog", waterFog(scene))
+  material.setVector4("cycle", light.cycle)
+  material.setVector3("solar", light.solar)
+  material.setVector3("sun", light.sun)
+  material.setVector3("haze", light.haze)
+  material.setVector3("keyTone", light.keyTone)
+  material.setVector3("fillTone", light.fillTone)
+}
+
 export function shader(
   scene: Scene,
   name: string,
@@ -23,6 +36,9 @@ export function shader(
   fragmentSource: string,
   attributes: string[] = [],
 ) {
+  // GLSL ES 1.00 exposes the pixel and normal derivatives via an extension.
+  if (scene.getEngine().version === 1 && scene.getEngine().getCaps().standardDerivatives)
+    fragmentSource = "#extension GL_OES_standard_derivatives : enable\n" + fragmentSource
   const material = new ShaderMaterial(
     name,
     scene,
@@ -34,7 +50,7 @@ export function shader(
     },
   )
   material.backFaceCulling = false
-  material.setVector4("waterFog", waterFog(scene))
+  bindEnvironment(material)
   return material
 }
 
@@ -43,8 +59,24 @@ precision highp float;
 uniform float time;
 uniform vec3 cameraPosition;
 uniform vec4 waterFog;
-const vec3 sun = vec3(-0.560, 0.732, 0.388);
-const vec3 haze = vec3(0.80, 0.927, 0.957);
+// Daylight, twilight, artificial lights and morning (versus evening).
+uniform vec4 cycle;
+uniform vec3 solar, sun, haze, keyTone, fillTone;
+
+vec3 horizonHaze(vec3 ray) {
+  float facing = dot(ray, solar);
+  vec3 gold = mix(vec3(1.,.514,.18),vec3(1.,.716,.36),cycle.w);
+  vec3 violet = mix(vec3(.388,.31,.596),vec3(.531,.471,.713),cycle.w);
+  vec3 tint = mix(violet,haze,smoothstep(-.75,.55,facing));
+  tint = mix(tint,gold,smoothstep(.54,1.,facing));
+  return mix(haze,tint,cycle.y);
+}
+vec3 highMist() {
+  return mix(haze,vec3(.78,.824,.86),cycle.x*(1.-cycle.y));
+}
+vec3 ambientTint() {
+  return mix(vec3(.27,.37,.62),vec3(1.),cycle.x) + cycle.y*vec3(.25,.015,-.07);
+}
 
 float hash(vec2 p) {
   vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
@@ -76,7 +108,8 @@ vec3 mist(vec3 col, vec3 p) {
     float drift=noise(p.xz*.031+time*vec2(.09,.035));
     fog += (1.-fog)*belt*(1.-exp(-(.018+.013*drift)*max(d-2.,0.)));
   }
-  return mix(col,mix(haze,vec3(.78,.824,.86),belt),fog);
+  vec3 air = horizonHaze((p-cameraPosition)/max(.001,d));
+  return mix(col,mix(air,highMist(),belt),fog);
 }
 `
 

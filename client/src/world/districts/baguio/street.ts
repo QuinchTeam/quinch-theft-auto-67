@@ -1,4 +1,4 @@
-import { furniture, type Fixture } from "../../../../../shared/baguio/furniture.js"
+import { furniture, sessionLamp, type Fixture } from "../../../../../shared/baguio/furniture.js"
 import { Frame, concrete, fabric, light, metal, planks, woven } from "../../../rendering/frame.js"
 import { type XYZ } from "../../../rendering/geometry.js"
 import {
@@ -141,7 +141,7 @@ function furnitureModel(f: Frame, o: Fixture, detail: Detail) {
       case "lamp":
         f.box(0, -0.68, 0, 0.21, 7.4, 0.21, iron)
         f.box(0, 6.4, 0, 2.77, 0.2, 0.21, iron)
-        for (const s of [-1, 1]) f.box(s * 1.29, 5.5, 0, 0.59, 1, 0.59, cream, light)
+        for (const s of sessionLamp(o) ? [-1, 1] : [1]) f.box(s * 1.38, 5.5, 0, 0.59, 1, 0.59, cream, light)
         if (o.x === 1209.5) at(f.g, 0, 0, -10.5, -Math.PI / 2, (b) => garland(b, c, false))
         return
       case "bench":
@@ -161,7 +161,7 @@ function furnitureModel(f: Frame, o: Fixture, detail: Detail) {
       bench(f, 0, 0, 0)
       break
     case "lamp": {
-      const session = o.x === 1209.5 || o.x === 1230.5
+      const session = sessionLamp(o)
       lamp(f, true, session)
       if (!session) break
       if (o.x === 1209.5) at(f.g, 0, 0, -10.5, -Math.PI / 2, (b) => garland(b, c, true))

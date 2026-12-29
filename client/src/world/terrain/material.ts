@@ -121,7 +121,7 @@ void main(){
     light=.61+.39*max(0.,diffuse);
   }
   col=dapple(col,p,-p.y,.85,near);
-  col=sunlight(col*(1.+grain),light*(.64+.36*shade(p)));
+  col=litSurface(col*(1.+grain),light*(.64+.36*shade(p)),p);
   col+=firelight(p)*.47;
   if(kind==${mineral}.){
     vec3 eye=normalize(cameraPosition-p);

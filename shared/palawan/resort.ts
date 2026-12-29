@@ -13,6 +13,7 @@ export const gallery = { foot: 6, count: 28, rise: 0.18, run: 0.38, x: 16.5, wid
 export const terraceY = gallery.count * gallery.rise
 export const terraceLip = gallery.foot - gallery.count * gallery.run
 export const columns = [-13.35, -6.7, 6.7, 13.35]
+export const resortLanterns = [15.8, 19.2, 28.8, 35.2, 41.2, 49, 57, 65]
 export const palms = [-1, 1].flatMap((s) =>
   [[7.1, 17], [7.1, 31], [7.1, 45], [7.1, 57], [16, 34], [49, 23], [49, 36], [62, 15], [62, 32]]
     .map(([x, z], i) => ({ x: s * x, z, height: 8.8 + 2 * Math.sin(i * 5.6 + s) })))

@@ -16,6 +16,7 @@ export function sampleWaterFog(
   fog: Vector4,
   { x, y, z }: { x: number; y: number; z: number },
   time: number,
+  daylight = 1,
 ) {
   fog.w = 0
   const level = waterLevel(x, z, y)
@@ -30,9 +31,9 @@ export function sampleWaterFog(
   const light = 0.19 + 0.81 * Math.exp(-0.104 * immersion)
   const turbidity = 0.078 - 0.027 * lagoon + 0.065 * fresh + 0.215 * silt
   fog.set(
-    (0.025 + 0.065 * fresh + 0.127 * silt) * light,
-    (0.48 + 0.086 * lagoon - 0.084 * fresh - 0.12 * silt) * light,
-    (0.593 + 0.047 * lagoon - 0.23 * fresh - 0.15 * silt) * light,
+    (0.025 + 0.065 * fresh + 0.127 * silt) * light * (0.22 + 0.78 * daylight),
+    (0.48 + 0.086 * lagoon - 0.084 * fresh - 0.12 * silt) * light * (0.21 + 0.79 * daylight),
+    (0.593 + 0.047 * lagoon - 0.23 * fresh - 0.15 * silt) * light * (0.43 + 0.57 * daylight),
     turbidity * smooth(0, 0.18, immersion),
   )
 }
@@ -51,7 +52,7 @@ vec3 dapple(vec3 col,vec3 p,float depth,float clarity,float near) {
   // Crossed moving caustics follow the receiving surface, not the camera.
   // Sunlight filters out the reds as the bed drops beyond the reef.
   vec3 tint = exp(-depth * vec3(.126,.048,.038));
-  float reach = near * clarity * (1.-smoothstep(4.,14.,depth));
+  float reach = near * clarity * (1.-smoothstep(4.,14.,depth)) * (.18+.82*cycle.x);
   if (reach > .001) {
     vec2 q = p.xz - p.y * sun.xz / sun.y;
     vec2 drift = vec2(.37,.23)*time;

@@ -3,7 +3,7 @@ import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { randomSequence } from "../../../../../shared/random.js"
 import { WORLD_NAME } from "../../../../../shared/world.js"
-import { common, vertex } from "../../../rendering/shaders.js"
+import { bindEnvironment, common, vertex } from "../../../rendering/shaders.js"
 import type { Geometry } from "../../../rendering/geometry.js"
 
 const plates = {
@@ -131,7 +131,7 @@ export function plateMaterial(scene: Scene) {
  void main(){
    if(dot(vNormal,cameraPosition-vPosition)<0.)discard;
    vec3 col=texture2D(boards,vColor.rg).rgb;
-   col*=.88+.17*max(0.,dot(normalize(vNormal),sun));
+   col*=ambientTint()*(.88+.17*max(0.,dot(normalize(vNormal),sun)));
    gl_FragColor=vec4(mist(col,vPosition),1.);
  }`,
     },
@@ -142,6 +142,7 @@ export function plateMaterial(scene: Scene) {
     },
   )
   material.backFaceCulling = false
+  bindEnvironment(material)
   material.setTexture("boards", texture(scene))
   return material
 }

@@ -86,7 +86,7 @@ void main() {
     float back=pow(max(0.,-dot(normalize(cameraPosition-vPosition),sun)),3.);
     col+=vec3(.22,.163,.045)*back*t;
   }
-  col=sunlight(col*(1.+grain),light)*contact(vPosition);
+  col=litSurface(col*(1.+grain),light,vPosition)*contact(vPosition);
   col+=firelight(vPosition)*.54;
   gl_FragColor=vec4(mist(col,vPosition),1.);
 }

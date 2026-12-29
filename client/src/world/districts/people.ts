@@ -81,7 +81,7 @@ export function crowdMaterial(scene: Scene) {
   void main(){
     vec3 n=normalize(vNormal);
     float lighting=.38+.44*smoothstep(-.25,.4,dot(n,sun))+.18*smoothstep(.3,.9,dot(n,sun));
-    vec3 skin=sunlight(vColor.rgb,lighting*mix(.64,1.,shade(vPosition)));
+    vec3 skin=litSurface(vColor.rgb,lighting*mix(.64,1.,shade(vPosition)),vPosition);
     gl_FragColor=vec4(mist(skin,vPosition),1.);
   }
  `,

@@ -6,7 +6,7 @@ import { slopeRadius } from "../../../shared/smokey/route.js"
 import { mayon } from "../../../shared/province/relief.js"
 import { crater, falls, hotSpring } from "../../../shared/province/water.js"
 import { Geometry } from "../rendering/geometry.js"
-import { common, vertex } from "../rendering/shaders.js"
+import { bindEnvironment, common, vertex } from "../rendering/shaders.js"
 
 // The colour's fourth component stores an effect id followed by a phase.
 // The CPU never walks the particles. The vertex shader advects each plume
@@ -64,8 +64,8 @@ void main(){
  }else{
    bool vent=layer<5.5;
    bool cascade=layer>6.5;
-   float cycle=vent?.051:cascade?.51:.189;
-   float age=fract(time*cycle*(.81+.39*n)+seed);
+   float rate=vent?.051:cascade?.51:.189;
+   float age=fract(time*rate*(.81+.39*n)+seed);
    float twist=seed*47.+age*4.7+time*(vent?.13:.59);
    float height=vent?94.:cascade?4.6:6.9;
    float h=age*(.79+.29*n);
@@ -124,7 +124,7 @@ void main(){
    float density=noise(grain*2.72+wind)*.64+noise(grain*6.35-wind)*.36;
    alpha=(1.-smoothstep(.33,.95,length(grain)+.43*(density-.41)))*(.49+.64*density);
    tint+=.115*(density-.45)+.047*grain.y;
-   tint=mist(tint,vPosition);
+   tint=mist(tint*ambientTint(),vPosition);
  }
  if(layer<3.5){
    float d=length(vPosition-cameraPosition);
@@ -147,6 +147,7 @@ export function weather(scene: Scene, software: boolean) {
     },
   )
   material.backFaceCulling = false
+  bindEnvironment(material)
   material.disableDepthWrite = true
   function particle(
     g: Geometry,

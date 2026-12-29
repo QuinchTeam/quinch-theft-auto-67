@@ -51,6 +51,7 @@ export function bossPaint(scene: Scene) {
       float ember = vColor.a;
       vec3 ink = vColor.rgb * (1.+fleck);
       vec3 col = ink * mix(vec3(.51,.54,.73),vec3(1.19,1.11,1.),band);
+      col *= mix(vec3(1.),ambientTint(),.67);
       col += vec3(.09,.14,.22)*rim;
       col = mix(col,ink*(1.16+.09*sin(5.*time)),ember);
       // Overdrive scorches cool armor and skin. The spirit turns opalescent

@@ -76,13 +76,16 @@ test("the limestone rim shelters lagoon hulls and the rendered surface from offs
 })
 
 test("the camera enters a darker medium at depth and loses visibility sooner in polluted water", () => {
-  function view(x: number, z: number, y: number) {
+  function view(x: number, z: number, y: number, daylight = 1) {
     const fog = Vector4.Zero()
-    sampleWaterFog(fog, { x, y, z }, 2)
+    sampleWaterFog(fog, { x, y, z }, 2, daylight)
     return fog
   }
   const surface = view(trench.x, trench.z, 2)
   const shallow = view(trench.x, trench.z, -2)
+  const night = view(trench.x, trench.z, -2, 0)
+  assert.ok(night.x < shallow.x && night.y < shallow.y && night.z < shallow.z)
+  assert.equal(night.w, shallow.w, "darkness changes the light reaching the reef, not water clarity")
   const deep = view(trench.x, trench.z, -14)
   const river = view(riverX(0), 0, -2)
   const polluted = view(riverX(535), 535, -2)

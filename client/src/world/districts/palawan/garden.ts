@@ -1,5 +1,5 @@
 import { elevation } from "../../../../../shared/terrain.js"
-import { palms } from "../../../../../shared/palawan/resort.js"
+import { palms, resortLanterns } from "../../../../../shared/palawan/resort.js"
 import { resort, resortPools } from "../../../../../shared/palawan/survey.js"
 import { Frame, foliage, metal, planks, sawali, tile } from "../../../rendering/frame.js"
 import type { Detail } from "../../../rendering/lod.js"
@@ -131,7 +131,7 @@ function court(d: Detail) {
         board(f, port, x, 2.18, 27.22, 0.094, -1)
         board(f, port, x, 2.18, 30.62, 0.094, 1)
         lantern(f, x + s * 1.54, 2.86, 28.6, 0.62, 0.16, d)
-        for (const z of [15.8, 19.2, 28.8, 35.2, 41.2, 49, 57, 65]) {
+        for (const z of resortLanterns) {
           const u = s * (z > 42 ? 2.5 : 4.6), y = grade(u, z)
           f.box(u, y - 0.16, z, 0.29, 0.91, 0.29, teak)
           f.box(u, y + 0.75, z, 0.33, 0.062, 0.33, brass, metal)

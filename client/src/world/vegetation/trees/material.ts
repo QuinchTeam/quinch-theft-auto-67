@@ -110,7 +110,7 @@ void main(){
     float shadow=shade(vPosition);
     col=sunlight(col,light*(.57+.43*shadow));
     col*=.72+.28*smoothstep(-.1,1.32,detail.z);
-    col+=vec3(.082,.057,.025)*smoothstep(.57,.87,diffuse);
+    col+=vec3(.082,.057,.025)*smoothstep(.57,.87,diffuse)*ambientTint();
   } else if(tag>${solid}.-.5) {
     if(tag<${lamp}.-.5) col=sunlight(col,.37+.54*max(0.,diffuse));
   } else if(tag>1.5) {
@@ -118,6 +118,7 @@ void main(){
     float shine=pow(max(0.,dot(n,normalize(sun+eye))),28.);
     col=col*mix(vec3(.74,.43,.38),vec3(1.17,1.18,.78),glow);
     col+=vec3(1.,.81,.50)*shine*.71+vec3(.08,.045,.01)*max(0.,n.y);
+    col*=ambientTint();
   } else if(tag>0.) {
     float lit=.35+.32*smoothstep(-.07,.23,diffuse)+.33*max(0.,diffuse);
     float back=pow(max(0.,-dot(eye,sun)),3.);
@@ -128,12 +129,13 @@ void main(){
     ridge+=.49*(1.-smoothstep(.04,.12,abs(vein-.5)))*(1.-abs(uv.x));
     col=sunlight(col,lit)*(.83+.18*uv.y+.095*abs(uv.x));
     float exposure=smoothstep(.07,.45,max(vColor.r,vColor.g));
-    col+=vec3(.14,.13,.033)*(tip*.50+ridge*.63)*(1.-smoothstep(7.,20.,d))*exposure;
-    col+=vec3(.26,.225,.053)*back*(.42+.58*lit)*exposure;
+    col+=vec3(.14,.13,.033)*(tip*.50+ridge*.63)*(1.-smoothstep(7.,20.,d))*exposure*ambientTint();
+    col+=mix(vec3(.038,.068,.137),vec3(.26,.225,.053),cycle.x)*back*(.42+.58*lit)*exposure;
     grain+=dot(tile.gb,vec2(.14,.18));
   } else {
     col=sunlight(col,.44+.33*max(0.,diffuse));
   }
+  col+=lamplight(vPosition)*(vColor.rgb+.045)*.78;
   gl_FragColor=vec4(mist(col*(1.+grain),vPosition),1.);
 }
 `

@@ -1,6 +1,6 @@
 import { Frame, metal, light, concrete, wood, plaster } from "../../rendering/frame.js"
 import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
-import { avenues, groves, mallBays, mallTrees, walkPiers } from "../../../../shared/moa/boulevard.js"
+import { avenues, boulevardPosts, groves, mallBays, mallTrees, walkPiers } from "../../../../shared/moa/boulevard.js"
 import { ends, southWalk } from "../../../../shared/moa/galleries.js"
 import { inTerminal } from "../../../../shared/moa/terminal.js"
 import { plaza, mallX, mallZ, levelY } from "../../../../shared/moa/site.js"
@@ -142,7 +142,7 @@ function palmCourt(g: Geometry, detail: Detail, s: number) {
       }
   }
   for (const x of [-191, 285])
-    for (const z of [20, 51, 88, 120, 154, 191, 225, 259, 298]) {
+    for (const z of boulevardPosts) {
       const v = z * s,
         arm = x < 0 ? 1 : -1
       rod(g, [x, plaza, v], [x, 16.2, v], 0.12, ink)

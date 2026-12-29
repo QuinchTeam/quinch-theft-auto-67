@@ -32,6 +32,11 @@ const sizes = {
   signal: [0.32, 0.32, 5.52],
 }
 export const furniture: Fixture[] = []
+
+export function sessionLamp({ x }: Fixture) {
+  return x === 1209.5 || x === 1230.5
+}
+
 function furnish(kind: keyof typeof sizes, x: number, z: number, degrees = 0, color = 0x8d502f, label = "") {
   const [width, depth, height] = sizes[kind],
     angle = (degrees * Math.PI) / 180

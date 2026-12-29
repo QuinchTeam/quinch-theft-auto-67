@@ -66,7 +66,7 @@ const surfaces = {
 // Keep the exceptions explicit so a new standalone model needs an owner.
 const independent = {
   shared: ["world/sites", "rendering/geometry", "rendering/shaders", "rendering/pixels"],
-  materials: ["rendering/materials/architecture", "rendering/materials/painted", "world/terrain/masks"],
+  materials: ["rendering/materials/architecture", "rendering/materials/painted", "world/terrain/masks", "world/terrain/lamps"],
   signs: ["world/props/signs/atlas", "world/props/signs/bgc", "world/props/signs/smokey-mountain"],
   paving: [
     "world/terrain/paving/baguio",

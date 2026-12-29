@@ -5,6 +5,7 @@ import { canalZ, culvert, floodway } from "../../../../shared/metro/estero.js"
 import { manilaBounds } from "../../../../shared/metro/roads.js"
 import { crater } from "../../../../shared/province/water.js"
 import { surface } from "../../rendering/lighting.js"
+import { daylight } from "../../rendering/daylight.js"
 import {
   pixelGrain,
   pixelOrigin,
@@ -197,6 +198,8 @@ void main() {
     water *= .71 + .29 * smoothstep(.016, .38, edge);
   }
   // Broken sky highlights and cool reflections of the trees on sheltered water.
+  vec3 ray = reflect(-view,n);
+  vec3 horizon = horizonHaze(ray);
   vec3 reflection = mix(vec3(.165,.547,.772), vec3(.702,.898,.955), fresnel);
   float tree = smoothstep(.33, .71, noise(p * .103 + vec2(.12 * wind, .26 * crossWind)));
   if (inland>.01 && (p.x<444. || p.y<800.)) {
@@ -215,13 +218,19 @@ void main() {
     water = mix(water,reflection,.19 + .16*riffle);
   }
   water = mix(water, reflection, .08 + .66 * fresnel);
-  float glint = smoothstep(.987, .9998, max(dot(reflect(-sun, n), view), 0.)) * (.75 + .43 * grain.g);
+  // The actual disc can be below the horizon while ground shadows still
+  // use a raised key light. Let its trail follow the visible sun or moon.
+  float facing = dot(ray,solar);
+  float setting = smoothstep(-.06,.035,solar.y);
+  float moon = (1.-smoothstep(-.04,.055,solar.y)) * .64;
+  float alignment = max(0.,abs(facing));
+  float shine = facing > 0. ? setting : moon;
+  float glint = smoothstep(.987,.9998,alignment) * (.75+.43*grain.g) * shine;
   float caustic = abs(wind + .76 * crossWind + .09 * grain.b);
   float filaments = (1. - smoothstep(.018, .052, caustic)) * (1. - smoothstep(.2, 2.15, depth));
   water += vec3(.122, .19, .155) * (riffle + .52 * filaments * near);
   water *= (.69 + .31 * groundShade(at)) * (1. - .32 * shadeAtFeet);
   float flash = step(.353, riffle + .12 * grain.r) * smoothstep(.075, .22, n.z + .43 * n.x);
-  water += vec3(1., .985, .808) * (glint * .81 + flash * .78);
   // The camera sees through thin ribbons into the dark face. Only the
   // fastest strand tips and broken bubbles approach white.
   vec3 sheet = mix(vec3(.09,.435,.501),vec3(.718,.941,.924),streaks);
@@ -240,7 +249,7 @@ void main() {
     vec3 mud=mix(vec3(.459,.428,.31),vec3(.261,.292,.227),smoothstep(.06,2.6,depth));
     mud+=.082*(film-.5)+.038*(eddy-.5)+.024*grain.a;
     mud+=vec3(.05,.043,.064)*(1.-smoothstep(.013,.083,vein))*smoothstep(.51,.86,film);
-    mud=mix(mud,reflection,.09+.46*fresnel)+.48*glint;
+    mud=mix(mud,reflection,.09+.46*fresnel);
     water=mix(water,mud,runoff*.94);
   }
 
@@ -297,14 +306,24 @@ void main() {
     // Only the cone directly above a diver transmits the bright sky.
     // At grazing angles the underside reflects the water around them.
     float window = smoothstep(.585,.762,-dot(n,view)+.057*riffle);
-    vec3 ceiling = mix(waterFog.rgb*1.24, vec3(.57,.909,.941), window);
-    ceiling += .18*riffle + .13*filaments + .22*froth;
+    vec3 ceiling = mix(waterFog.rgb*1.24, vec3(.57,.909,.941)*ambientTint(), window);
+    ceiling += (.18*riffle + .13*filaments + .22*froth)*ambientTint();
     gl_FragColor = vec4(mist(ceiling,at),1.);
     return;
   }
   water = mix(water, foamTint, min(1., froth)*(1.-.67*drop));
+  water *= mix(vec3(.145,.214,.396),vec3(1.),cycle.x);
+  // Low sun warms the mirrored sky and leaves dark troughs between crests.
+  float mirror = (.23+.62*fresnel+.12*wind)*(1.-.79*inland)*(1.-.58*sediment)*(1.-drop);
+  water = mix(water,horizon,cycle.y*mirror*(.67+.26*ray.y));
+  vec3 gleam = mix(vec3(1.,.985,.808),vec3(1.,.642,.197),cycle.y);
+  if (facing < 0.) gleam=vec3(.577,.782,1.);
+  float pathLight = smoothstep(.945,.999,alignment)*shine*mirror;
+  water += gleam * (glint*.81 + pathLight*(.18+.43*cycle.y+.21*wind)) * (1.-.69*sediment);
+  water += vec3(1.,.985,.808) * flash * .78 * ambientTint();
+  water += lamplight(at) * (.19+.27*fresnel+.08*wind);
   water = floor(water * 47. + .5) / 47.;
-  water = mix(water, haze, .86 * smoothstep(132., 1100., d));
+  water = mix(water, horizon, .86 * smoothstep(132., 1100., d));
   // The line of sight through a shallow lagoon is much longer at grazing
   // angles. Extinction also increases gradually with sediment and depth.
   float path = depth / max(.32, dot(view,n));
@@ -340,8 +359,9 @@ export function createOcean(scene: Scene, software = false) {
   const spray = createSplashes(scene, material, software)
   const surf = createRockSurf(spray.contacts)
   const fog = waterFog(scene)
+  const light = daylight(scene)
   let seconds = 0
-  scene.onBeforeCameraRenderObservable.add((camera) => sampleWaterFog(fog, camera.globalPosition, seconds))
+  scene.onBeforeCameraRenderObservable.add((camera) => sampleWaterFog(fog, camera.globalPosition, seconds, light.cycle.x))
   // Keep small triangles near the swimming area and stretch the outer rows to the horizon.
   openSea().mesh("open sea", material).freezeWorldMatrix()
   const sites = waterSites.map((site) => ({

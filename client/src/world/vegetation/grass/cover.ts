@@ -57,7 +57,7 @@ void main() {
   vec3 pigment=vColor.rgb+clamp(dFdx(vColor.rgb)*delta.x+dFdy(vColor.rgb)*delta.y,vec3(-.1),vec3(.1));
   pigment*=1.+dot(grain,vec4(.21,.18,.1,.05));
   float light=(.52+.32*max(0.,dot(normalize(vNormal),sun))+.12*vColor.a)*groundShade(vPosition);
-  vec3 color=sunlight(pigment,light)*contact(vPosition)+firelight(vPosition)*.42;
+  vec3 color=litSurface(pigment,light,vPosition)*contact(vPosition)+firelight(vPosition)*.42;
   gl_FragColor=vec4(mist(color,vPosition),1.);
 }
 `

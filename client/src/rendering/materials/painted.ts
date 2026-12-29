@@ -74,11 +74,15 @@ export function painted(scene: Scene, kind: "character" | "stone", local = false
       col *= mix(vec3(.51,.55,.71), vec3(1.17,1.09,.98), key);
       col += vec3(.036,.048,.063) * (1.+n.y) * .5;
       col += mix(vec3(.05,.08,.115), vec3(.35,.24,.13), max(0., diffuse)) * rim;
-      col += firelight(vPosition) * 0.25;
+      // A sliver of cool rim light keeps a dark outfit readable at night.
+      col *= mix(vec3(1.),ambientTint(),.76);
+      col += vec3(.079,.119,.19)*rim*cycle.z;
+      col += lamplight(vPosition)*(vColor.rgb+.04)*.76;
+      col += firelight(vPosition) * (.25+.16*cycle.z);
       col = tintHit(col, rim);
     `
         : `
-      col = sunlight(col * (1. + fleck), band * shade(vPosition));
+      col = litSurface(col * (1. + fleck), band * shade(vPosition), vPosition);
       col += firelight(vPosition) * 0.55;
     `
     }

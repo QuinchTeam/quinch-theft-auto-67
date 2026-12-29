@@ -256,7 +256,7 @@ void main() {
     col = mix(col,bed,smoothstep(.02,.63,-paint.y));
     col = dapple(col,paint,-paint.y,1.-.58*fresh,close);
   }
-  col = sunlight(col, light * groundShade(paint)) * contact(paint);
+  col = litSurface(col, light * groundShade(paint), paint) * contact(paint);
   col += firelight(paint) * 0.42;
   if (paint.y < -.65) col = grotto(col,paint);
   gl_FragColor = vec4(mist(col, vPosition), 1.);

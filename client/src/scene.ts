@@ -25,9 +25,11 @@ import { createRapids } from "./world/water/cascades.js"
 import { landmarks } from "./world/landmarks.js"
 import { createCamp } from "./world/props/camp.js"
 import { canopyShade } from "./world/terrain/masks.js"
+import { localLights } from "./world/terrain/lamps.js"
 import { createHorizon } from "./world/atmosphere/horizon.js"
 import { createLand } from "./world/terrain/ground.js"
 import { painted } from "./rendering/materials/painted.js"
+import { daylight } from "./rendering/daylight.js"
 import { flashHit } from "./rendering/hit-flash.js"
 import { softwareRenderer } from "./rendering/lod.js"
 import { createOcean } from "./world/water/ocean.js"
@@ -110,6 +112,7 @@ export async function mountScene(
     engine.dispose()
   }, { once: true })
   const scene = new Scene(engine)
+  const light = daylight(scene)
   // Canceling pointerdown suppresses the mousedown used for attacks before pointer lock.
   scene.preventDefaultOnPointerDown = false
   scene.clearColor = new Color4(0.57, 0.79, 0.92, 1)
@@ -196,8 +199,8 @@ export async function mountScene(
   // Render the sky after opaque terrain so hidden clouds skip fragment shading.
   const sky = createHorizon(scene)
   await progress("light")
-  const shade = canopyShade(scene)
-  for (const material of [
+  const { shade, shadows } = canopyShade(scene)
+  const surfaces = [
     land,
     ocean,
     meadow.material,
@@ -209,8 +212,12 @@ export async function mountScene(
     manila.material,
     bayCity.material,
     crowd,
-  ])
+  ]
+  for (const material of surfaces) {
     material.setTexture("shadeMap", shade)
+    material.setTexture("sunMap", shadows)
+  }
+  const illuminate = localLights(scene, [...surfaces, character, localCharacter])
   const materials = [
     sky,
     ocean,
@@ -426,6 +433,8 @@ export async function mountScene(
     const state = room.state
     if (!state?.players) return
     const now = performance.now() / 1000
+    light.update(state.dayTick)
+    scene.clearColor.set(light.haze.x, light.haze.y, light.haze.z, 1)
     const dt = Math.min(0.12, engine.getDeltaTime() / 1000)
     const blend = 1 - Math.exp(-engine.getDeltaTime() / 65)
     liftRise += (state.liftHeight - liftRise) * blend
@@ -586,6 +595,7 @@ export async function mountScene(
       const hull = driver.kind !== "car" ? vessels[driver.kind] : undefined
       carFootprint.set(Math.sin(yaw), Math.cos(yaw), (hull?.width ?? bodyWidth) / 2, (hull?.length ?? bodyLength) / 2)
     } else carFootprint.set(0, 0, 0, 0)
+    illuminate(hero, cars, light.cycle.z)
     for (const material of receivers) material.setVector4("carFootprint", carFootprint)
     if (sightings) {
       showBeacons(sightings.current, hero, now)
@@ -623,6 +633,7 @@ export async function mountScene(
       material.setFloat("fireLit", Number(state.fireLit))
       material.setVector3("hero", hero)
     }
+    sky.setFloat("time", seaTime)
     land.setFloat("time", seaTime)
     scenery.material.setFloat("time", seaTime)
     breakers(hero.x, hero.y, hero.z, seaTime)

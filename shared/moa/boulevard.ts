@@ -6,6 +6,7 @@ import { inTerminal, terminalY } from "./terminal.js"
 import type { Wall } from "./plan.js"
 
 export type Lane = { u: number; v: number; w: number; d: number; vertical: boolean }
+export const boulevardPosts = [20, 51, 88, 120, 154, 191, 225, 259, 298]
 export const avenues: Lane[] = [
   { u: -289, v: 0, w: 86, d: 24, vertical: false },
   { u: -204, v: 0, w: 52, d: 21, vertical: false },

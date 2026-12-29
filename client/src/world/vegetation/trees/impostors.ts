@@ -153,7 +153,9 @@ void main() {
   float angle=1.-smoothstep(.13,.63,facing);
   if(sampleColor.a < mix(.46,.22,smoothstep(90.,840.,d))+.69*angle)discard;
   vec3 canopy=sampleColor.rgb/sampleColor.a;
-  gl_FragColor=vec4(mist(canopy*vec3(1.03,1.,.877),vPosition),1.);
+  // The atlas stores albedo. Use the same shade and key colours as the
+  // full branches so crossing a tile boundary cannot bring back daylight.
+  gl_FragColor=vec4(mist(canopy*mix(fillTone,keyTone,.76),vPosition),1.);
 }
 `
 
