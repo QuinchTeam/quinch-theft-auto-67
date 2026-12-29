@@ -6,7 +6,7 @@ Cloudflare Workers serves the Vite build. A single named [Durable Object](https:
 
 Anyone can register with a traveler name, email address and password. Registration signs players in immediately. There is no outgoing mail provider, email ownership check or password reset service. Do not grant privileges based on an unverified address. The browser sends a same-origin session cookie to reserve a seat. Colyseus uses a short-lived, single-use seat for its WebSocket upgrade.
 
-Proximity voice uses the same WebSocket. Serve the game over HTTPS or local loopback for microphone access. The room forwards audio only to other players within 32 metres and keeps it out of chat history and saves. Each active speaker sends about 16 KB/s of mono audio before framing. Each nearby listener receives that much per speaker. The game skips sustained silence and stops sending when nobody else is in range.
+Proximity voice uses the same WebSocket. Serve the game over HTTPS or local loopback for microphone access. The room forwards audio only to other players within 64 metres and keeps it out of chat history and saves. Each active speaker sends about 16 KB/s of mono audio before framing. Each nearby listener receives that much per speaker. The game skips sustained silence and stops sending when nobody else is in range.
 
 ## Prepare a fresh PostgreSQL database
 

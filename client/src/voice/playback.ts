@@ -2,8 +2,8 @@ import { voiceFrameMs, voiceGain, voiceRate, voiceSamples, type VoiceFrame } fro
 import type { WorldConnection } from "../network/room.js"
 import { decodeSample } from "./codec.js"
 
-// Limit each mic before distance attenuation so a shout still fades away.
-const pcm = Float32Array.from({ length: 256 }, (_, code) => 0.5 * Math.tanh(2 * decodeSample(code)))
+// Give quiet voices 6 dB more gain while keeping the same ceiling for shouts.
+const pcm = Float32Array.from({ length: 256 }, (_, code) => 0.5 * Math.tanh(4 * decodeSample(code)))
 const frameTime = voiceFrameMs / 1000
 
 function underwater(context: AudioContext, output: AudioNode) {

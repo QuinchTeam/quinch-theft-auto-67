@@ -15,14 +15,17 @@ import { voiceFrameMs, voiceGain, voiceSamples, type VoiceFrame } from "../share
 test("conversation fades by three-dimensional distance, including floors and dives", () => {
   const p = { x: 0, z: -3, lift: 0, jump: 0, dive: 0 }
   const above = (lift: number) => voiceGain(p, { ...p, lift })
-  assert.equal(above(3), 1)
-  for (let metres = 4; metres <= 32; metres++) assert.ok(above(metres) < above(metres - 1))
-  assert.ok(above(24) < 0.025)
-  assert.equal(above(32), 0)
-  assert.equal(voiceGain(p, { ...p, lift: 29, jump: 3 }), 0)
-  assert.equal(voiceGain(p, { ...p, x: 32 }), 0)
+  assert.equal(above(6), 1)
+  for (let metres = 7; metres <= 64; metres++) assert.ok(above(metres) < above(metres - 1))
+  assert.ok(above(10) > 0.95)
+  assert.ok(above(24) > 0.45 && above(24) < 0.55)
+  assert.ok(above(32) > 0.2 && above(32) < 0.3)
+  assert.ok(above(48) < 0.05)
+  assert.equal(above(64), 0)
+  assert.equal(voiceGain(p, { ...p, lift: 61, jump: 3 }), 0)
+  assert.equal(voiceGain(p, { ...p, x: 64 }), 0)
   const swimmer = { ...p, x: 1475, z: -1497 }
-  const diver = { ...swimmer, dive: 6 }
+  const diver = { ...swimmer, dive: 6, x: swimmer.x + 5 }
   assert.equal(voiceGain(swimmer, { ...swimmer, lift: -40 }), 1)
   assert.ok(voiceGain(swimmer, diver) < 1)
   assert.equal(voiceGain(swimmer, diver), voiceGain(diver, swimmer))
@@ -56,7 +59,7 @@ test("the room relays each nearby speaker once, without echo, history or distant
   const World = worldRoom({
     async loadFire() { return true },
     async saveFire() {},
-    async loadTraveler(id) { return { position: { x: id === "Far" ? 50 : 0, z: -3, floorY: null } } },
+    async loadTraveler(id) { return { position: { x: id === "Far" ? 80 : 0, z: -3, floorY: null } } },
     async saveTravelers() {},
   }, async (_, headers) => {
     const name = headers.get("x-test-name")!
@@ -97,11 +100,17 @@ test("the room relays each nearby speaker once, without echo, history or distant
   }
   assert.equal(far.heard.length, 0)
   assert.equal(world.state.chatSequence, sequence)
-  world.state.players.get(one.room.sessionId)!.x = 49
+  // Both groups are beyond the old 32 m cutoff, but still in earshot.
+  world.state.players.get(one.room.sessionId)!.x = 40
   one.room.sendBytes("voice", new Uint8Array(voiceSamples).fill(5))
-  for (let i = 0; i < 100 && !far.heard.length; i++) await wait(20)
+  for (let i = 0; i < 100 && (!far.heard.length || two.heard.length < 3); i++) await wait(20)
   assert.equal(far.heard[0]?.speaker, one.room.sessionId)
   assert.equal(far.heard[0]?.samples[0], 5)
-  assert.equal(two.heard.length, 2)
+  assert.equal(two.heard[2]?.samples[0], 5)
+  world.state.players.get(one.room.sessionId)!.x = 79
+  one.room.sendBytes("voice", new Uint8Array(voiceSamples).fill(6))
+  for (let i = 0; i < 100 && far.heard.length < 2; i++) await wait(20)
+  assert.equal(far.heard[1]?.samples[0], 6)
+  assert.equal(two.heard.length, 3)
   await Promise.all(players.map(({ room }) => room.leave()))
 })
