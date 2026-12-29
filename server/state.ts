@@ -4,6 +4,7 @@ import type { ChatKind } from "../shared/social.js"
 import { maxHealth } from "../shared/battle.js"
 import type { Rune, RuneBuff } from "../shared/runes.js"
 import type { RideKey } from "../shared/by-the-bay/rides.js"
+import type { VehicleKind } from "../shared/driving.js"
 import type { BossKind, BossMove, HazardKind } from "../shared/bosses.js"
 
 export const Player = schema(
@@ -37,6 +38,7 @@ export const Player = schema(
     sprint: t.boolean(),
     jump: t.number(),
     lift: t.number(),
+    dive: t.number().default(0),
     climbing: t.boolean(),
     car: t.string().default(""),
     leavingCar: t.boolean().default(false),
@@ -62,6 +64,7 @@ export type Player = SchemaType<typeof Player>
 
 export const Car = schema(
   {
+    kind: t.string<VehicleKind>().default("car"),
     x: t.number(),
     y: t.number().default(0),
     z: t.number(),
@@ -147,6 +150,7 @@ export const WorldState = schema(
     liftMoving: t.boolean().default(false),
     paradeTime: t.number().default(0),
     parkTime: t.number().default(0),
+    seaTime: t.number().default(0),
     installations: t.map("number"),
     drift: t.map("number"),
     footballU: t.number().default(0),

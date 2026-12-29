@@ -50,14 +50,15 @@ import { entry, readEye } from "./sight.js"
 import { advanceGrenade, launch, prepareThrow, type Grenade, type Throw } from "./grenades.js"
 import { climbTarget, hangDepth } from "../shared/climbing.js"
 import { climbPose, climbStep, type Climb } from "./climbing.js"
-import { feet, move, push, readDirection, settle } from "./movement.js"
+import { advanceDive, feet, move, push, readDirection, settle } from "./movement.js"
 import { RiverDrift } from "./drift.js"
 import { Football } from "./football.js"
+import { nearbyFerry } from "../shared/palawan/ports.js"
 import type { Player, WorldState } from "./state.js"
 import { Fleet } from "./driving.js"
 import { ParkRides } from "./park-rides.js"
 import { SkyLift } from "./elevator.js"
-import { insideCar } from "../shared/driving.js"
+import { insideCar, isBoat, vessels } from "../shared/driving.js"
 
 const inputLifetime = 450
 const twinArrowInterval = 160
@@ -135,6 +136,7 @@ function placeClimber(p: Player, climb: Climb) {
 }
 
 function attach(p: Player, c: Input) {
+  if (p.dive) return false
   const current = afloat(p.x, p.z, feet(p))
   const target = climbTarget(p.x, p.z, current, c.viewYaw, !!(p.jump || c.vy))
   if (!target) return false
@@ -261,8 +263,28 @@ export class Simulation {
         releaseButton(p, c)
         if (c.rush || c.burst || c.vy || p.jump || p.climbing) return
         if (data.action === "ride") this.fleet?.enter(id, p)
-        else if (!this.park?.use(id, p)) this.elevator?.use(id, p)
-        if (p.car || p.ride || p.ridingLift) this.inputs.set(id, controls())
+        else {
+          // The server picks both ends of the crossing. A stale interaction
+          // from a departing player cannot choose an arbitrary destination.
+          const ferry = nearbyFerry(p.x, p.z, feet(p))
+          if (ferry && !p.recallMs && !p.dive) {
+            this.recall(id)
+            p.x = ferry.to.x
+            p.z = ferry.to.z
+            p.lift = ferry.to.y - elevation(p.x, p.z)
+            p.stance = "stand"
+            p.sprint = false
+            p.dive = p.pitch = 0
+            p.yaw = ferry.heading
+            p.teleports++
+            return
+          }
+          if (!this.park?.use(id, p)) this.elevator?.use(id, p)
+        }
+        if (p.car || p.ride || p.ridingLift) {
+          p.dive = 0
+          this.inputs.set(id, controls())
+        }
         break
       }
       case "climb": {
@@ -355,6 +377,7 @@ export class Simulation {
         break
       case "stop":
         c.grabUntil = 0
+        if (p.dive) c.stance = "stand"
         c.burst = null
         cancelAttack(p, c)
         c.direction = { x: 0, z: 0 }
@@ -401,7 +424,7 @@ export class Simulation {
   }
 
   private burstEffect(id: string, p: Player, style: "jump" | "dash") {
-    const at = { x: p.x, y: afloat(p.x, p.z, feet(p)), z: p.z }
+    const at = { x: p.x, y: afloat(p.x, p.z, feet(p), p.dive), z: p.z }
     this.emit({ kind: "burst", id, style, at, yaw: p.yaw })
   }
 
@@ -409,7 +432,7 @@ export class Simulation {
     const burst = c.burst!
     const step = Math.min(burst.remaining, (burstDistance * dt) / burstDuration)
     const v = { x: Math.sin(burst.yaw), y: 0, z: Math.cos(burst.yaw) }
-    const floor = afloat(p.x, p.z, feet(p))
+    const floor = afloat(p.x, p.z, feet(p), p.dive)
     const start = { x: p.x, y: floor + 0.7, z: p.z }
     // Stop within striking distance instead of skipping past a moving opponent.
     let distance = step
@@ -421,7 +444,8 @@ export class Simulation {
     if (this.world) {
       for (const car of this.world.cars.values()) {
         if (Math.abs(car.x - p.x) > 7 || Math.abs(car.z - p.z) > 7) continue
-        if (floor >= car.y + 1.48 || floor + headroom <= car.y || insideCar(p, car)) continue
+        const keel = isBoat(car) ? -vessels[car.kind].draft : car.y
+        if (floor >= car.y + 1.48 || floor + headroom <= keel || insideCar(p, car)) continue
         const steps = Math.ceil(distance / 0.2)
         for (let i = 1; i <= steps; i++) {
           const d = (distance * i) / steps
@@ -598,8 +622,9 @@ export class Simulation {
     const moving = !!(c.direction.x || c.direction.z)
     c.movingTime = moving ? c.movingTime + dt : 0
     // Walk into a jog, accelerate into a sprint and keep momentum through takeoff.
+    const submerged = p.dive || (c.stance !== "stand" && swimming(p.x, p.z, feet(p)))
     const pace =
-      speedFactor(c.stance, c.sprint) *
+      speedFactor(submerged ? "stand" : c.stance, c.sprint) *
       moveMultiplier(p) *
       (p.weapon === 3 && p.aiming ? BULLET_PACE : 1) *
       (c.stance === "stand" && !c.sprint
@@ -670,14 +695,25 @@ export class Simulation {
         if (!airborne && support !== undefined) y = support
       }
       settle(p, y, airborne, startY)
+      let overhead = Infinity
       if (this.world) {
         const floor = feet(p)
         for (const car of this.world.cars.values()) {
-          if (Math.abs(car.x - p.x) > 4 || Math.abs(car.z - p.z) > 4) continue
+          if (Math.abs(car.x - p.x) > 4 || Math.abs(car.z - p.z) > 4 || !insideCar(p, car)) continue
           // A pedestrian can share a map position with traffic on another
           // deck. Compare absolute heights for parked and flying cars alike.
-          if (floor >= car.y + 1.48 || floor + headroom <= car.y) continue
-          if (insideCar(p, car) && !insideCar({ x: startX, z: startZ }, car)) {
+          if (isBoat(car)) {
+            const y = afloat(p.x, p.z, floor, p.dive)
+            if (y >= car.y + 1.48) continue
+            const keel = -vessels[car.kind].draft
+            if (y + headroom <= keel) {
+              // A diver can cross below the hull. Keep the head clear of
+              // the keel until the swimmer or the boat moves away.
+              overhead = Math.min(overhead, keel)
+              continue
+            }
+          } else if (floor >= car.y + 1.48 || floor + headroom <= car.y) continue
+          if (!insideCar({ x: startX, z: startZ }, car)) {
             p.x = startX
             p.z = startZ
             settle(p, startY, airborne, startY)
@@ -685,6 +721,7 @@ export class Simulation {
           }
         }
       }
+      advanceDive(p, dt, overhead)
       c.vy = p.jump > 0 ? c.vy - GRAVITY * dt : 0
       if (!p.jump && c.rush?.kind === "plunge") {
         const { runes } = c.rush

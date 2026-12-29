@@ -2,8 +2,11 @@ import { plot, localPoint, lotDistance } from "./plots.js"
 import { canStand, canStep, type Point } from "./world.js"
 import { elevation } from "./terrain.js"
 import { deckHeight, streetDeck } from "./surfaces.js"
+import { afloat, waterLevel } from "./baguio/water.js"
 
-export type CarPose = Point & { yaw: number }
+export type BoatKind = "speedboat" | "kayak"
+export type VehicleKind = "car" | BoatKind
+export type CarPose = Point & { yaw: number; kind?: VehicleKind }
 export type Auto = CarPose & {
   y: number
   vy: number
@@ -35,16 +38,45 @@ export const carSeats = [
   { key: "rearLeft", x: -0.39, z: -0.69 },
   { key: "rearRight", x: 0.39, z: -0.69 },
 ] as const
-export type CarSeat = (typeof carSeats)[number]
+export type CarSeat = { key: (typeof carSeats)[number]["key"]; x: number; z: number }
+
+// The same Colyseus seat fields carry all three vehicles. A tandem uses
+// only the driver and first passenger slots, placed in line along the keel.
+export const vessels = {
+  speedboat: {
+    width: 2.36, length: 5.9, draft: 0.52, speed: 25, seatLift: 0.11,
+    seats: [
+      { key: "driver", x: -0.485, z: 0.21 },
+      { key: "frontRight", x: 0.485, z: 0.21 },
+      { key: "rearLeft", x: -0.485, z: -0.89 },
+      { key: "rearRight", x: 0.485, z: -0.89 },
+    ],
+  },
+  kayak: {
+    width: 0.91, length: 4.5, draft: 0.22, speed: 3.3, seatLift: -0.22,
+    seats: [
+      { key: "driver", x: 0, z: -0.74 },
+      { key: "frontRight", x: 0, z: 0.63 },
+    ],
+  },
+} as const
+export function isBoat(c: { kind?: VehicleKind }): c is { kind: BoatKind } {
+  return c.kind === "speedboat" || c.kind === "kayak"
+}
+export function vehicleSeats(c: { kind?: VehicleKind }): readonly CarSeat[] {
+  return isBoat(c) ? vessels[c.kind].seats : carSeats
+}
 export function seatCount(c: Auto) {
-  return carSeats.reduce((count, seat) => count + Number(!!c[seat.key]), 0)
+  return vehicleSeats(c).reduce((count, seat) => count + Number(!!c[seat.key]), 0)
 }
 export function vacantSeat(c: Auto) {
-  return carSeats.find((seat) => !c[seat.key])
+  return vehicleSeats(c).find((seat) => !c[seat.key])
 }
 export const carPaint = [0xff6332, 0x00afb9, 0xf6c32a, 0x9971eb, 0xe84562, 0x4987ff]
-export const carBody = (c: CarPose, padding = 0) =>
-  plot(c.x, c.z, bodyWidth + padding * 2, bodyLength + padding * 2, -c.yaw)
+export function carBody(c: CarPose, padding = 0) {
+  const hull = isBoat(c) ? vessels[c.kind] : undefined
+  return plot(c.x, c.z, (hull?.width ?? bodyWidth) + padding * 2, (hull?.length ?? bodyLength) + padding * 2, -c.yaw)
+}
 
 export function availableCar(c: Auto) {
   return !c.driver && !c.submerged && !c.airborne
@@ -81,24 +113,39 @@ export function nearestCar<T extends Auto>(
 }
 
 export function insideCar(p: Point, c: CarPose, padding = 0.24) {
-  const pos = localPoint(carBody(c), p.x, p.z)
-  return Math.abs(pos.x) < bodyWidth / 2 + padding && Math.abs(pos.z) < bodyLength / 2 + padding
+  const body = carBody(c)
+  const pos = localPoint(body, p.x, p.z)
+  return Math.abs(pos.x) < body.width / 2 + padding && Math.abs(pos.z) < body.depth / 2 + padding
 }
 export function chassisY(x: number, z: number, feet?: number) {
   const ground = elevation(x, z)
   const deck = deckHeight(x, z)
   return Math.max(ground, deck <= ground + 6 ? deck : -Infinity, streetDeck(x, z, feet))
 }
+// A swimmer's stored support is the seabed. Test their actual reach
+// at the surface, including a step down from a jetty or low dock.
+export function boardingPath(c: Point, p: Point, floor: number) {
+  const level = waterLevel(c.x, c.z)
+  const feet = afloat(p.x, p.z, floor)
+  if (Math.abs(feet - level) > 1.65) return false
+  const height = Math.max(feet, level)
+  for (const t of [0.2, 0.4, 0.6, 0.8]) {
+    const x = p.x + (c.x - p.x) * t, z = p.z + (c.z - p.z) * t
+    if (elevation(x, z) > height + 0.39 || !canStep(x, z, height)) return false
+  }
+  return true
+}
 export function boardingCar<T extends Auto>(
   cars: Iterable<T>,
-  p: Point & { jump: number; climbing: boolean; ridingLift: boolean; car: string; lift: number; ride?: string },
+  p: Point & { jump: number; climbing: boolean; ridingLift: boolean; car: string; lift: number; ride?: string; dive?: number },
   includeFull = false,
 ) {
-  if (p.jump || p.climbing || p.ridingLift || p.car || p.ride) return
+  if (p.jump || p.climbing || p.ridingLift || p.car || p.ride || (p.dive ?? 0) > 0.45) return
   const y = elevation(p.x, p.z) + p.lift
   // A closer car behind a wall or on an overlapping skyway must not
   // mask a reachable car on this road.
   return nearestCar(cars, p, boardingReach, (c) => {
+    if (isBoat(c)) return boardingPath(c, p, y)
     if (Math.abs(chassisY(c.x, c.z, c.y) - y) > 1.45) return false
     let step = y
     for (const t of [0.2, 0.4, 0.6, 0.8]) {

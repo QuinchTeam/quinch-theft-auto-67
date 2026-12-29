@@ -18,6 +18,7 @@ export class RiverDrift {
       if (
         p.car ||
         p.climbing ||
+        p.dive >= 0.4 ||
         p.z < southLimit ||
         p.z > northLimit ||
         !riverPollution(p.x, p.z) ||

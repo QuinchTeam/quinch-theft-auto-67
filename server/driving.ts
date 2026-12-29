@@ -2,7 +2,7 @@ import { Car, type WorldState, type Player } from "./state.js"
 import { blocked, blockedByTerrain, canStand, canStep, insideWorld, type Point } from "../shared/world.js"
 import { elevation } from "../shared/terrain.js"
 import { afloat, FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
-import { deckHeight, radius, streetDeck } from "../shared/surfaces.js"
+import { deckHeight, footing, radius, streetDeck } from "../shared/surfaces.js"
 import { estateEdge } from "../shared/moa/site.js"
 import { mallBays } from "../shared/moa/boulevard.js"
 import { bridgeAt, roadStation, ruralRoad } from "../shared/province/roads.js"
@@ -32,7 +32,9 @@ import {
 import {
   carBody,
   carPaint,
-  carSeats,
+  vehicleSeats,
+  vessels,
+  isBoat,
   driveStep,
   footBrake,
   freeRoll,
@@ -48,6 +50,8 @@ import {
 } from "../shared/driving.js"
 import { feet } from "./movement.js"
 import { estateParking } from "../shared/bgc/estates.js"
+import { hullMotion } from "../shared/watercraft.js"
+import { boatExit, sail } from "./watercraft.js"
 
 // Floating refuse supports a swimmer but gives way beneath a car. Concrete
 // structures, trees and rocks in the same reach still stop the chassis.
@@ -115,7 +119,7 @@ export function roadClear(p: CarPose, world: WorldState, ignore?: Car, flightY?:
   for (const other of world.cars.values()) {
     if (other === ignore || Math.abs(other.x - p.x) > 6 || Math.abs(other.z - p.z) > 6) continue
     if (
-      Math.abs(y - (other.airborne ? other.y : chassisY(other.x, other.z, other.y))) < 1.62 &&
+      Math.abs(y - (other.airborne || isBoat(other) ? other.y : chassisY(other.x, other.z, other.y))) < 1.62 &&
       overlaps(r, carBody(other), 0.05)
     )
       return false
@@ -312,6 +316,7 @@ function clearExit(p: Point, c: Car, world: WorldState) {
   return true
 }
 export function exitPoint(c: Car, world: WorldState, seat?: CarSeat) {
+  if (isBoat(c)) return boatExit(c, world, seat)
   const r = carBody(c)
   if (seat) {
     const door = worldPoint(r, Math.sign(seat.x) * 1.92, seat.z)
@@ -479,16 +484,23 @@ export class Fleet {
     p.car = code
     p.leavingCar = false
     c[seat.key] = id
-    if (seat.key === "driver") c.y = chassisY(c.x, c.z, c.y)
+    if (seat.key === "driver" && !isBoat(c)) c.y = chassisY(c.x, c.z, c.y)
     this.seat(p, c, seat)
     return true
   }
-  private seat(p: Player, c: Car, seat: CarSeat) {
+  private seat(p: Player, c: Car, seat: CarSeat, motion?: ReturnType<typeof hullMotion>) {
     const point = worldPoint(carBody(c), seat.x, seat.z)
     p.x = point.x
     p.z = point.z
     p.yaw = c.yaw
-    p.lift = c.y - elevation(p.x, p.z)
+    let height = c.y
+    if (isBoat(c)) {
+      const { y, pitch, roll } = motion ?? hullMotion(c, c.kind, this.world.seaTime)
+      c.y = y
+      const localY = seat.x * Math.sin(roll) + vessels[c.kind].seatLift * Math.cos(roll)
+      height = y + localY * Math.cos(pitch) - seat.z * Math.sin(pitch)
+    }
+    p.lift = height - elevation(p.x, p.z)
     p.sprint = p.aiming = false
     p.stance = "stand"
     p.jump = 0
@@ -522,7 +534,8 @@ export class Fleet {
   release(id: string, p: Player, disconnect = false) {
     const c = this.world.cars.get(p.car)
     if (!c) return false
-    const seat = carSeats.find((s) => c[s.key] === id)
+    const seats = vehicleSeats(c)
+    const seat = seats.find((s) => c[s.key] === id)
     if (!seat) return false
     const q = exitPoint(c, this.world, seat)
     if (!q && !disconnect) {
@@ -533,7 +546,9 @@ export class Fleet {
     if (q) {
       p.x = q.x
       p.z = q.z
-      p.lift = Math.max(chassisY(q.x, q.z, c.y), floatingMat(q.x, q.z)) - elevation(q.x, q.z)
+      const ground = elevation(q.x, q.z)
+      const floor = isBoat(c) ? footing(q.x, q.z, ground, 1.65) : Math.max(chassisY(q.x, q.z, c.y), floatingMat(q.x, q.z))
+      p.lift = floor - ground
     }
     p.leavingCar = false
     p.car = ""
@@ -543,14 +558,14 @@ export class Fleet {
       if (!c.airborne) c.speed = c.steer = 0
       c.braking = c.exiting = false
       // Hand off only the seat. The departing driver's input stays behind.
-      for (const next of carSeats) {
+      for (const next of seats) {
         const rider = this.world.players.get(c[next.key])
         if (!rider) continue
         c.driver = c[next.key]
         c[next.key] = ""
         c.exiting = rider.leavingCar
         rider.leavingCar = false
-        this.seat(rider, c, carSeats[0])
+        this.seat(rider, c, seats[0])
         break
       }
     }
@@ -558,27 +573,32 @@ export class Fleet {
   }
   step(dt: number) {
     this.time += dt
+    this.world.seaTime += dt
     for (const c of this.world.cars.values()) {
       if (!c.driver && !c.airborne) continue
       const p = this.world.players.get(c.driver)
       if (!p && !c.airborne) continue
       const active = this.pedals.get(c.driver)
       const input = c.exiting ? footBrake : active && active.until >= this.time ? active : freeRoll
-      const n = Math.max(1, Math.ceil((dt * (Math.abs(c.speed) + 1)) / 0.32))
-      const asphalt = paved(c)
-      for (let j = 0; j < n && !c.submerged; j++) {
-        if (!driveSegment(c, input, dt / n, asphalt, this.world)) break
+      let motion
+      if (isBoat(c)) motion = sail(c, input, dt, this.world)
+      else {
+        const n = Math.max(1, Math.ceil((dt * (Math.abs(c.speed) + 1)) / 0.32))
+        const asphalt = paved(c)
+        for (let j = 0; j < n && !c.submerged; j++) {
+          if (!driveSegment(c, input, dt / n, asphalt, this.world)) break
+        }
       }
       if (!p) {
         if (!c.airborne) c.speed = c.steer = 0
         continue
       }
       const stopped = !c.airborne && c.speed === 0
-      for (const seat of carSeats) {
+      for (const seat of vehicleSeats(c)) {
         const id = c[seat.key]
         const rider = id && this.world.players.get(id)
         if (!rider) continue
-        this.seat(rider, c, seat)
+        this.seat(rider, c, seat, motion)
         if (stopped && rider.leavingCar) this.release(id, rider)
       }
       // Resolve passengers first so an exiting rider never takes the wheel.

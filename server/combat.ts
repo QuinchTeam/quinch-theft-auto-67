@@ -19,7 +19,7 @@ import {
   type Stance,
   type Strike,
 } from "../shared/actions.js"
-import { afloat, waterLevel } from "../shared/baguio/water.js"
+import { afloat, FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
 import { beaconRange } from "../shared/battle.js"
 import { SNIPER_RANGE, attackRunes, type AttackRunes } from "../shared/runes.js"
 import { feet } from "./movement.js"
@@ -65,7 +65,7 @@ export function opponents(owner: string, { players, hooks }: Battlefield, volley
       kind: "player",
       id,
       x: p.x,
-      y: afloat(p.x, p.z, feet(p)),
+      y: afloat(p.x, p.z, feet(p), p.dive),
       z: p.z,
       height: HIT_HEIGHT[p.stance as Stance],
       radius: HIT_RADIUS,
@@ -97,7 +97,9 @@ export function muzzle(p: Player, stance: Stance) {
   const floor = feet(p)
   return {
     x: p.x,
-    y: Math.max(waterLevel(p.x, p.z, floor) + 0.28, afloat(p.x, p.z, floor) + SHOT_HEIGHT[stance]),
+    y: p.dive
+      ? afloat(p.x, p.z, floor, p.dive) + FLOAT_DEPTH
+      : Math.max(waterLevel(p.x, p.z, floor) + 0.28, afloat(p.x, p.z, floor) + SHOT_HEIGHT[stance]),
     z: p.z,
   }
 }
@@ -287,7 +289,7 @@ export function advanceMissile(a: Flight, dt: number, field: Battlefield) {
 function clearPath(p: Player, target: CombatTarget, dx: number, dz: number) {
   // A swimmer's feet may be several metres above the riverbed. Check the
   // strike at the visible torso, just above the surface for both swimmers.
-  const base = afloat(p.x, p.z, feet(p))
+  const base = afloat(p.x, p.z, feet(p), p.dive)
   const large = target.kind === "boss" || target.kind === "minion"
   if (target.y - base > 2.05 || base - target.y > (large ? target.height : 2.05)) return false
   const y = Math.max(base + 0.92, waterLevel(p.x, p.z, base) + 0.16)

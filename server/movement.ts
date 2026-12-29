@@ -2,14 +2,16 @@ import type { Player } from "./state.js"
 import { canStand, canStep, WALK_SPEED, type Point } from "../shared/world.js"
 import { elevation, smooth } from "../shared/terrain.js"
 import { deckHeight, footing } from "../shared/surfaces.js"
-import { nearbyStructures } from "../shared/passages.js"
+import { ceiling, headroom, nearbyStructures, upperSupport } from "../shared/passages.js"
 import { speedFactor, type Stance } from "../shared/actions.js"
-import { afloat, waterLevel } from "../shared/baguio/water.js"
+import { afloat, FLOAT_DEPTH, waterLevel } from "../shared/baguio/water.js"
 import { inBaguio } from "../shared/baguio/grade.js"
 import { downtownEdge } from "../shared/bgc/roads.js"
 import { manilaClearance } from "../shared/metro/roads.js"
 import { crossingAt } from "../shared/metro/crossings.js"
 import { matSolids } from "../shared/smokey/river.js"
+
+const diveClearance = headroom + 0.03
 
 export function readDirection(value: unknown): Point | undefined {
   if (!value || typeof value !== "object" || !("x" in value) || !("z" in value)) return
@@ -28,7 +30,7 @@ export function readDirection(value: unknown): Point | undefined {
 }
 
 export function move(
-  player: Point,
+  player: Point & { dive?: number },
   direction: Point,
   elapsedMs: number,
   stance: Stance = "stand",
@@ -39,11 +41,11 @@ export function move(
   if (!length) return
   const height = feet ?? elevation(player.x, player.z)
   const stride = (WALK_SPEED * speedFactor(stance, sprint) * Math.min(elapsedMs, 100)) / 1000
+  const depth = waterLevel(player.x, player.z, height) - height
   const rise =
-    feet === undefined
+    feet === undefined && depth < FLOAT_DEPTH
       ? elevation(player.x + direction.x * stride, player.z + direction.z * stride) - height
       : 0
-  const depth = waterLevel(player.x, player.z, height) - height
   const step = (stride * (1 - 0.48 * smooth(0, 1.25, depth))) / Math.hypot(1, rise / (stride * length || 1))
   let level = height
   // A first riser can start on bare ground. Swimmers board from the waterline.
@@ -56,15 +58,28 @@ export function move(
   // Test the first footfall against its actual slabs, just as the later
   // footfalls are checked once the player has a non-zero lift.
   const stepped =
-    feet !== undefined || city ||
+    feet !== undefined || city || depth >= FLOAT_DEPTH ||
     nearbyStructures(player.x, player.z).some((body) => body.bottom > -Infinity || matSolids.has(body))
   let grounded = stepped && Math.abs(footing(player.x, player.z, undefined, level) - level) < 0.001
   // A swimmer's support stays on the bed. Test floating obstacles at the
   // visible feet without turning buoyancy into a jump or a raised deck.
-  const free = (x: number, z: number) =>
-    stepped
+  const free = (x: number, z: number) => {
+    if (player.dive) {
+      const y = -FLOAT_DEPTH - player.dive
+      const bed = elevation(x, z)
+      if (bed > y + 0.39) return false
+      if (canStep(x, z, Math.max(y, bed))) return true
+      // Buoyancy can pin the swimmer to one slab of a submerged arch.
+      // Follow a small drop to the next slab, never the lip at the entrance
+      // or a vertical wall. advanceDive applies the new depth after the move.
+      const next = ceiling(x, z, y) - diveClearance
+      return next < y && y - next <= 0.56 && next >= bed + 0.16 &&
+        ceiling(player.x, player.z, y) < 0 && canStep(x, z, next)
+    }
+    return stepped
       ? canStep(x, z, city ? Math.max(level, waterLevel(x, z)) : afloat(x, z, level))
       : deckHeight(x, z) <= height + 0.39 && canStand({ x, z })
+  }
   const steps = Math.ceil((length * step) / 0.22)
   for (let i = 0; i < steps; i++) {
     const x = player.x + (direction.x * step) / steps
@@ -90,6 +105,28 @@ export function settle(p: Player, y: number, airborne: boolean, lastY = y) {
   const floor = footing(p.x, p.z, ground, Math.max(y, lastY))
   p.lift = floor - ground
   p.jump = airborne || y - floor > 0.42 ? Math.max(0, y - floor) : 0
+  // Dropping over a reef edge changes the seabed, not the swimmer's altitude.
+  if (p.jump && y <= waterLevel(p.x, p.z, y) - FLOAT_DEPTH) p.jump = 0
+}
+
+// The collision support and saved position stay on the bed. Replicate the
+// offset from the floating pose so every viewer sees the same dive depth.
+export function advanceDive(p: Player, dt: number, overhead = Infinity) {
+  if (!p.dive && p.stance !== "crawl") return
+  const { x, z } = p
+  const bed = feet(p)
+  if (p.jump || bed >= -FLOAT_DEPTH || waterLevel(x, z, bed) !== 0) {
+    p.dive = 0
+    return
+  }
+  const y = -FLOAT_DEPTH - p.dive
+  const floor = Math.max(bed, upperSupport(x, z, y))
+  const deepest = Math.max(0, -FLOAT_DEPTH - floor - 0.16)
+  const roof = Math.min(overhead, ceiling(x, z, y))
+  const shallowest = Math.max(0, -FLOAT_DEPTH + diveClearance - roof)
+  // Z descends, C holds the current level and standing restores buoyancy.
+  const rate = p.stance === "crawl" ? (p.sprint ? 3.6 : 2.4) : p.stance === "crouch" ? 0 : -3.2
+  p.dive = Math.min(deepest, Math.max(shallowest, p.dive + rate * dt))
 }
 
 export function push(p: Player, x: number, z: number) {
@@ -98,7 +135,7 @@ export function push(p: Player, x: number, z: number) {
   const steps = Math.ceil(Math.hypot(x, z) / 0.25)
   for (let i = 0; i < steps; i++) {
     const next = { x: p.x + x / steps, z: p.z + z / steps }
-    if (!canStep(next.x, next.z, afloat(next.x, next.z, y))) break
+    if (!canStep(next.x, next.z, afloat(next.x, next.z, y, p.dive))) break
     Object.assign(p, next)
   }
   settle(p, y, p.jump > 0)

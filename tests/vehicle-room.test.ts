@@ -10,6 +10,7 @@ import { Car, type WorldState } from "../server/state.js"
 import type { SavedPosition } from "../server/store.js"
 import { chassisY, insideCar, seatCount } from "../shared/driving.js"
 import { parkDeck, ridePose, rideStations } from "../shared/by-the-bay/rides.js"
+import { ports } from "../shared/palawan/ports.js"
 import { elevation } from "../shared/terrain.js"
 import { idleCloseCode, idleTimeoutMs } from "../shared/social.js"
 
@@ -70,7 +71,7 @@ test("five sockets agree on seats, idle removal, saved exits, rejoin and driver 
       driver: "",
       exiting: false,
     })
-    world.state.cars.clear()
+    for (const [key, c] of world.state.cars) if (c.kind === "car") world.state.cars.delete(key)
     world.state.cars.set("test", car)
     const join = async (name: string, appearance?: { character: string; skin: string }) => {
       const client = new Client("http://127.0.0.1:" + address.port, { headers: { "x-test-name": name } })
@@ -216,7 +217,38 @@ test("five sockets agree on seats, idle removal, saved exits, rejoin and driver 
     assert.equal(world.state.players.get(pilot.sessionId)?.ride, "flyers")
     pilot.send("input", { action: "use", life: 0 })
     await until(() => three.state.players.get(pilot.sessionId)?.ride === "")
-    for (const room of [three, four, five, pilot]) await room.leave()
+    // Onlookers on the mainland see the same tandem seats and wave clock
+    // as the paddlers. Disconnecting under way leaves the guest in control.
+    const pier = ports[2]
+    const watching = [three, four, five, pilot]
+    for (const room of [five, pilot]) {
+      const p = world.state.players.get(room.sessionId)!
+      p.x = pier.x - 10.4
+      p.z = pier.z
+      p.lift = pier.y - elevation(p.x, p.z)
+      room.send("input", { action: "ride", life: 0 })
+      await until(() => watching.every(({ state }) => !!state.players.get(room.sessionId)?.car))
+    }
+    const id = five.state.players.get(five.sessionId)!.car
+    for (const { state } of watching) {
+      const boat = state.cars.get(id)!
+      assert.equal(boat.kind, "kayak")
+      assert.equal(boat.driver, five.sessionId)
+      assert.equal(boat.frontRight, pilot.sessionId)
+      assert.equal(seatCount(boat), 2)
+    }
+    const time = five.state.seaTime
+    five.send("input", { action: "move", wall: { x: 0, z: 1 }, life: 0 })
+    await until(() => watching.every(({ state }) =>
+      state.seaTime > time && state.cars.get(id)!.speed > 0.25 && state.cars.get(id)!.z > pier.z,
+    ))
+    await five.leave()
+    const remaining = [three, four, pilot]
+    await until(() => remaining.every(({ state }) => state.cars.get(id)?.driver === pilot.sessionId))
+    assert.equal(pilot.state.cars.get(id)!.speed, 0)
+    await until(() => Math.abs((positions.get("Five")?.z ?? 0) - pier.z) < 4)
+    assert.ok(!insideCar(positions.get("Five")!, pilot.state.cars.get(id)!))
+    for (const room of remaining) await room.leave()
     await until(() => !world.state.players.size)
     assert.equal(seatCount(car), 0)
   } finally {

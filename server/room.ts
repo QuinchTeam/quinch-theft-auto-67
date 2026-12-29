@@ -4,12 +4,14 @@ import { defaultCharacter, defaultSkin, isCharacter, isSkin, readAppearance } fr
 import { idleCloseCode } from "../shared/social.js"
 import { beaconHealth, controlVersion } from "../shared/battle.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
+import { isBoat } from "../shared/driving.js"
 import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
 import { equipRunes } from "./runes.js"
 import { Battle } from "./battle.js"
 import { Encounters } from "./bosses/index.js"
 import { populate } from "./driving.js"
+import { populateBoats } from "./watercraft.js"
 import { liftAt } from "../shared/surfaces.js"
 import { Player, WorldState } from "./state.js"
 import { feet } from "./movement.js"
@@ -81,6 +83,7 @@ export function worldRoom(
 
     async onCreate() {
       populate(this.state)
+      populateBoats(this.state)
       this.state.fireLit = await store.loadFire()
       this.encounters.start(timers, Date.now())
       this.onMessage("ready", ({ sessionId }) => this.loading.delete(sessionId))
@@ -92,7 +95,14 @@ export function worldRoom(
         this.loading.delete(sessionId)
         if (data.action === "summon") this.battle.summon(sessionId, data.phase, this.clock.elapsedTime)
         else if (data.action === "recall") this.battle.recall(sessionId, this.clock.elapsedTime)
-        else this.simulation.input(sessionId, data)
+        else {
+          const teleports = player.teleports
+          this.simulation.input(sessionId, data)
+          // Instant crossings finish between simulation ticks. Keep the
+          // arrival even if a visitor signs out before taking a step.
+          if (player.teleports !== teleports)
+            this.remember(sessionId, { position: { x: player.x, z: player.z, floorY: feet(player) } })
+        }
       })
       this.onMessage("sightings", ({ sessionId }) => this.battle.refresh(sessionId))
       this.onMessage("activity", ({ sessionId }) => {
@@ -147,21 +157,25 @@ export function worldRoom(
       this.setSimulationInterval((ms) => {
         const before = new Map<string, Pick<Player, "x" | "z" | "lift">>()
         for (const [session, p] of this.state.players) {
-          if (!p.climbing && !p.jump && !p.ridingLift && !p.ride) before.set(session, { x: p.x, z: p.z, lift: p.lift })
+          if (!p.climbing && !p.jump && !p.dive && !p.ridingLift && !p.ride) before.set(session, { x: p.x, z: p.z, lift: p.lift })
         }
         this.battle.step(ms, this.clock.elapsedTime)
         this.simulation.step(ms)
         this.encounters.step(Math.min(ms, 100), Date.now())
         for (const [session, p] of this.state.players) {
           const presence = this.sessions.get(session)
-          // Someone else driving is not evidence of input from a passenger.
-          const driving = !!p.car && this.state.cars.get(p.car)?.driver === session
-          presence?.observe(p, this.clock.elapsedTime, driving || p.ridingLift || this.simulation.traveling(session))
+          // Riding as a passenger and bobbing at anchor are both passive.
+          const vehicle = p.car ? this.state.cars.get(p.car) : undefined
+          const moving = vehicle
+            ? vehicle.driver === session && (!isBoat(vehicle) || !!vehicle.speed || !!vehicle.steer)
+            : p.ridingLift || this.simulation.traveling(session)
+          presence?.observe(p, this.clock.elapsedTime, moving)
           const last = before.get(session)
           // Only save a foothold. Rejoining mid-climb returns to the last safe floor.
           if (
             !p.climbing &&
             !p.jump &&
+            !p.dive &&
             !p.ridingLift &&
             !p.car &&
             !p.ride &&

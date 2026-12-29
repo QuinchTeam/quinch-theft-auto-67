@@ -317,6 +317,7 @@ export class Battle implements CombatHooks {
       z,
       lift: y - elevation(x, z),
       jump: 0,
+      dive: 0,
       healing: false,
       stance: "stand",
       climbing: false,
