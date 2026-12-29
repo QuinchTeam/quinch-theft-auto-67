@@ -8,12 +8,15 @@ import { cameraReach } from "../camera/collision.js"
 import { ranged } from "../../../shared/actions.js"
 import { shieldCapacity } from "../../../shared/runes.js"
 import { vehicleSeats, seatCount } from "../../../shared/driving.js"
+import { voiceStatus } from "../voice/activity.js"
 import { flashLoss } from "./VitalMeter.js"
+import { voiceLabels } from "./VoiceIcon.js"
 
 type Avatar = ReturnType<typeof createTraveler>
 type Cars = ReturnType<ReturnType<typeof createCars>>
 type Label = {
   tag: HTMLSpanElement
+  mic: HTMLElement
   bar?: HTMLProgressElement
   shield?: HTMLProgressElement
   hits: number
@@ -47,6 +50,10 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
         const tag = document.createElement("span")
         tag.textContent = player.name
         tag.dir = "auto"
+        const mic = document.createElement("i")
+        mic.className = "voice-icon"
+        mic.setAttribute("role", "img")
+        tag.appendChild(mic)
         let bar: HTMLProgressElement | undefined
         let shield: HTMLProgressElement | undefined
         if (local) tag.className = "local"
@@ -60,7 +67,7 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
           tag.prepend(shield, bar)
         }
         layer.appendChild(tag)
-        label = { tag, bar, shield, hits: player.hitsTaken, checkAt: 0, clear: true }
+        label = { tag, mic, bar, shield, hits: player.hitsTaken, checkAt: 0, clear: true }
         labels.set(id, label)
       }
       const tag = label.tag
@@ -97,6 +104,11 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
       }
       tag.hidden = !label.clear
       if (!label.clear) continue
+      const voice = voiceStatus(player, now * 1000)
+      if (label.mic.dataset.voice !== voice) {
+        label.mic.dataset.voice = voice
+        label.mic.setAttribute("aria-label", voiceLabels[voice])
+      }
       if (label.bar && label.shield) {
         const { bar, shield } = label
         if (bar.value !== player.health || bar.max !== player.maxHealth) {

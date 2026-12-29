@@ -56,6 +56,7 @@ export const Player = schema(
     pitch: t.number(),
     character: t.string<Character>().default(defaultCharacter),
     skin: t.string<Skin>().default(defaultSkin),
+    micOn: t.boolean().default(false),
   },
   "Player",
 )

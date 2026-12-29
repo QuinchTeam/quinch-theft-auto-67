@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 import {
   ChevronDown,
   ChevronLeft,
@@ -45,6 +45,7 @@ import type { LoadingStage } from "./WorldLoading.js"
 import { bindGame, type ChatMode, type GameOverlay } from "../input/bindings.js"
 import type { WheelState } from "../input/weapon-wheel.js"
 import { Chat, Microphone } from "./Chat.js"
+import { readRoster, VoiceIcon, type Roster } from "./VoiceIcon.js"
 import { connectVoice, type MicState } from "../voice/index.js"
 import { BattleHud } from "./BattleHud.js"
 import { BossHud, BossOptions } from "./BossHud.js"
@@ -179,7 +180,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const toggleMic = useCallback(() => void voice.current?.toggle(), [])
   const writeChat = useCallback(() => controls.current?.writeChat(), [])
   const closeChat = useCallback(() => controls.current?.finishChat(), [])
-  const [names, setNames] = useState<string[]>([])
+  const [roster, setRoster] = useState<Roster>(() => new Map())
   const [minute, setMinute] = useState(() => minuteOfDay(room.state?.dayTick ?? 0))
   const [address, setAddress] = useState<ReturnType<typeof addressAt> | ReturnType<typeof baguioAddress>>()
   const [lit, setLit] = useState(false)
@@ -273,6 +274,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     const lifetime = new AbortController()
     const { signal } = lifetime
     let world: WorldScene | undefined
+    let members: Roster = new Map()
     let showRunning = false
     function update() {
       const state = room.state
@@ -286,10 +288,8 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         setStunned(me.stunned)
         setPower(activeSuper(me))
       }
-      const roster = [...state.players.values()].map((player) => player.name)
-      setNames((previous) =>
-        previous.length === roster.length && previous.every((n, i) => n === roster[i]) ? previous : roster,
-      )
+      members = readRoster(state.players, members)
+      setRoster(members)
       setLit(state.fireLit)
       const car = me?.car ? state.cars.get(me.car) : undefined
       setDashboard(
@@ -423,11 +423,12 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     controls.current?.menu(false)
   }
 
+  const speaking = roster.get(room.sessionId)?.voice === "speaking"
   return (
     <section className={overlay ? "game paused" : chat ? "game chat-active" : "game"} aria-label={WORLD_NAME} inert={loading}>
       <canvas ref={canvas} className="world-view" tabIndex={-1} aria-label="Shared 3D world" />
       <div className="player-names" ref={labels} />
-      <Chat room={room} mode={chat} write={writeChat} close={closeChat} mic={mic} toggleMic={toggleMic} />
+      <Chat room={room} mode={chat} write={writeChat} close={closeChat} mic={mic} speaking={speaking} toggleMic={toggleMic} />
       <aside
         className={expanded ? "atlas expanded city-guide" : "atlas"}
         role={expanded ? "dialog" : undefined}
@@ -441,7 +442,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
           {guide ? city : address && !expanded ? ("city" in address ? address.city : "Pantalan") : WORLD_NAME}
           <span>
             <UsersRound />
-            {names.length} online
+            {roster.size} online
           </span>
           {expanded && (
             <>
@@ -636,6 +637,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       )}
       <BattleHud
         room={room}
+        roster={roster}
         controls={controls}
         sightings={sightings}
         overlay={overlay}
@@ -884,7 +886,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                 <Gem />
                 Runes
               </button>
-              <Microphone mic={mic} toggleMic={toggleMic} menu />
+              <Microphone mic={mic} speaking={speaking} toggleMic={toggleMic} menu />
               <button disabled={!document.fullscreenEnabled} onClick={toggleFullscreen}>
                 {fullscreen ? <Minimize /> : <Maximize />}
                 {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
@@ -896,7 +898,14 @@ export default function Game({ room, account, loading, onStage, onError }: Props
             </div>
             <div className="roster">
               <UsersRound />
-              {names.join(" · ")}
+              <div>
+                {[...roster].map(([id, member], i) => (
+                  <Fragment key={id}>
+                    {i > 0 && " · "}
+                    <bdi>{member.name}<VoiceIcon status={member.voice} /></bdi>
+                  </Fragment>
+                ))}
+              </div>
             </div>
           </div>
         </div>

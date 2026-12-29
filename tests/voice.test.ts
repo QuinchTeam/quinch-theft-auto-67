@@ -5,6 +5,7 @@ import { setTimeout as wait } from "node:timers/promises"
 import { matchMaker, Server } from "@colyseus/core"
 import { Client } from "@colyseus/sdk"
 import { WebSocketTransport } from "@colyseus/ws-transport"
+import { noteSpeech, setLocalMic, voiceStatus } from "../client/src/voice/activity.js"
 import { decodeSample, encodeSample } from "../client/src/voice/codec.js"
 import { worldRoom } from "../server/room.js"
 import { PlayerSession } from "../server/social.js"
@@ -29,6 +30,40 @@ test("conversation fades by three-dimensional distance, including floors and div
   assert.equal(voiceGain(swimmer, { ...swimmer, lift: -40 }), 1)
   assert.ok(voiceGain(swimmer, diver) < 1)
   assert.equal(voiceGain(swimmer, diver), voiceGain(diver, swimmer))
+})
+
+test("mic indicators distinguish silence, speech, short pauses and muting for each player", () => {
+  const me = { micOn: false }
+  const friend = { micOn: true }
+  const samples = new Uint8Array(voiceSamples)
+  assert.equal(voiceStatus(me, 0), "muted")
+  me.micOn = true
+  noteSpeech(me, samples.fill(encodeSample(0.002)), 0)
+  assert.equal(voiceStatus(me, 1), "open")
+  noteSpeech(me, samples.fill(encodeSample(-0.05)), 10)
+  assert.equal(voiceStatus(me, 10), "speaking")
+  assert.equal(voiceStatus(friend, 10), "open")
+  noteSpeech(me, samples.fill(0), 200)
+  assert.equal(voiceStatus(me, 200), "speaking")
+  assert.equal(voiceStatus(me, 400), "open")
+  noteSpeech(me, samples.fill(encodeSample(0.05)), 410)
+  me.micOn = false
+  assert.equal(voiceStatus(me, 411), "muted")
+  me.micOn = true
+  assert.equal(voiceStatus(me, 412), "open")
+})
+
+test("the local microphone follows capture while the room's switch is still in flight", () => {
+  const player = { micOn: false }
+  setLocalMic(player, true)
+  assert.equal(voiceStatus(player, 0), "open")
+  noteSpeech(player, new Uint8Array(voiceSamples).fill(encodeSample(0.1)), 1)
+  assert.equal(voiceStatus(player, 2), "speaking")
+  player.micOn = true
+  setLocalMic(player, false)
+  assert.equal(voiceStatus(player, 3), "muted")
+  setLocalMic(player, true)
+  assert.equal(voiceStatus(player, 4), "open")
 })
 
 test("voice frames preserve soft speech and clamp samples and packet bursts", () => {
@@ -85,6 +120,10 @@ test("the room relays each nearby speaker once, without echo, history or distant
   const players = await Promise.all(["One", "Two", "Three", "Far"].map(join))
   const [one, two, three, far] = players
   const sequence = world.state.chatSequence
+  assert.ok([...world.state.players.values()].every((player) => !player.micOn))
+  one.room.send("mic", "true")
+  one.room.sendBytes("voice", new Uint8Array(voiceSamples).fill(99))
+  for (const { room } of players) room.send("mic", true)
   one.room.sendBytes("voice", new Uint8Array(voiceSamples - 1))
   for (const [index, { room }] of players.entries()) room.sendBytes("voice", new Uint8Array(voiceSamples).fill(index + 1))
   for (let i = 0; i < 100 && players.slice(0, 3).some((p) => p.heard.length < 2); i++) await wait(20)
@@ -102,6 +141,9 @@ test("the room relays each nearby speaker once, without echo, history or distant
   assert.equal(world.state.chatSequence, sequence)
   // Both groups are beyond the old 32 m cutoff, but still in earshot.
   world.state.players.get(one.room.sessionId)!.x = 40
+  one.room.send("mic", false)
+  one.room.sendBytes("voice", new Uint8Array(voiceSamples).fill(99))
+  one.room.send("mic", true)
   one.room.sendBytes("voice", new Uint8Array(voiceSamples).fill(5))
   for (let i = 0; i < 100 && (!far.heard.length || two.heard.length < 3); i++) await wait(20)
   assert.equal(far.heard[0]?.speaker, one.room.sessionId)

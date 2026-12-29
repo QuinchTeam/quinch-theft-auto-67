@@ -1,6 +1,7 @@
 import { voiceFrameMs, voiceGain, voiceRate, voiceSamples } from "../../../shared/voice.js"
 import type { WorldConnection } from "../network/room.js"
 import captureUrl from "./capture.worklet.ts?worker&url"
+import { noteSpeech, setLocalMic } from "./activity.js"
 import { listen } from "./playback.js"
 
 export type MicState = "muted" | "pending" | "live" | "blocked" | "unavailable"
@@ -62,6 +63,8 @@ export function connectVoice(room: WorldConnection, show: (state: MicState) => v
       })
       await worklet
       if (request.aborted) return
+      const me = room.state.players.get(room.sessionId)
+      if (!me || !room.connection.isOpen) return mute()
       const source = context.createMediaStreamSource(stream)
       const lowpass = context.createBiquadFilter()
       lowpass.type = "lowpass"
@@ -83,14 +86,18 @@ export function connectVoice(room: WorldConnection, show: (state: MicState) => v
         if (request.aborted || !room.connection.isOpen || document.hidden) return
         // A slow frame must never replay a backlog of old microphone audio.
         if (context.currentTime - data.time > (3 * voiceFrameMs) / 1000) return
-        const players = room.state.players
-        const me = players.get(room.sessionId)
-        if (!me) return
-        for (const [id, player] of players) {
+        noteSpeech(me, data.samples)
+        for (const [id, player] of room.state.players) {
           if (id !== room.sessionId && voiceGain(me, player) > 0) return room.sendBytes("voice", data.samples)
         }
       }
       source.connect(lowpass).connect(capture)
+      room.send("mic", true)
+      setLocalMic(me, true)
+      request.addEventListener("abort", () => {
+        setLocalMic(me, false)
+        if (room.connection.isOpen) room.send("mic", false)
+      }, { once: true })
       show("live")
     } catch (error) {
       if (request.aborted) return

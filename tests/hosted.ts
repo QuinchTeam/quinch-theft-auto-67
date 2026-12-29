@@ -100,9 +100,14 @@ export async function checkWorker(databaseUrl: string) {
       const voices: VoiceFrame[] = []
       two.onMessage("voice", (frame: VoiceFrame) => voices.push(frame))
       const samples = new Uint8Array(voiceSamples).fill(37)
+      assert.equal(two.state.players.get(one.sessionId)?.micOn, false)
+      one.send("mic", true)
+      await eventually(() => two.state.players.get(one.sessionId)?.micOn === true)
       one.sendBytes("voice", samples)
       await eventually(() => voices.length > 0)
       assert.deepEqual(voices, [{ speaker: one.sessionId, samples }])
+      one.send("mic", false)
+      await eventually(() => two.state.players.get(one.sessionId)?.micOn === false)
       const before = one.state.fireLit
       one.send("fire")
       await eventually(() => two.state.fireLit !== before)

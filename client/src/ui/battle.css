@@ -218,6 +218,13 @@
   align-items: baseline;
   line-height: 1.6;
 }
+.score-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 4px;
+}
+.score-name .voice-icon { font-size: 0.95em }
 .kill-list bdi {
   white-space: nowrap;
   overflow: hidden;

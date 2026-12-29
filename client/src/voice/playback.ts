@@ -1,5 +1,6 @@
 import { voiceFrameMs, voiceGain, voiceRate, voiceSamples, type VoiceFrame } from "../../../shared/voice.js"
 import type { WorldConnection } from "../network/room.js"
+import { noteSpeech } from "./activity.js"
 import { decodeSample } from "./codec.js"
 
 // Give quiet voices 6 dB more gain while keeping the same ceiling for shouts.
@@ -87,6 +88,7 @@ export function listen(room: WorldConnection, context: AudioContext) {
     if (!me || !player) return
     const gain = voiceGain(me, player)
     if (!gain) return
+    noteSpeech(player, samples)
     const submerged = player.dive >= 0.4
     let voice = channels.get(speaker)
     if (!voice || voice.submerged !== submerged) {
@@ -100,7 +102,7 @@ export function listen(room: WorldConnection, context: AudioContext) {
     const me = room.state.players.get(room.sessionId)
     for (const [speaker, voice] of channels) {
       const player = room.state.players.get(speaker)
-      if (me && player && voice.update(voiceGain(me, player))) continue
+      if (me && player?.micOn && voice.update(voiceGain(me, player))) continue
       voice.stop()
       channels.delete(speaker)
     }

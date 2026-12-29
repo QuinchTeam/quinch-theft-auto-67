@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Crown, LogIn, LogOut, MessageCircle, Mic, MicOff, Send, Swords, UserX } from "lucide-react"
+import { AudioLines, Crown, LogIn, LogOut, MessageCircle, Mic, MicOff, Send, Swords, UserX } from "lucide-react"
 import { chatLength, idleWarningMs } from "../../../shared/social.js"
 import type { ChatLine } from "../../../server/state.js"
 import type { ChatMode } from "../input/bindings.js"
@@ -43,13 +43,15 @@ function Line({ line }: { line: ChatLine }) {
   )
 }
 
-type VoiceProps = { mic: MicState; toggleMic: () => void }
+type VoiceProps = { mic: MicState; speaking: boolean; toggleMic: () => void }
 
-export function Microphone({ mic, toggleMic, menu, typing }: VoiceProps & { menu?: boolean; typing?: boolean }) {
+export function Microphone({ mic, speaking, toggleMic, menu, typing }: VoiceProps & { menu?: boolean; typing?: boolean }) {
   const live = mic === "live"
+  const talking = live && speaking
   const pending = mic === "pending"
   const action = pending ? "Cancel microphone request" : live ? "Mute microphone" : "Unmute microphone"
-  const Icon = live ? Mic : MicOff
+  const Icon = talking ? AudioLines : live ? Mic : MicOff
+  const status = pending ? "Cancel" : talking ? "Speaking" : live ? "Mic on" : "Muted"
   return (
     <button
       type="button"
@@ -63,7 +65,7 @@ export function Microphone({ mic, toggleMic, menu, typing }: VoiceProps & { menu
     >
       <Icon aria-hidden="true" />
       {!menu && !typing && <kbd>T</kbd>}
-      {!typing && (menu ? action : pending ? "Cancel" : live ? "Mic on" : "Muted")}
+      {!typing && (menu ? action : status)}
     </button>
   )
 }
@@ -92,7 +94,7 @@ function IdleWarning() {
   )
 }
 
-export const Chat = memo(function Chat({ room, mode, write, close, mic, toggleMic }: Props) {
+export const Chat = memo(function Chat({ room, mode, write, close, mic, speaking, toggleMic }: Props) {
   const [lines, setLines] = useState<[string, ChatLine][]>([])
   const [idle, setIdle] = useState(false)
   const [rejected, setRejected] = useState(false)
@@ -183,7 +185,7 @@ export const Chat = memo(function Chat({ room, mode, write, close, mic, toggleMi
             <button type="submit" aria-label="Send message">
               <Send />
             </button>
-            {(mic === "live" || mic === "pending") && <Microphone mic={mic} toggleMic={toggleMic} typing />}
+            {(mic === "live" || mic === "pending") && <Microphone mic={mic} speaking={speaking} toggleMic={toggleMic} typing />}
           </form>
         ) : (
           <div className="chat-actions">
@@ -197,7 +199,7 @@ export const Chat = memo(function Chat({ room, mode, write, close, mic, toggleMi
                 <kbd>Alt</kbd> Scroll
               </span>
             </button>
-            <Microphone mic={mic} toggleMic={toggleMic} />
+            <Microphone mic={mic} speaking={speaking} toggleMic={toggleMic} />
           </div>
         )}
         {mic === "blocked" && <p role="status">Mic blocked. Allow microphone access in site settings.</p>}

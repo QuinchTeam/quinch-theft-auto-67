@@ -22,6 +22,7 @@ import { weaponNames } from "../input/weapon-wheel.js"
 import type { WorldConnection } from "../network/room.js"
 import { RuneHud, runeReadout, sameReadout } from "./RuneHud.js"
 import { VitalMeter } from "./VitalMeter.js"
+import { VoiceIcon, type Roster } from "./VoiceIcon.js"
 
 // Browsers skip click for a second finger while the movement pad is held.
 function secondFinger(event: PointerEvent<HTMLButtonElement>) {
@@ -30,6 +31,7 @@ function secondFinger(event: PointerEvent<HTMLButtonElement>) {
 
 type Props = {
   room: WorldConnection
+  roster: Roster
   controls: RefObject<ReturnType<typeof bindGame> | null>
   sightings: RefObject<BeaconView[]>
   overlay: GameOverlay | null
@@ -43,11 +45,13 @@ type Hit = Extract<BattleEvent, { kind: "hit" }> & { key: number }
 
 function Scores({
   rows,
+  roster,
   id,
   expanded,
   controls,
 }: {
   rows: Score[]
+  roster: Roster
   id: string
   expanded: boolean
   controls: Props["controls"]
@@ -84,6 +88,7 @@ function Scores({
                   <td>{i + 1}</td>
                   <td>
                     <bdi>{row.name}</bdi>
+                    <VoiceIcon status={roster.get(row.id)?.voice ?? "muted"} />
                   </td>
                   <td>{row.kills}</td>
                   <td>{row.deaths}</td>
@@ -104,7 +109,10 @@ function Scores({
         {rows.slice(0, 5).map((row, i) => (
           <li key={row.id} className={id === row.id ? "me" : ""}>
             <span>{i + 1}</span>
-            <bdi>{row.name}</bdi>
+            <div className="score-name">
+              <bdi>{row.name}</bdi>
+              <VoiceIcon status={roster.get(row.id)?.voice ?? "muted"} />
+            </div>
             <strong>{row.kills}</strong>
           </li>
         ))}
@@ -135,6 +143,7 @@ function Scores({
 // from the map and menus so an animation frame never re-sorts the roster.
 export const BattleHud = memo(function BattleHud({
   room,
+  roster,
   controls,
   sightings,
   overlay,
@@ -313,7 +322,7 @@ export const BattleHud = memo(function BattleHud({
         </div>
       )}
       {(!overlay || overlay === "scores") && (
-        <Scores rows={rows} id={room.sessionId} expanded={overlay === "scores"} controls={controls} />
+        <Scores rows={rows} roster={roster} id={room.sessionId} expanded={overlay === "scores"} controls={controls} />
       )}
       {hurt && (
         <div key={hurt.key} className="hurt-flash" data-shield={hurt.shield || undefined} onAnimationEnd={() => setHurt(undefined)} />

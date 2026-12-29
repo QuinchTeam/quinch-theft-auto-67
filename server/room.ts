@@ -113,9 +113,13 @@ export function worldRoom(
       this.onMessage("activity", ({ sessionId }) => {
         this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
       })
+      this.onMessage("mic", ({ sessionId }, enabled: unknown) => {
+        const player = this.state.players.get(sessionId)
+        if (player && typeof enabled === "boolean") player.micOn = enabled
+      })
       this.onMessageBytes("voice", ({ sessionId }, samples: Uint8Array) => {
         const speaker = this.state.players.get(sessionId)
-        if (!speaker || !this.sessions.get(sessionId)?.acceptVoice(samples, this.clock.elapsedTime)) return
+        if (!speaker?.micOn || !this.sessions.get(sessionId)?.acceptVoice(samples, this.clock.elapsedTime)) return
         const frame: VoiceFrame = { speaker: sessionId, samples }
         for (const client of this.clients) {
           if (client.sessionId === sessionId) continue

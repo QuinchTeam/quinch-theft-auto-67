@@ -31,6 +31,68 @@
 .player-names .local {
   color: #ffedbd;
 }
+.voice-icon {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  vertical-align: -0.28em;
+  margin-inline-start: 4px;
+  width: 1.4em;
+  height: 1.4em;
+  background: #0a2229ed;
+  border-radius: 50%;
+  color: #ecfff7;
+  box-shadow: 0 0 0 1px #f3fff52e, 0 1px 2px #00161980;
+}
+.voice-icon::before {
+  content: "";
+  width: 78%;
+  height: 78%;
+  background: currentColor;
+  mask: url("./microphone.svg") center / contain no-repeat;
+}
+.voice-icon[data-voice="muted"] {
+  color: #ffb2a6;
+}
+.voice-icon[data-voice="muted"]::after {
+  content: "";
+  position: absolute;
+  width: 85%;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+  box-shadow: 0 -1px #0a2229;
+  transform: rotate(45deg);
+}
+.voice-icon[data-voice="speaking"] {
+  background: #77ffcb;
+  color: #042e29;
+  box-shadow: 0 0 0 1px #04312d, 0 0 6px #4dffbf99;
+}
+.voice-icon[data-voice="speaking"]::before {
+  mask: none;
+  width: 2px;
+  height: 68%;
+  border-radius: 2px;
+}
+.voice-icon[data-voice="speaking"]::after {
+  content: "";
+  position: absolute;
+  width: 2px;
+  height: 36%;
+  border-radius: 2px;
+  box-shadow: -0.31em 0, 0.31em 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .voice-icon[data-voice="speaking"]::before {
+    animation: voice-wave 260ms ease-in-out infinite alternate;
+  }
+  .voice-icon[data-voice="speaking"]::after {
+    animation: voice-wave 190ms ease-in-out infinite alternate-reverse;
+  }
+  @keyframes voice-wave { to { transform: scaleY(0.55) } }
+}
 .world-view {
   display: block;
   width: 100%;
@@ -365,12 +427,17 @@
   font-size: 12px;
   color: #c0d8c9;
   overflow-wrap: anywhere;
+}
+.roster > div {
   max-height: 75px;
   overflow-y: auto;
+  line-height: 1.9;
 }
 .roster svg {
   width: 16px;
+  flex: none;
 }
+.roster bdi { display: inline-block }
 .pad,
 .touch-jump {
   display: none;

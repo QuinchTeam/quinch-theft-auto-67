@@ -92,6 +92,10 @@
   font: inherit;
   font-weight: 850;
 }
+.chat-actions .mic-toggle {
+  /* Reserve the width of "Speaking" through pauses and mute toggles. */
+  min-width: 8.3em;
+}
 .chat-hint:hover,
 .mic-toggle[data-mic="live"],
 .mic-toggle:hover {
@@ -186,6 +190,7 @@
   .chat-actions button {
     min-height: 36px;
   }
+  .chat-actions .mic-toggle { min-width: 7em }
   .chat-hint span,
   .mic-toggle kbd {
     display: none;
