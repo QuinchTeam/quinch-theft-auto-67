@@ -56,6 +56,33 @@ export function glazingCoordinates(
   }
 }
 
+// Crop to one aperture when a building supplies its own walls and frames.
+// Unit and storey identify the same light switch at every mesh detail.
+export function roomWindow(
+  f: Frame,
+  x: number,
+  y: number,
+  z: number,
+  width: number,
+  height: number,
+  tint: number,
+  unit: number,
+  storey: number,
+  skin: Pattern = patterns.home,
+) {
+  const first = f.g.colors.length
+  f.panel(x, y, z, width, height, tint, skin.kind)
+  glazingCoordinates(
+    f,
+    first,
+    tint,
+    unit + (1 - skin.width) / 2,
+    storey + skin.centre - skin.height / 2,
+    skin.width,
+    skin.height,
+  )
+}
+
 export const facadeVertex = `
   if (color.a >= 60.) {
     boardUV = color.rg * 256.;
@@ -66,7 +93,26 @@ const dimensions = Object.values(patterns)
   .map((s) => "if(kind==" + s.kind + ".) return vec3(" + s.width + "," + s.height + "," + s.centre + ");")
   .join("\n  ")
 
-export const facadeFragment = `
+// Windows, polished panels and windscreens use the same moving horizon as
+// the sky dome. Keep each material's original daytime cloud and tint detail.
+export const glassReflections = `
+vec3 skyReflection(vec3 day,vec3 ray){
+  if(cycle.x==1. && cycle.y==0.)return day;
+  float up=smoothstep(-.07,.69,ray.y);
+  vec3 horizon=horizonHaze(ray);
+  vec3 night=mix(horizon,vec3(.035,.056,.135),up);
+  vec3 dusk=mix(horizon,vec3(.237,.158,.417),up);
+  return mix(mix(night,day,cycle.x),dusk,cycle.y);
+}
+vec3 skyGlint(vec3 ray,float power){
+  float d=dot(ray,solar);
+  vec3 tint=d>0.?vec3(1.,.86,.586):vec3(.28,.39,.64);
+  tint*=smoothstep(-.062,.03,sign(d)*solar.y);
+  return tint*pow(min(1.,abs(d)),power);
+}
+`
+
+export const facadeFragment = glassReflections + `
 vec3 portalSky(vec3 p,vec3 n){
   vec3 ray=reflect(normalize(p-cameraPosition),n);
   float bearing=atan(ray.x,ray.z);
@@ -81,13 +127,14 @@ vec3 portalSky(vec3 p,vec3 n){
   float window=step(.798,hash(floor(reflected)))*step(.32,fract(reflected.y))*step(.163,fract(reflected.x));
   vec3 skyline=mix(vec3(.063,.128,.173),vec3(.246,.369,.421),block);
   skyline*=.839+.167*step(.084,fract(cluster*7.));
+  skyline*=1.-.73*cycle.z;
   skyline+=window*mix(vec3(.162,.172,.149),vec3(.481,.299,.108),step(.673,block));
   skyline+=vec3(.122,.263,.295)*(1.-smoothstep(.001,.017,abs(ray.y-top+.051)));
   float clouds=noise(ray.xz*4.2+time*.008);
   vec3 sky=mix(vec3(.839,.662,.668),vec3(1.,.677,.558),clouds);
   sky=mix(sky,vec3(.196,.409,.703),smoothstep(-.02,.78,ray.y));
   sky+=vec3(.215,.147,.154)*smoothstep(.57,.8,clouds);
-  return mix(skyline,sky,show)+vec3(1.,.86,.586)*pow(max(0.,dot(ray,sun)),97.)*.91;
+  return mix(skyline,skyReflection(sky,ray),show)+skyGlint(ray,97.)*.91;
 }
 void screenGlass(float base,float falloff,float fleck) {
   // A repeating four-pixel ordered screen holds a thin reflection
@@ -106,7 +153,7 @@ vec3 aperture(float kind) {
 
 // A room is a unit box behind the glass. Trace to its first interior face.
 // Side walls and ceilings become visible as the eye crosses a window.
-vec3 roomInterior(vec2 pane, vec3 eye, vec3 tint, float random, float home, float occupied) {
+vec3 roomInterior(vec2 pane, vec3 eye, vec3 tint, vec3 lamp, float random, float home, float occupied) {
   vec3 origin=vec3(pane*2.-1.,-1.);
   vec3 dir=vec3(eye.xy,max(.02,eye.z));
   vec3 side=step(vec3(0.),dir)*2.-1.;
@@ -128,7 +175,6 @@ vec3 roomInterior(vec2 pane, vec3 eye, vec3 tint, float random, float home, floa
   float bright=.36+.18*back+.14*ceiling-.14*floorPlane-.064*rim+.16*strip;
   bright+=.084*face.y-.22*desk-.21*shelf;
   bright*=.91+.09*step(.05,fract((pt.x+pt.z)*2.2));
-  vec3 lamp=mix(vec3(1.,.741,.438),vec3(.55,.892,1.),step(.656,random)*(1.-home));
   vec3 paint=mix(vec3(.093,.158,.208),tint,.22);
   vec3 lit=mix(paint,lamp,occupied);
   return lit*bright+lamp*(ceilingLight*.69+back*strip*.3)*(.21+occupied);
@@ -156,7 +202,21 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   float seed=hash(cell+face*.071);
   float row=hash(vec2(face+37.1,cell.y));
   float warm=hash(vec2(cell.x+face,25.91));
-  float lit=step(home?.57:mill?.84:clear?.676:.625,seed*.625+row*.375);
+  // A stable light map in room coordinates. Groups of three offices share
+  // a switch time, but individual rooms can stay dark. Fade to the average
+  // window coverage when several rooms occupy a single screen pixel.
+  float suite=hash(vec2(floor(cell.x/3.)+face,cell.y+(home?64.:kind)));
+  float dusk=smoothstep(.035+.37*suite,.59+.41*suite,cycle.z);
+  float score=seed*.625+row*.375;
+  float dayLit=step(home?.57:mill?.84:clear?.676:.625,score);
+  float nightLit=step(home?.444:mill?.73:.532,score*.78+suite*.22);
+  float unresolved=smoothstep(.25,.75,max(aa.x,aa.y));
+  nightLit=mix(nightLit,home?.60:mill?.12:.44,unresolved);
+  float lit=mix(dayLit,nightLit,dusk);
+  vec3 lamp=mix(vec3(1.,.741,.438),vec3(.55,.892,1.),home?0.:step(.656,seed));
+  vec3 bulb=mix(vec3(1.,.51,.163),vec3(1.,.815,.463),warm);
+  if(!home)bulb=mix(bulb,vec3(.51,.826,1.),smoothstep(.58,.77,along*.69+suite*.31));
+  lamp=mix(lamp,bulb,dusk);
   float occupied=mix(.053,1.,lit);
   float fleck=dot(grain,vec4(.15,.093,.102,.123));
   // Concrete infill, porcelain spandrels or a weathered brick surround.
@@ -175,10 +235,15 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   vec3 eye=vec3(dot(tangent,view),view.y,-dot(view,normal));
   float glancing=pow(1.-clamp(eye.z,0.,1.),3.);
   vec3 glassTint=home?vec3(.15,.257,.295):brass?vec3(.396,.293,.232):mix(vec3(.064,.298,.355),vec3(.171,.224,.398),along);
-  vec3 room=glassTint*(.44+.47*seed)+lit*vec3(.36,.282,.14);
+  glassTint*=1.-.68*cycle.z;
+  // Keep a few bright ceiling strips legible after the parallax room fades.
+  float bright=step(.74,fract(seed*7.3+suite*1.8));
+  float ceiling=smoothstep(.48,.88,pane.y)*clearDetail;
+  float intensity=.87+.27*row+.39*bright+.17*ceiling;
+  vec3 room=glassTint*(.44+.47*seed)+lit*mix(vec3(.36,.282,.14),lamp*intensity,dusk);
   if(relief>.01 && alpha>.001){
     vec2 bounded=clamp(pane,.001,.999);
-    vec3 inside=roomInterior(bounded,eye,glassTint,seed,home?1.:0.,occupied);
+    vec3 inside=roomInterior(bounded,eye,glassTint,lamp,seed,home?1.:0.,occupied);
     float blind=step(mix(.46,.91,along),seed)*step(1.-mix(.14,.78,warm),bounded.y);
     float pleat=step(.24,fract(bounded.x*17.+warm));
     float curtain=step(.36,seed)*step(bounded.x,.052+.21*along);
@@ -186,6 +251,7 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
     vec3 canvas=mix(vec3(.584,.538,.493),vec3(.273,.359,.421),step(.4,warm));
     inside=mix(inside,canvas*slats,blind*.94);
     if(home)inside=mix(inside,vec3(.808,.676,.441)*(.56+.31*pleat),curtain*.95);
+    inside*=mix(1.,.23+(1.35+.32*bright)*lit,dusk);
     room=mix(room,inside,relief);
   }
   vec3 sky=portalSky(p,normalize(normal+.032*(seed-.5)*tangent));
@@ -193,8 +259,8 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   if(!home&&!mill)glass*=mix(vec3(.817,1.,1.147),vec3(1.18,.94,.897),smoothstep(-.063,.129,base.r-base.b));
   if(brass)glass*=vec3(1.18,.86,.714);
   float reflectivity=(home?.33:clear?.676:.528)+glancing*.32;
-  glass=mix(room,glass,clamp(reflectivity-lit*(clear?.35:.226),.11,.97));
-  glass+=vec3(.065,.095,.126)*smoothstep(.09,.95,pane.y);
+  glass=mix(room,glass,clamp(reflectivity-lit*((clear?.35:.226)+.24*dusk),.09,.97));
+  glass+=vec3(.065,.095,.126)*smoothstep(.09,.95,pane.y)*(1.-.8*cycle.z);
   glass*=.91+.12*along+grain.b*.056;
   vec2 glint=abs(pane-vec2(.5,home?.765:.84));
   float bar=1.-smoothstep(.007-aa.x,.026+aa.x,glint.x);
@@ -215,9 +281,12 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   // Depth under a lintel and grime deposited below upper sills.
   float runoff=smoothstep(-.286,-.01,edge.y)*step(.023,edge.x);
   trim*=1.-.16*runoff*relief;
+  float spill=dusk*lit*smoothstep(-.24,.0,shadeBand)*clearDetail;
+  trim+=lamp*.21*spill;
   base=mix(trim,glass,fill);
   glow=fill*(.48+.25*occupied+.115*glancing)*(1.-.58*detail);
   if(!home&&!mill)glow+=.093;
+  glow=mix(glow,fill*(.29+.71*lit)*(1.-.92*detail)+(1.-fill)*.16*spill,cycle.z);
 }
 `
 

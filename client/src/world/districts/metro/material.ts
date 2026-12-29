@@ -111,6 +111,7 @@ vec3 districtAir(vec3 color,vec3 p){
   float plume=noise(floor(p.xz*.45)*.076+time*vec2(.042,-.016));
   float gas=industrial*(.66+.33*plume);
   vec3 air=mix(vec3(.32,.34,.49),vec3(.66,.447,.319),gas);
+  air=mix(air,vec3(.077,.066,.155)+gas*vec3(.114,.041,.012),cycle.z);
   float d=1.-exp(-(.0021+.0038*gas)*max(0.,farD-8.));
   return mist(mix(color,air,.79*d*valley),p);
 }
@@ -159,7 +160,7 @@ void main(){
     vec2 aa=max(vec2(.001),fwidth(uv/pitch)*.57);
     paintFacade(kind==14.?64.:61.,p,n,uv/pitch,aa,grain,distanceToEye,uv,c,glow);
   }else if(kind==24.||kind==5.||kind==27.){
-    glow=kind==5.?.89:1.;
+    glow=kind==5.?.89+.11*cycle.z:1.;
     c*=1.17+marks*.31;
     if(kind==27.)c*=.48+.72*step(.08,sin(time*5.3));
   }else if(kind==18.||kind==25.){
@@ -182,7 +183,7 @@ void main(){
     vec3 tangent=abs(n.y)>.88?vec3(1.,0.,0.):normalize(vec3(-n.z,0.,n.x));
     vec3 colour=portalSky(p,normalize(n+tangent*(pane-.5)*.035));
     float tint=kind==34.?.68:kind==49.?.59:kind==30.?.42:.37;
-    c=mix(c*(.94+.093*pane)+grain.a*.029,colour,tint+.15*face+.16*falloff);
+    c=mix(c*(.94+.093*pane)*(1.-.5*cycle.z)+grain.a*.029,colour,tint+.15*face+.16*falloff);
     c+=vec3(.097,.13,.161)*falloff;
     glow=.46;
   }else if(kind==${foliage}.||kind==${blossom}.){
@@ -194,7 +195,7 @@ void main(){
     float stain=noise(uv*vec2(2.4,.51))+.42*grain.a;
     c=mix(c,vec3(.54,.236,.109),near*dull*smoothstep(.66,.86,stain));
     c*=1.+marks*.82+rib*near;
-    c+=vec3(1.,.75,.52)*pow(max(0.,dot(ray,sun)),34.)*(1.-dull);
+    c+=skyGlint(ray,34.)*(1.-dull);
   }else if(kind==19.||kind==9.){
     c*=.49+marks+.5*smoothstep(.02,.42,fract(uv.y*6.7));
   }else if(kind==20.||kind==32.){
@@ -244,7 +245,7 @@ void main(){
   }
   float shadeValue=1.-(1.-shade(vPosition))*(1.-sky)*.64;
   float key=(.46+.54*dot(n,sun))*shadeValue;
-  vec3 lit=sunlight(c,key);
+  vec3 lit=litSurface(c,key,p);
   float street=1.-smoothstep(9.,37.,vPosition.y);
   float sheen=.5+.5*sin(.157*uv.x+cos(p.z*.24));
   vec3 bounce=mix(vec3(.07,.61,.72),vec3(.9,.11,.38),sheen);

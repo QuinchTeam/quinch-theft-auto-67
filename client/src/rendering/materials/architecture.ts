@@ -88,7 +88,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       float rim=pow(1.-min(1.,abs(dot(normalize(cameraPosition-p),n))),3.);
       // One lit pixel in sixteen head-on keeps the street displays clear.
       screenGlass(.063,rim,grain);
-      col=mix(col,portalSky(p,n),.61+.23*rim)+vec3(.07,.12,.17)*rim;
+      col=mix(col*(1.-.61*cycle.z),portalSky(p,n),.61+.23*rim)+vec3(.07,.12,.17)*rim;
       glow=.56;
     } else if (kind==${tile}. || kind==${masonry}.) {
       bool roof = kind==${tile}.;
@@ -103,10 +103,13 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       float knot = noise(pixel * vec2(13.,2.));
       col *= .9+close*(.22*knot+.14*grain);
     } else if(kind==${glass}.) {
+      vec3 ray=reflect(normalize(p-cameraPosition),n);
       col += vec3(.14,.22,.24)*smoothstep(.70,.84,fract((uv.y-uv.x*.62)*1.25))*close;
-      col += vec3(.08,.12,.13)*max(0.,reflect(normalize(p-cameraPosition),n).y);
+      col += vec3(.08,.12,.13)*max(0.,ray.y);
+      col=mix(col,skyReflection(col,ray),.46);
     } else if(kind==${light}.) {
-      glow = .82;
+      glow=.82+.18*cycle.z;
+      col*=1.+.16*cycle.z;
     } else if(kind==6.) {
       float rib=.5+.5*sin(uv.x*34.);
       float seam=step(.942,fract(uv.x*1.12));
@@ -148,7 +151,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     } else if(kind==21.||kind==26.){
       if(dot(n,cameraPosition-p)<0.)discard;
       col=texture2D(metroSigns,uv,-.5).rgb;
-      glow=kind==26.?.24:.72;
+      glow=kind==26.?.24:mix(.72,.94,cycle.z);
     } else if(kind==22.||kind==23.){
       // Glass reflects the sky and the broken silhouette of the far street.
       // The mullions stay locked to each façade while reflections follow the eye.
@@ -165,7 +168,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       float block=floor(reflected.x*1.57);
       float facade=hash(vec2(block,9.));
       float silhouette=1.-smoothstep(.02,.075,ray.y+clamp((p.y-32.)/260.,-.2,.83)-facade*.46);
-      blue=mix(blue,vec3(.085,.156,.22)+facade*vec3(.22,.28,.29),silhouette*.88);
+      blue=mix(skyReflection(blue,ray),(vec3(.085,.156,.22)+facade*vec3(.22,.28,.29))*(1.-.68*cycle.z),silhouette*.88);
       float rim=pow(1.-abs(dot(n,view)),2.);
       col=mix(col,blue,.41+.315*rim);
       // Resolve window frames by their size on screen. A telescope can see
@@ -179,7 +182,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       vec2 frame=visible*smoothstep(beam-width,beam+width,line);
       float spandrel=smoothstep(.76-width.y,.76+width.y,fract(cell.y));
       col*=1.-.41*max(frame.x,frame.y)-.16*visible.y*spandrel;
-      col+=vec3(.96,.84,.63)*pow(max(0.,dot(ray,sun)),140.)*.69;
+      col+=skyGlint(ray,140.)*.69;
       if(kind==23.)col*=.77;
       glow=.4;
     } else if(kind==24.){
@@ -206,25 +209,25 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     } else if(kind==33.){
       // Ceramic vehicle paint with a broad highlight along the shoulder.
       vec3 ray=reflect(normalize(p-cameraPosition),n);
-      float glint=pow(max(0.,dot(ray,sun)),28.);
-      col+=.28*pow(1.-abs(dot(n,normalize(p-cameraPosition))),2.)+.47*glint;
-      glow=.26;
+      float rim=pow(1.-abs(dot(n,normalize(p-cameraPosition))),2.);
+      col+=.28*rim*skyReflection(vec3(1.),ray)+.47*skyGlint(ray,28.);
+      glow=mix(.26,.08,cycle.z);
     } else if(kind==34.){
       vec3 ray=reflect(normalize(p-cameraPosition),n);
       float shine=smoothstep(.02,.21,ray.y);
       col*=.78+.36*shine+.20*close*grain;
-      col+=.24*pow(abs(dot(ray,sun)),9.)+.12*exp(-abs(ray.y)*12.);
+      col+=.24*skyGlint(ray,9.)+.12*exp(-abs(ray.y)*12.);
       glow=.31;
     } else if(kind==11. || kind==17.) {
       if(dot(n,cameraPosition-p)<0.) discard;
       col=texture2D(signMap,uv).rgb;
-      glow=.34;
+      glow=mix(.34,.86,cycle.z);
     } else {
       col *= .98+close*(.12*grain+.065*(noise(pixel*1.8)-.4));
     }
     float lux=.21+.58*smoothstep(-.28,.34,dot(n,sun))+.21*smoothstep(.41,.92,dot(n,sun));
     float shadow=mix(1.,shade(p),.33*close);
-    vec3 lit=sunlight(col, lux*shadow);
+    vec3 lit=litSurface(col,lux*shadow,p);
     float underfoot=abs(p.y-hero.y)<.34 && n.y>.55 ? contact(p) : 1.;
     gl_FragColor=vec4(mist(mix(lit,col,glow)*underfoot,p),1.);
   }

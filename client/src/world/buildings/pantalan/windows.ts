@@ -1,5 +1,6 @@
 import type { Building } from "../../../../../shared/terrain.js"
 import { concrete, woven, glass, light, metal, planks, sawali, type Frame } from "../../../rendering/frame.js"
+import { patterns, roomWindow } from "../../../rendering/materials/fenestration.js"
 import { cane, gold } from "../../palettes/pantalan.js"
 import { hoop } from "../../props/crafts.js"
 import { charcoal, ivory, timber } from "../../props/household.js"
@@ -31,6 +32,8 @@ export function opening(
   w: number,
   h: number,
   detail: boolean,
+  unit: number,
+  level: number,
 ) {
   const a = w / 2
   const b = h / 2
@@ -86,7 +89,7 @@ export function opening(
     return
   }
   if (style === "ribbon") {
-    f.panel(x, y + 0.15, -0.052, w + 0.07, h * 0.74, 0x315e69, glass)
+    roomWindow(f, x, y + 0.15, -0.052, w + 0.07, h * 0.74, 0x315e69, unit, level, patterns.ribbon)
     f.box(x, y + h * 0.8 + 0.16, -0.175, w + 0.287, 0.156, 0.475, ivory, concrete)
     if (detail) {
       f.box(x, y + 0.045, -0.129, w + 0.25, 0.136, 0.274, p.trim, concrete)
@@ -96,15 +99,9 @@ export function opening(
     return
   }
   f.panel(x, y - 0.09, -0.038, w + 0.2, h + 0.18, p.wood)
-  f.panel(
-    x,
-    y,
-    -0.064,
-    w,
-    h,
-    style === "workshop" ? 0x396061 : 0x263b3c,
-    style === "workshop" ? glass : planks,
-  )
+  if (style === "braced") f.panel(x, y, -0.064, w, h, 0x263b3c, planks)
+  else if (style === "workshop") roomWindow(f, x, y, -0.064, w, h, 0x396061, unit, level, patterns.mill)
+  else roomWindow(f, x, y, -0.064, w, h, 0x263b3c, unit, level)
   if (!detail) return
   f.box(x, y - 0.14, -0.142, w + 0.26, 0.125, 0.33, p.wood)
   for (const s of [-1, 1]) f.box(x + s * (a + 0.036), y, -0.077, 0.074, h + 0.07, 0.17, p.wood)
@@ -167,7 +164,6 @@ export function opening(
       break
     }
     case "sun": {
-      f.panel(x, y, -0.076, w, h, 0x4c6d89, glass)
       f.panel(x, y, -0.088, w, 0.12, ivory)
       const r = Math.min(a, b) * 0.6
       for (let i = 0; i <= 6; i++) {

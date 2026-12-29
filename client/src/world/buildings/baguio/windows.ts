@@ -1,7 +1,7 @@
 import type { Property } from "../../../../../shared/baguio/city.js"
 import { Frame, light, planks, wood, woven } from "../../../rendering/frame.js"
 import type { Detail } from "../../../rendering/lod.js"
-import { displayGlass, glazingCoordinates, patterns } from "../../../rendering/materials/fenestration.js"
+import { displayGlass, patterns, roomWindow } from "../../../rendering/materials/fenestration.js"
 import { beam, brass, cream, iron } from "../../props/fixtures.js"
 import { mug, painting, stock } from "../../props/merchandise.js"
 
@@ -22,17 +22,7 @@ export function roomPane(
   home = true,
 ) {
   const skin = home ? patterns.home : patterns.crystal
-  const first = f.g.colors.length
-  f.panel(x, y, z, w, h, tint, skin.kind)
-  glazingCoordinates(
-    f,
-    first,
-    tint,
-    (seed % 29) + (1 - skin.width) / 2,
-    Math.floor(y / 3) + skin.centre - skin.height / 2,
-    skin.width,
-    skin.height,
-  )
+  roomWindow(f, x, y, z, w, h, tint, seed % 29, Math.floor(y / 3), skin)
 }
 
 function livingRoom(f: Frame, x: number, y: number, w: number, h: number, seed: number) {

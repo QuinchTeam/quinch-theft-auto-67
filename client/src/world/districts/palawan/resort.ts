@@ -4,6 +4,7 @@ import {
 import { resort } from "../../../../../shared/palawan/survey.js"
 import { Frame, fabric, glass, light, metal, planks, sawali, tile, woven } from "../../../rendering/frame.js"
 import type { Detail } from "../../../rendering/lod.js"
+import { glazingCoordinates, patterns } from "../../../rendering/materials/fenestration.js"
 import { TAU } from "../../../rendering/geometry.js"
 import type { RegionalSite } from "../../sites.js"
 import { fan, vine } from "../../vegetation/foliage.js"
@@ -18,11 +19,16 @@ function wing(b: (typeof guestWings)[number], d: Detail) {
     const { width: w, depth, floors, rooms } = b
     const tall = floors * floorRise, pitch = w / rooms, front = depth / 2
     f.box(0, -0.5, 0, w - 0.04, tall + 0.5, depth, pearl, 0)
-    f.box(0, 0, front + 0.02, w - 0.6, tall - 0.1, 0.11, 0x325454, glass)
+    // Keep the night light map aligned with the real balcony dividers.
+    for (const side of [0, 2]) {
+      const face = new Frame(f.g, side, front + 0.075)
+      const first = f.g.colors.length, tint = side ? 0x325454 : 0x527573
+      face.panel(0, 0, 0, w - 0.04, tall, tint, patterns.balcony.kind)
+      glazingCoordinates(face, first, tint, b.x < 0 ? 0 : rooms, 0, rooms, floors)
+    }
     for (let i = 0; i < floors; i++) {
       const y = i * floorRise
       f.box(0, y + floorRise - 0.2, front + 1.14, w, 0.2, 2.28, pearl, 0)
-      f.box(0, y + 0.1, -front - 0.02, w - 0.7, 2.61, 0.09, 0x527573, glass)
       if (!d) continue
       f.box(0, y + floorRise - 0.34, front + 2, w, 0.145, 0.22, teak)
       f.box(0, y + 1.07, front + 2.16, w, 0.078, 0.098, rattan)

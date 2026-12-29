@@ -5,7 +5,6 @@ import {
   Frame,
   concrete,
   glass,
-  jalousie,
   light,
   masonry,
   metal,
@@ -17,6 +16,7 @@ import {
   wood,
 } from "../../../rendering/frame.js"
 import { Geometry } from "../../../rendering/geometry.js"
+import { patterns, roomWindow } from "../../../rendering/materials/fenestration.js"
 import {
   chair,
   charcoal,
@@ -79,10 +79,12 @@ function windowBay(
   c: Finish,
   r: Random,
   detail: boolean,
+  unit: number,
+  level: number,
 ) {
-  const lit = r() < 0.11
+  const slatted = r() >= 0.11
   f.panel(x, y - 0.104, -0.038, w + 0.196, h + 0.2, charcoal)
-  f.panel(x, y, -0.061, w, h, lit ? 0xfcd28a : c.window, lit ? light : jalousie)
+  roomWindow(f, x, y, -0.061, w, h, c.window, unit, level, slatted ? patterns.shutters : patterns.home)
   if (!detail) return
   const frame = r() < 0.53 ? c.edge : charcoal
   f.box(x, y - 0.16, -0.132, w + 0.34, 0.132, 0.31, frame, concrete)
@@ -103,7 +105,7 @@ function windowBay(
         charcoal,
       )
   } else if (r() < 0.29) condenser(f, x, y - 0.86)
-  if (!lit && r() < 0.3) f.panel(x - w * 0.32, y, -0.071, w * 0.295, h, c.paint)
+  if (slatted && r() < 0.3) f.panel(x - w * 0.32, y, -0.071, w * 0.295, h, c.paint)
 }
 
 function door(f: Frame, x: number, y: number, c: Finish, detail: boolean) {
@@ -216,9 +218,10 @@ function facade(g: Geometry, b: Building, c: Finish, side: number, level: number
       shadeRoof(f, 0, 3.09, Math.min(w - 0.35, 4.7), 1.38, c.roof, false)
     if (b.kind === "chapel") sign(f, 28, 0, 3.39, -0.192, 3.43, 1.08)
   }
+  const firstRoom = (b.seed % 29) + side * 5
   if (!level && side === 2 && backDeck(b)) {
     door(f, 0, 0.233, c, detail)
-    if (w > 5.2) windowBay(f, -w * 0.315, 1.273, 1.08, 1.09, c, r, detail)
+    if (w > 5.2) windowBay(f, -w * 0.315, 1.273, 1.08, 1.09, c, r, detail, firstRoom, level)
     return
   }
   const bays =
@@ -238,8 +241,8 @@ function facade(g: Geometry, b: Building, c: Finish, side: number, level: number
     const width = Math.min(bay * 0.64, b.river ? 1.4 : 2.46)
     if (side !== 0 && r() < 0.13) continue
     const height = b.river ? 1.19 : 1.62
-    if (style) opening(f, style, c, x, floor + 0.82, width, height, detail)
-    else windowBay(f, x, floor + 0.82, width, height, c, r, detail)
+    if (style) opening(f, style, c, x, floor + 0.82, width, height, detail, firstRoom + j, level)
+    else windowBay(f, x, floor + 0.82, width, height, c, r, detail, firstRoom + j, level)
   }
   if (!detail) {
     if (balcony) {
@@ -669,14 +672,16 @@ export function houseGeometry(b: Building, detail: boolean, distant = false) {
         const span = side % 2 ? d : w
         const count = span > 7 ? 2 : 1
         for (let i = 0; i < count; i++) {
-          const tint = (b.seed + level * 19 + side * 3 + i) % 13 === 2 ? 0xffdb92 : c.window
-          wall.panel(
+          roomWindow(
+            wall,
             mid + span * (i - (count - 1) / 2) * 0.46,
             level * b.floor + 1.16,
             -0.13,
             Math.min(2.03, span * 0.31),
             1.61,
-            tint,
+            c.window,
+            (b.seed % 29) + side * 5 + i,
+            level,
           )
         }
       }

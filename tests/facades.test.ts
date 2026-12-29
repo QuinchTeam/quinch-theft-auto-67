@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { Frame } from "../client/src/rendering/frame.js"
 import { Geometry } from "../client/src/rendering/geometry.js"
+import { roomWindow } from "../client/src/rendering/materials/fenestration.js"
 import { tilePixels } from "../client/src/rendering/pixels.js"
 import { shell } from "../client/src/world/districts/metro/cladding.js"
 import { closeGeometry, closeups } from "../client/src/world/districts/metro/closeups.js"
@@ -12,10 +13,12 @@ import { serviceWalls } from "../client/src/world/districts/metro/servicewalls.j
 import { boards } from "../client/src/world/districts/metro/signs.js"
 import { towerCloseup } from "../client/src/world/districts/metro/towers.js"
 import { finishPixels } from "../client/src/world/districts/metro/weathering.js"
+import { hotelSites } from "../client/src/world/districts/palawan/resort.js"
 import { checkMesh } from "../scripts/assets/mesh.js"
 import { manilaLots } from "../shared/metro/blocks.js"
 import { door, stack, stackFootprint } from "../shared/metro/interiors.js"
 import { condoNames } from "../shared/metro/residences.js"
+import { guestWings } from "../shared/palawan/resort.js"
 import { lotDistance, plot, worldPoint } from "../shared/plots.js"
 
 test("Metro tower supports follow every rendered setback, including the rounded corners", () => {
@@ -72,6 +75,40 @@ test("Metro facade apertures preserve whole panes and exact paint colours on the
       assert.equal(floats[4 * i + 1] * 256, v)
       assert.equal(floats[4 * i + 2] * 16777216, paint)
       assert.equal(floats[4 * i + 3], skin.kind)
+    }
+  }
+})
+
+test("a framed pane keeps a single room address across its entire surface", () => {
+  for (const skin of Object.values(patterns)) {
+    const g = new Geometry()
+    roomWindow(new Frame(g, 1), 4, 2, -0.06, 2, 1.5, 0x346087, 19, 3, skin)
+    const colors = new Float32Array(g.colors)
+    assert.equal(colors.length, 16)
+    for (let i = 0; i < colors.length; i += 4) {
+      assert.equal(Math.floor(colors[i] * 256), 19)
+      assert.equal(Math.floor(colors[i + 1] * 256), 3)
+      assert.equal(colors[i + 3], skin.kind)
+    }
+  }
+})
+
+test("both sides of every Palawan wing keep the same guest room light map at each detail level", () => {
+  for (const [i, wing] of guestWings.entries()) {
+    const hotel = hotelSites[i + 1]
+    const panes = ([0, 1, 2] as const).map((detail) => {
+      const { colors } = hotel.model(detail)
+      const corners = []
+      for (let j = 0; j < colors.length; j += 4)
+        if (colors[j + 3] === patterns.balcony.kind) corners.push([colors[j] * 256, colors[j + 1] * 256])
+      return corners
+    })
+    assert.deepEqual(panes[1], panes[0])
+    assert.deepEqual(panes[2], panes[0])
+    assert.equal(panes[0].length, 8)
+    for (const start of [0, 4]) {
+      const [u, v] = panes[0][start]
+      assert.deepEqual(panes[0][start + 2], [u + wing.rooms, v + wing.floors])
     }
   }
 })

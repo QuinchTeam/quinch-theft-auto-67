@@ -1,6 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene.js"
 import { common, shader, vertex } from "../../rendering/shaders.js"
 import { surface } from "../../rendering/lighting.js"
+import { glassReflections } from "../../rendering/materials/fenestration.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../rendering/pixels.js"
 import { columns, rows } from "./kit.js"
 import { lettering } from "./signs.js"
@@ -31,6 +32,7 @@ export function bayMaterial(scene: Scene) {
   `,
     common +
       surface +
+      glassReflections +
       pixelProjection +
       `
     varying vec3 vLocal;
@@ -49,7 +51,7 @@ export function bayMaterial(scene: Scene) {
       float close=1.-smoothstep(25.,118.,length(cameraPosition-p));
       float kind=floor(vColor.a+.5);
       float grain=dot(speck,vec4(.54,.31,.19,.14));
-      float sheen=pow(max(0.,dot(ray,sun)),18.);
+      vec3 sheen=skyGlint(ray,18.);
       float side=1.-abs(dot(eye,n));
       float fine=grain*close;
       vec3 color=vColor.rgb;
@@ -74,8 +76,9 @@ export function bayMaterial(scene: Scene) {
         float spill=pow(abs(cos(pos.x*.15)*cos(pos.y*.198)),4.);
         bounce*=.956+.09*spill;
         bounce+=vec3(-.19,.07,.19)*aquariumGlow;
+        bounce+=cycle.z*(vec3(.12,.025,-.1)*spill-vec3(.035,.052,.074));
       }
-      vec3 illumination=mix(sunlight(vec3(1.),.12+.88*smoothstep(-.59,1.,dot(n,sun))),bounce,indoor);
+      float direct=.12+.88*smoothstep(-.59,1.,dot(n,sun));
       float glow=0.;
       if(kind>=30. && kind<33.){
         if(dot(eye,n)<0.)discard;
@@ -84,15 +87,15 @@ export function bayMaterial(scene: Scene) {
       } else if(kind==20. || kind==28.) {
         float fresnel=side*side;
         float reflection=smoothstep(-.33,.56,ray.y);
-        vec3 skyGlass=mix(vec3(.11,.255,.35),vec3(.79,.91,1.),reflection);
+        vec3 skyGlass=skyReflection(mix(vec3(.11,.255,.35),vec3(.79,.91,1.),reflection),ray);
         float stripe=1.-smoothstep(.06,.21,abs(fract(ray.y*2.7+ray.x*.65)-.5));
         if(kind==28.) {
           vec2 panel=abs(fract(q*vec2(2.1,3.))-.5);
           color=mix(color,skyGlass,.17+.33*fresnel);
           color+=.22*close*smoothstep(.43,.49,max(panel.x,panel.y));
-        } else color=mix(color,skyGlass,.25+.53*fresnel)+.13*stripe;
+        } else color=mix(color,skyGlass,.25+.53*fresnel)+.13*stripe*(1.-.74*cycle.z);
         color+=sheen*.45;
-        glow=.56;
+        glow=.56*(1.-.73*cycle.z*step(27.5,kind));
       } else if(kind==18. || kind==19. || kind==4. || kind==27.) {
         vec2 tile=floor(q*.68);
         vec2 joint=abs(fract(q*.68)-.5);
@@ -170,7 +173,8 @@ export function bayMaterial(scene: Scene) {
       } else if(kind==24.||kind==35.) {
         color*=.83+.22*noise(q*3.6)+.35*fine+.085*speck.a;
       } else color*=1.+.062*fine;
-      color*=mix(illumination,vec3(1.),glow);
+      vec3 lit=indoor>.5?color*bounce:litSurface(color,direct,p);
+      color=mix(lit,color,glow);
       if(n.y>.35)color*=contact(p);
       gl_FragColor=vec4(mist(color,vPosition),1.);
     }
@@ -200,6 +204,7 @@ export function bayMaterial(scene: Scene) {
     }
   `,
     common +
+      glassReflections +
       `
     varying vec3 vNormal;
     varying vec3 vPosition;
@@ -212,7 +217,7 @@ export function bayMaterial(scene: Scene) {
       vec3 sky=mix(vec3(.09,.235,.32),vec3(.69,.90,1.),smoothstep(-.27,.54,ray.y));
       float stripe=1.-smoothstep(.04,.19,abs(fract(ray.y*3.+ray.x*.45)-.5));
       float farPlane=smoothstep(27.,150.,length(cameraPosition-vPosition));
-      vec3 pane=mix(vColor.rgb,sky,.75)+.22*stripe+.67*pow(max(0.,dot(ray,sun)),45.);
+      vec3 pane=mix(vColor.rgb,skyReflection(sky,ray),.75)+.22*stripe*(1.-.72*cycle.z)+.67*skyGlint(ray,45.);
       gl_FragColor=vec4(mist(pane,vPosition),min(.87,.12+.11*stripe+.42*fresnel+.42*farPlane));
     }
   `,

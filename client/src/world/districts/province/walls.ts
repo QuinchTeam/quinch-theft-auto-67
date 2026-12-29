@@ -14,6 +14,7 @@ import {
   wood,
 } from "../../../rendering/frame.js"
 import { Geometry, type XYZ } from "../../../rendering/geometry.js"
+import { roomWindow } from "../../../rendering/materials/fenestration.js"
 import type { Detail } from "../../../rendering/lod.js"
 import { arch, at } from "../../props/fixtures.js"
 
@@ -67,9 +68,12 @@ function bay(f: Frame, m: Model, x: number, w: number, id: number) {
   const span = Math.min(w * 0.69, chapel ? 1.37 : native ? 1.55 : 2.051)
   const pier = (w - span) / 2
   const tone = chapel ? [0x428b9a, 0xa84c3e, 0xd29645][id % 3] : raised ? 0x86a3a1 : 0x39565c
+  const home = !chapel && m.kind !== "bodega"
+  const room = (m.seed % 29) + id
   if (detail < 2) {
     f.box(x, 0, 0, w, height, 0.18, tint, finish)
-    f.panel(x, sill, -0.099, span, opening, tone, glass)
+    if (home) roomWindow(f, x, sill, -0.099, span, opening, tone, room, 0)
+    else f.panel(x, sill, -0.099, span, opening, tone, glass)
     if (detail) {
       f.box(x, sill - 0.095, -0.098, span + 0.18, 0.112, 0.286, trim)
       f.panel(x, sill, -0.124, 0.093, opening, trim)
@@ -91,7 +95,8 @@ function bay(f: Frame, m: Model, x: number, w: number, id: number) {
   f.box(x, 0, 0, w, sill, 0.18, base, native || raised ? finish : concrete)
   f.box(x, lintel, 0, w, height - lintel, 0.18, tint, finish)
   for (const side of [-1, 1]) f.box(x + (side * (w - pier)) / 2, sill, 0, pier, opening, 0.18, tint, finish)
-  f.box(x, sill, 0.027, span, opening, 0.029, tone, m.kind === "bodega" ? jalousie : glass)
+  if (home) roomWindow(f, x, sill, 0.0125, span, opening, tone, room, 0)
+  else f.box(x, sill, 0.027, span, opening, 0.029, tone, m.kind === "bodega" ? jalousie : glass)
   f.box(x, sill - 0.091, -0.06, span + 0.23, 0.133, 0.405, trim)
   f.box(x, lintel - 0.05, -0.06, span + 0.21, 0.114, 0.295, trim)
   for (const dx of [-0.5, 0, 0.5]) f.box(x + dx * span, sill, 0, dx ? 0.103 : 0.071, opening, 0.211, trim)
@@ -167,7 +172,11 @@ export function walls(g: Geometry, m: Model) {
     const f = new Frame(g)
     f.box(x, floor, mid, w, height, d, m.tint, m.finish)
     f.panel(x, floor, z - 0.021, m.door, m.lintel, shadow)
-    for (const side of [-1, 1]) f.panel(x + side * w * 0.338, floor + 0.98, z - 0.018, 1.47, 1.12, shadow)
+    for (const side of [-1, 1]) {
+      const u = x + side * w * 0.338
+      if (m.chapel || m.kind === "bodega") f.panel(u, floor + 0.98, z - 0.018, 1.47, 1.12, shadow)
+      else roomWindow(f, u, floor + 0.98, z - 0.018, 1.47, 1.12, shadow, (m.seed % 29) + (side < 0 ? 1 : 2), 0)
+    }
     return
   }
   at(g, x, floor, z, 0, (f) => front(f, m))

@@ -5,6 +5,7 @@ import { flyoverHeight } from "../../../shared/metro/transit.js"
 import { Geometry, TAU, type XYZ } from "../rendering/geometry.js"
 import { Frame, light, plaster } from "../rendering/frame.js"
 import { common, shader, vertex } from "../rendering/shaders.js"
+import { glassReflections } from "../rendering/materials/fenestration.js"
 import { board } from "../world/props/signs/bgc.js"
 import { ink, marble } from "../world/palettes/bgc.js"
 import { boatModel, floatBoat } from "./boats.js"
@@ -81,7 +82,7 @@ function body(g: Geometry, panes: Geometry, tint: number) {
   f.box(0, 0.918, -2.01, 1.73, 0.062, 0.247, ink, plaster)
   for (const s of [-1, 1]) {
     f.box(s * 0.59, 0.546, 2.291, 0.386, 0.134, 0.031, 0xf8f9ec, light)
-    f.box(s * 0.58, 0.636, -2.345, 0.447, 0.129, 0.047, 0xa32632)
+    f.box(s * 0.58, 0.636, -2.345, 0.447, 0.129, 0.047, 0xa32632, light)
     f.box(s * 0.784, 0.345, 2.29, 0.13, 0.1, 0.039, 0xffb244, light)
     f.box(s * 0.66, 0.194, -2.345, 0.213, 0.141, 0.084, chrome)
     f.box(s * 0.931, 0.266, 0, 0.077, 0.113, 2.28, ink, plaster)
@@ -226,7 +227,7 @@ export function createCars(m: Material) {
       vNormal = normalize(mat3(world) * normal);
       gl_Position = viewProjection * p;
     }
-  `, common + `
+  `, common + glassReflections + `
     varying vec3 vPosition;
     varying vec3 vNormal;
     void main() {
@@ -235,7 +236,8 @@ export function createCars(m: Material) {
       if (side <= 0.) discard;
       float sheen = pow(1. - side, 3.);
       vec3 reflected = mix(vec3(.12,.29,.38), vec3(.58,.81,.93), sheen);
-      gl_FragColor = vec4(reflected, .13 + .31 * sheen);
+      vec3 ray = reflect(-eye, normalize(vNormal));
+      gl_FragColor = vec4(skyReflection(reflected, ray) + .43 * skyGlint(ray, 56.), .13 + .31 * sheen);
     }
   `)
   tint.alpha = 0.25
