@@ -44,7 +44,8 @@ import { mountScene, type WorldScene } from "../scene.js"
 import type { LoadingStage } from "./WorldLoading.js"
 import { bindGame, type ChatMode, type GameOverlay } from "../input/bindings.js"
 import type { WheelState } from "../input/weapon-wheel.js"
-import { Chat } from "./Chat.js"
+import { Chat, Microphone } from "./Chat.js"
+import { connectVoice, type MicState } from "../voice/index.js"
 import { BattleHud } from "./BattleHud.js"
 import { BossHud, BossOptions } from "./BossHud.js"
 import { bossKinds, bossSpecs } from "../../../shared/bosses.js"
@@ -173,6 +174,9 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const sightings = useRef<BeaconView[]>([])
   const map = useRef<HTMLCanvasElement>(null)
   const controls = useRef<ReturnType<typeof bindGame> | null>(null)
+  const voice = useRef<ReturnType<typeof connectVoice> | null>(null)
+  const [mic, setMic] = useState<MicState>("muted")
+  const toggleMic = useCallback(() => void voice.current?.toggle(), [])
   const writeChat = useCallback(() => controls.current?.writeChat(), [])
   const closeChat = useCallback(() => controls.current?.finishChat(), [])
   const [names, setNames] = useState<string[]>([])
@@ -347,6 +351,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     update()
     room.onStateChange(update)
     const removeNotice = room.onMessage("notice", (message: string) => setNotice(message))
+    voice.current = connectVoice(room, setMic)
     async function progress(stage: LoadingStage) {
       onStage(stage)
       // Yield through paint so the label changes before the next CPU-heavy builder.
@@ -376,6 +381,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         setChat,
         setWheel,
         setSniperZoom,
+        toggleMic,
       )
       onStage()
     }
@@ -390,11 +396,13 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       document.removeEventListener("fullscreenchange", sync)
       room.onStateChange.remove(update)
       removeNotice()
+      voice.current?.dispose()
+      voice.current = null
       controls.current?.dispose()
       controls.current = null
       lifetime.abort()
     }
-  }, [room, onStage, onError])
+  }, [room, onStage, onError, toggleMic])
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -404,6 +412,8 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     }
   }
   async function leave() {
+    voice.current?.dispose()
+    voice.current = null
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
     await room.leave()
   }
@@ -417,7 +427,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     <section className={overlay ? "game paused" : chat ? "game chat-active" : "game"} aria-label={WORLD_NAME} inert={loading}>
       <canvas ref={canvas} className="world-view" tabIndex={-1} aria-label="Shared 3D world" />
       <div className="player-names" ref={labels} />
-      <Chat room={room} mode={chat} write={writeChat} close={closeChat} />
+      <Chat room={room} mode={chat} write={writeChat} close={closeChat} mic={mic} toggleMic={toggleMic} />
       <aside
         className={expanded ? "atlas expanded city-guide" : "atlas"}
         role={expanded ? "dialog" : undefined}
@@ -874,6 +884,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                 <Gem />
                 Runes
               </button>
+              <Microphone mic={mic} toggleMic={toggleMic} menu />
               <button disabled={!document.fullscreenEnabled} onClick={toggleFullscreen}>
                 {fullscreen ? <Minimize /> : <Maximize />}
                 {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}

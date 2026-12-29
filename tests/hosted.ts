@@ -9,6 +9,7 @@ import { unstable_dev } from "wrangler"
 import type { WorldState } from "../server/state.js"
 import { damage, type BattleEvent, type BeaconView } from "../shared/battle.js"
 import type { RuneLoadout } from "../shared/runes.js"
+import { voiceSamples, type VoiceFrame } from "../shared/voice.js"
 
 async function eventually(check: () => boolean | Promise<boolean>) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -96,6 +97,12 @@ export async function checkWorker(databaseUrl: string) {
       await eventually(() => one.state.players.get(two.sessionId)?.character === "Deniel")
       await eventually(() => [...two.state.chat.values()].some((line) =>
         line.kind === "message" && line.name === "Luna" && line.text === "Meet by the fire"))
+      const voices: VoiceFrame[] = []
+      two.onMessage("voice", (frame: VoiceFrame) => voices.push(frame))
+      const samples = new Uint8Array(voiceSamples).fill(37)
+      one.sendBytes("voice", samples)
+      await eventually(() => voices.length > 0)
+      assert.deepEqual(voices, [{ speaker: one.sessionId, samples }])
       const before = one.state.fireLit
       one.send("fire")
       await eventually(() => two.state.fireLit !== before)

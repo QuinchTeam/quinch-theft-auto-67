@@ -31,6 +31,8 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - Hold **V** for three seconds to set a [spawn beacon](docs/battle.md#set-a-spawn-point). It heals you at **250 HP per second** within six metres. Press **B** on foot to return. Avoid damage for **1.5 seconds** to complete the teleport.
 - Press **Enter** to chat with everyone on the island. Press it again to send, or leave the field empty to close. **Esc** cancels a draft. Hold **Alt** to release the pointer and scroll the top-right feed. On touchscreens, tap **Chat**.
 - Messages can contain up to 180 characters. The feed keeps the last 60 messages, kills, joins, departures and kicks combined. It clears when the last player leaves.
+- Press **T** or tap the microphone beside **Chat** to talk or mute yourself. You start muted on every visit. You can still hear others if you deny microphone access. Switching tabs mutes your mic.
+- Everyone within 3 metres hears you at full volume. Voices fade with distance and cut off at 32 metres, even between floors. Dive underwater and your voice turns into a muffled gurgle.
 - You can watch a full day from one spot. The server warns after 20½ minutes of inactivity and disconnects after 21 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
 - Open **M** and pin the nearest available car. Press **F** to drive or join a stopped car as one of three passengers. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. Press **F** again to exit or request the next stop.
 - Press **F** where **Climb** appears on a building. Hold **W** to pull onto the roof, **S** to descend or **A/D** to move sideways. Press **F** again to let go.

@@ -1,4 +1,5 @@
 import { chatHistory, chatLength, idleTimeoutMs, idleWarningMs, type ChatKind } from "../shared/social.js"
+import { voiceFrameMs, voiceSamples } from "../shared/voice.js"
 import { ChatLine, type Player, type WorldState } from "./state.js"
 import type { TravelerSave } from "./store.js"
 
@@ -27,6 +28,7 @@ export class PlayerSession {
   private warned = false
   private chatCreditMs = 4000
   private refill = 0
+  private nextVoice = 0
   kicked = false
 
   constructor(
@@ -61,6 +63,15 @@ export class PlayerSession {
     if (warn === this.warned) return
     this.warned = warn
     return warn ? "warn" : "clear"
+  }
+
+  // Allow a small burst after network jitter, never an accumulated backlog.
+  acceptVoice(samples: Uint8Array, now: number) {
+    if (this.kicked || !(samples instanceof Uint8Array) || samples.length !== voiceSamples) return false
+    if (this.nextVoice > now + 2 * voiceFrameMs) return false
+    this.nextVoice = Math.max(now, this.nextVoice) + voiceFrameMs
+    this.active(now)
+    return true
   }
 
   message(input: unknown, now: number) {

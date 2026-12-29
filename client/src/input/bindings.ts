@@ -21,6 +21,7 @@ export function bindGame(
   showChat: (mode: ChatMode) => void,
   showWheel: (state: WheelState) => void = () => {},
   showSniper: (zoom: number) => void = () => {},
+  toggleMic: () => void = () => {},
 ) {
   const events = new AbortController()
   const { signal } = events
@@ -398,6 +399,11 @@ export function bindGame(
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (key === "t" && (!paused || paused === "menu")) {
+        event.preventDefault()
+        if (!event.repeat) toggleMic()
+        return
+      }
       if (key === "e" && !event.repeat) {
         event.preventDefault()
         menu(paused !== "runes", "runes")

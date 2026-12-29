@@ -1,9 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Crown, LogIn, LogOut, MessageCircle, Send, Swords, UserX } from "lucide-react"
+import { Crown, LogIn, LogOut, MessageCircle, Mic, MicOff, Send, Swords, UserX } from "lucide-react"
 import { chatLength, idleWarningMs } from "../../../shared/social.js"
 import type { ChatLine } from "../../../server/state.js"
 import type { ChatMode } from "../input/bindings.js"
 import type { WorldConnection } from "../network/room.js"
+import type { MicState } from "../voice/index.js"
 import "./chat.css"
 
 const events = {
@@ -42,7 +43,32 @@ function Line({ line }: { line: ChatLine }) {
   )
 }
 
-type Props = {
+type VoiceProps = { mic: MicState; toggleMic: () => void }
+
+export function Microphone({ mic, toggleMic, menu, typing }: VoiceProps & { menu?: boolean; typing?: boolean }) {
+  const live = mic === "live"
+  const pending = mic === "pending"
+  const action = pending ? "Cancel microphone request" : live ? "Mute microphone" : "Unmute microphone"
+  const Icon = live ? Mic : MicOff
+  return (
+    <button
+      type="button"
+      className="mic-toggle"
+      tabIndex={menu ? 0 : -1}
+      aria-label={action}
+      aria-keyshortcuts={typing ? undefined : "T"}
+      title={action}
+      data-mic={mic}
+      onClick={toggleMic}
+    >
+      <Icon aria-hidden="true" />
+      {!menu && !typing && <kbd>T</kbd>}
+      {!typing && (menu ? action : pending ? "Cancel" : live ? "Mic on" : "Muted")}
+    </button>
+  )
+}
+
+type Props = VoiceProps & {
   room: WorldConnection
   mode: ChatMode
   write: () => void
@@ -66,7 +92,7 @@ function IdleWarning() {
   )
 }
 
-export const Chat = memo(function Chat({ room, mode, write, close }: Props) {
+export const Chat = memo(function Chat({ room, mode, write, close, mic, toggleMic }: Props) {
   const [lines, setLines] = useState<[string, ChatLine][]>([])
   const [idle, setIdle] = useState(false)
   const [rejected, setRejected] = useState(false)
@@ -157,19 +183,25 @@ export const Chat = memo(function Chat({ room, mode, write, close }: Props) {
             <button type="submit" aria-label="Send message">
               <Send />
             </button>
+            {(mic === "live" || mic === "pending") && <Microphone mic={mic} toggleMic={toggleMic} typing />}
           </form>
         ) : (
-          <button className="chat-hint" type="button" tabIndex={-1} onClick={write} aria-label="Open chat">
-            <MessageCircle aria-hidden="true" />
-            <span>
-              <kbd>Enter</kbd>{" "}
-            </span>
-            Chat
-            <span>
-              <kbd>Alt</kbd> Scroll
-            </span>
-          </button>
+          <div className="chat-actions">
+            <button className="chat-hint" type="button" tabIndex={-1} onClick={write} aria-label="Open chat">
+              <MessageCircle aria-hidden="true" />
+              <span>
+                <kbd>Enter</kbd>{" "}
+              </span>
+              Chat
+              <span>
+                <kbd>Alt</kbd> Scroll
+              </span>
+            </button>
+            <Microphone mic={mic} toggleMic={toggleMic} />
+          </div>
         )}
+        {mic === "blocked" && <p role="status">Mic blocked. Allow microphone access in site settings.</p>}
+        {mic === "unavailable" && <p role="status">Microphone unavailable. You’re muted.</p>}
       </aside>
       {idle && <IdleWarning />}
     </>

@@ -33,6 +33,7 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Menus, HUD and maps | [ui](../client/src/ui/), [ui/map](../client/src/ui/map/) |
 | Static menu art served at `/assets/ui/` | [client/public/assets/ui](../client/public/assets/ui/) |
 | Account and room connections | [network](../client/src/network/) |
+| Proximity voice chat | [capture and playback](../client/src/voice/), [distance and audio format](../shared/voice.ts), [room relay](../server/room.ts) |
 | Ranged attacks, melee, cover and damage | [actions](../shared/actions.ts), [combat](../server/combat.ts), [sight lines](../server/sight.ts), [weapon controls](weapons.md) |
 | Runes and hit feedback | [guide](runes.md), [paths and stats](../shared/runes.ts), [server rules](../server/runes.ts), [dialog](../client/src/ui/RuneDialog.tsx), [status](../client/src/ui/RuneHud.tsx), [hit tint](../client/src/rendering/hit-flash.ts), [health bars](../client/src/ui/VitalMeter.tsx) |
 | Weapon wheel, Claymore and bombs | [wheel](../client/src/ui/WeaponWheel.tsx), [gesture](../client/src/input/weapon-wheel.ts), [poses](../client/src/animation/heavy-motion.ts), [grenades](../server/grenades.ts) |

@@ -2,6 +2,7 @@ import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
 import { defaultCharacter, defaultSkin, isCharacter, isSkin, readAppearance } from "../shared/characters.js"
 import { idleCloseCode } from "../shared/social.js"
+import { voiceFrameMs, voiceGain, type VoiceFrame } from "../shared/voice.js"
 import { dayTick, tickMs } from "../shared/time.js"
 import { beaconHealth, controlVersion } from "../shared/battle.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
@@ -33,7 +34,8 @@ export function worldRoom(
   return class WorldRoom extends Room<{ state: WorldState; client: Traveler }> {
     state = new WorldState()
     maxClients = PLAYER_LIMIT
-    maxMessagesPerSecond = 45
+    // Preserve the controls budget during continuous speech and short network bursts.
+    maxMessagesPerSecond = 45 + Math.ceil(1000 / voiceFrameMs) + 2
     autoDispose = disposeWhenEmpty
     private sessions = new Map<string, PlayerSession>()
     private loading = new Set<string>()
@@ -110,6 +112,16 @@ export function worldRoom(
       this.onMessage("sightings", ({ sessionId }) => this.battle.refresh(sessionId))
       this.onMessage("activity", ({ sessionId }) => {
         this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
+      })
+      this.onMessageBytes("voice", ({ sessionId }, samples: Uint8Array) => {
+        const speaker = this.state.players.get(sessionId)
+        if (!speaker || !this.sessions.get(sessionId)?.acceptVoice(samples, this.clock.elapsedTime)) return
+        const frame: VoiceFrame = { speaker: sessionId, samples }
+        for (const client of this.clients) {
+          if (client.sessionId === sessionId) continue
+          const listener = this.state.players.get(client.sessionId)
+          if (listener && voiceGain(speaker, listener) > 0) client.send("voice", frame)
+        }
       })
       this.onMessage("chat", (client, input: unknown) => {
         const player = this.state.players.get(client.sessionId)

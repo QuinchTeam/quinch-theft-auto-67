@@ -70,6 +70,7 @@ function game(t: TestContext) {
   let overlay: GameOverlay | null = null
   let wheel: WheelState
   let drawing = false
+  let micToggles = 0
   const controls = bindGame(
     canvas as unknown as HTMLCanvasElement,
     room as unknown as Parameters<typeof bindGame>[1],
@@ -85,6 +86,8 @@ function game(t: TestContext) {
     (state) => {
       wheel = state
     },
+    () => {},
+    () => micToggles++,
   )
   t.after(() => {
     controls.dispose()
@@ -116,8 +119,26 @@ function game(t: TestContext) {
     wheel: () => wheel,
     overlay: () => overlay,
     drawing: () => drawing,
+    micToggles: () => micToggles,
   }
 }
+
+test("T toggles the microphone once during play and never while typing or using browser shortcuts", (t) => {
+  const { key, controls, player, micToggles } = game(t)
+  key("T")
+  for (const flag of ["repeat", "isComposing", "ctrlKey", "metaKey", "altKey"]) {
+    window.dispatchEvent(Object.assign(new Event("keydown"), { key: "t", [flag]: true }))
+  }
+  controls.writeChat()
+  key("t")
+  controls.finishChat()
+  assert.equal(micToggles(), 1)
+  player.car = "car"
+  key("t")
+  controls.menu(true)
+  key("t")
+  assert.equal(micToggles(), 3)
+})
 
 test("the wheel uses the same north-first sectors for a click and a locked flick", (t) => {
   for (const slot of slots)
