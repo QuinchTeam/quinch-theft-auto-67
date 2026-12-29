@@ -18,6 +18,8 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Smokey Mountain rubbish | [rafts and drift cells](../shared/smokey/river.ts), [shared displacement](../server/drift.ts) |
 | Western province, farm roads, rivers and crater lakes | [survey and movement](../shared/province/), [landmarks](../client/src/world/districts/province/), [paving](../client/src/world/terrain/paving/province.ts), [route planner](../client/src/ui/map/province-map.ts) |
 | BGC beach and both banks of the Manila channel | [survey](../shared/waterfront/), [meshes](../client/src/world/districts/waterfront/), [map](../client/src/ui/map/waterfront-map.ts) |
+| Palawan islands, resort, dive passages and mainland piers | [survey and routes](../shared/palawan/), [district meshes](../client/src/world/districts/palawan/), [chart](../client/src/ui/map/palawan-map.ts) |
+| Speedboats, kayaks and swimming | [hull motion](../shared/watercraft.ts), [navigation](../server/watercraft.ts), [boat models](../client/src/vehicles/boats.ts), [strokes](../client/src/animation/swimming.ts) |
 | Skyline estates and Baguio slopes | [parcels](../shared/bgc/parcels.ts), [villas](../client/src/world/districts/bgc/estates.ts), [hillside homes](../shared/baguio/homes.ts), [cliffs](../shared/baguio/coast.ts) |
 | Animated pedestrians, walking paths and shop staff | [city residents](../client/src/world/districts/people.ts), [Metro Manila](../client/src/world/districts/metro/people.ts), [BGC](../client/src/world/districts/bgc/people.ts) |
 | Metro Manila roads, buildings, sewers, bridges and guide | [shared/metro](../shared/metro/), [district meshes](../client/src/world/districts/metro/), [river bridges](../client/src/world/infrastructure/river-bridges.ts), [guide](../client/src/ui/map/manila-map.ts) |
@@ -64,6 +66,8 @@ The [terrain grid](../client/src/world/terrain/grid.ts) uses any completed worke
 
 For a rock, beach find or water lily, add its kind to [Scenery](../client/src/world/terrain/scenery.ts). Register its seeded placements and builder in [landmarks.ts](../client/src/world/landmarks.ts). Use the tree detail levels and declare a triangle budget for each in [landscape.ts](../scripts/assets/landscape.ts). A zero budget means the object must disappear at that distance. Meadow patches have separate distance limits.
 
+[Reef patches](../client/src/world/water/reef.ts) sample the rendered bed in 16 m squares around the player. Add submerged models to [marine.ts](../client/src/world/water/marine.ts). Keep each patch’s seed stable across detail levels. Depth and shelter select marine life or river stones. The Smokey and Manila runoff surveys also allow submerged litter. [The seabed audit](../scripts/assets/reef.ts) checks repeatable placement, materials and triangle counts for four sample habitats.
+
 Use the shared [elevation survey](../shared/terrain.ts) for changes that affect footing, wheels or plant roots. [Erosion](../shared/erosion.ts) adds small undulations in pasture and deeper channels in the highlands. The survey preserves level building sites, cuts [paddy beds and banks](../shared/province/terraces.ts) and raises [roadbeds](../shared/roadbed.ts). [Rock weathering](../client/src/world/terrain/geology.ts) follows the exposed face even on near-vertical cuts.
 
 The [road painter](../client/src/world/terrain/paving/detail.ts) redraws nearby pavement from the district surveys in a 192 m square around the camera. Roads with painted mesh strips keep those markings. [Sidewalks](../shared/sidewalks.ts) taper at crossings and entrances. The [curb mesh](../client/src/world/infrastructure/curbs.ts) and movement use the same [slab heights](../shared/curbs.ts). Check the road crown, bridge approaches and curb triangles with `node --import tsx --test tests/roadbed.test.ts tests/province-wayside.test.ts`.
@@ -75,6 +79,10 @@ On sharp slopes the grid uses the surrounding heights to choose the diagonal tha
 For a pool, define its footprint, surface height and bed in [basins.ts](../shared/basins.ts). Use the same dimensions for movement, water contact and rendering. Register the pool's district profile, any upper bowls and jet paths in the [water catalog](../client/src/world/water/catalog.ts). Each stream ends on the waterline of its receiving pool. Set per-tier limits for the surface and jets in [the water audit](../scripts/assets/water.ts). The coast, pond and river use the [terrain grid](../client/src/world/terrain/grid.ts). They share the same water material and impact effects as local pools.
 
 Use [waterLevel(x, z, height)](../shared/baguio/water.ts) when a player or projectile can reach a raised bowl. Omitting the height selects the ground-level surface. This lets a traveler walk under a spillway and climb into the water above it.
+
+For the moving waterline, pass the bed elevation and room clock `seaTime` in seconds to [waveField](../shared/waves.ts). It returns surface height and slopes along both horizontal axes. The [wave shader](../client/src/world/water/waves.ts) uses the same spectrum. Long swells build between 3 m and 13 m of depth. [Rock spray](../client/src/world/water/surf.ts) triggers as a rising crest hits a nearby face.
+
+The terrain grid keeps the submerged floor around the camera. [Surface transparency](../client/src/world/water/ocean.ts) varies with depth, viewing angle and sediment. [Underwater visibility](../client/src/world/water/optics.ts) follows the camera across the moving surface. Run `node --import tsx --test tests/ocean.test.ts` to check both terrain resolutions, wave slopes, spray, visibility and reef streaming.
 
 ## What the build checks
 

@@ -57,3 +57,11 @@ Opening the menu stops movement and cancels a held attack. Switching keeps your 
 Shabu is the default. Your browser remembers the last character and each character's equipped skin per account when local storage is available. Other players see the equipped outfit. Skins leave movement, health and weapons unchanged.
 
 [Watch Shabu and Camie in action](characters/switch.mp4) · [Compare their outfits at camp](characters/camp.png)
+
+## Swimming and diving
+
+Stop moving to tread water. Swim forward for a breaststroke or hold **Shift** for a faster freestyle stroke. On touchscreens, hold **Sprint**. Your character frees both hands between attacks and keeps the selected weapon.
+
+At sea, press **Z** to dive. Press **C** to hold your depth or **Space** to rise. On touchscreens, hold **Dive** to descend and release it to rise. The depth reading appears below the minimap.
+
+For Palawan’s underwater passages, descend to about **6 m** before entering. Swim down the middle and rise in open water beyond the far mouth. Rock ceilings stop you from surfacing inside. In raised pools and Burnham Lake, **Z** ducks just below the surface.
