@@ -4,7 +4,7 @@ import { WorldState, Car, Player } from "../server/state.js"
 import { restorePosition } from "../server/store.js"
 import { Fleet, populate, roadClear, exitPoint } from "../server/driving.js"
 import { chassisY, driveStep, freeRoll, insideCar, seatCount } from "../shared/driving.js"
-import { inland, SWIM_LIMIT, swimBoundary } from "../shared/geography.js"
+import { inland, SWIM_LIMIT, swimBoundary, swimClearance } from "../shared/geography.js"
 import { canStep, insideWorld } from "../shared/world.js"
 import { islandMap } from "../client/src/ui/map/minimap.js"
 import { atMall, levelY, plaza } from "../shared/moa/site.js"
@@ -24,7 +24,8 @@ test("the dashed chart line bounds the enlarged swim on every bearing, including
     const p = swimBoundary(a)
     assert.ok(Math.hypot(last.x - p.x, last.z - p.z) < 26)
     last = p
-    assert.ok(Math.abs(inland(p.x, p.z) + SWIM_LIMIT) < 0.001)
+    assert.ok(Math.abs(swimClearance(p.x, p.z)) < 0.001)
+    if (a <= 1.62 || a >= Math.PI) assert.ok(Math.abs(inland(p.x, p.z) + SWIM_LIMIT) < 0.001)
     assert.ok(Math.abs(p.x - islandMap.x) < islandMap.radius - 105)
     assert.ok(Math.abs(p.z - islandMap.z) < islandMap.radius - 105)
     assert.ok(insideWorld(p.x - 0.01 * Math.sin(a), p.z - 0.01 * Math.cos(a)))

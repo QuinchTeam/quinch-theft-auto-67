@@ -1,5 +1,5 @@
 import { canResume } from "../shared/world.js"
-import { inland, SWIM_LIMIT } from "../shared/terrain.js"
+import { swimClearance } from "../shared/geography.js"
 import { estateEdge } from "../shared/moa/site.js"
 import { footing } from "../shared/surfaces.js"
 import type { Position } from "../shared/actions.js"
@@ -17,8 +17,7 @@ export function restorePosition(point: SavedPosition) {
   if (canResume(point.floorY == null ? { ...point, floorY: footing(point.x, point.z) } : point)) return point
   // A Postgres real can round a swimmer a fraction of a millimetre across
   // the limit. Restore just inside it without widening the movement bounds.
-  const coast = inland(point.x, point.z)
-  if (Math.abs(coast + SWIM_LIMIT) < 0.001) {
+  if (Math.abs(swimClearance(point.x, point.z)) < 0.001) {
     const k = 1 - 0.01 / Math.hypot(point.x, point.z)
     const back = { x: Math.fround(point.x * k), z: Math.fround(point.z * k), floorY: point.floorY }
     if (canResume(back)) return back

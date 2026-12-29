@@ -4,6 +4,7 @@ import { cityY, highStreet, skyline } from "./bgc/roads.js"
 import { grandPool } from "./bgc/condo.js"
 import { smooth } from "./geography.js"
 import { places } from "./places.js"
+import { resortPools } from "./palawan/survey.js"
 
 // Use the same surveyed ground and interior dimensions for drawing, wading,
 // impact effects, buoyancy and collision. A fountain's raised bowls sit above
@@ -32,6 +33,8 @@ function basin(
 }
 
 export const basins = {
+  amihan: resortPools[0],
+  habagat: resortPools[1],
   roses: basin(landmarks.roses, 0, 0, 9.4, 9.4, 0.67, 0.49),
   wright: basin(landmarks.wright, 0, 0, 37.9, 4.9, 0.68, 0.43, "rectangle"),
   plaza: basin(places.plaza, -14, 11, 2.66, 2.66, 0.822, 0.63),

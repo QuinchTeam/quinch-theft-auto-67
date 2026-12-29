@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { FLOAT_DEPTH, floatHeight, surfaceHeight } from "../client/src/world/water/waves.js"
 import { move } from "../server/movement.js"
-import { ARCH, BEACON, MILL } from "../shared/geography.js"
+import { ARCH, BEACON, MILL, swimBoundary } from "../shared/geography.js"
 import {
   bank,
   POND,
@@ -58,8 +58,12 @@ test("the shoreline follows sea level and the swimming boundary wraps the island
     if (bank(radius * dx, radius * dz) < 0) assert.ok(waterline < 0)
     else assert.ok(Math.abs(waterline) < 1e-6)
     assert.ok(canStand(point(-2)))
-    assert.ok(canStand(point(SWIM_LIMIT - 0.1)))
-    assert.ok(!canStand(point(SWIM_LIMIT + 0.1)))
+    const limit = swimBoundary(angle)
+    const outside = Math.hypot(limit.x, limit.z) - radius
+    assert.ok(outside >= SWIM_LIMIT - 1e-6)
+    if (angle <= 1.62 || angle >= Math.PI) assert.ok(Math.abs(outside - SWIM_LIMIT) < 1e-6)
+    assert.ok(canStand(point(outside - 0.1)))
+    assert.ok(!canStand(point(outside + 0.1)))
   }
 })
 

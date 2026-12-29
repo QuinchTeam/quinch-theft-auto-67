@@ -20,6 +20,11 @@ import { sidewalkHeight } from "./metro/sidewalks.js"
 import { curbSupport } from "./curbs.js"
 import { mallSolids } from "./moa/layout.js"
 import { landmarkSolids } from "./landmarks.js"
+import { caves, caveSolids } from "./palawan/caves.js"
+import { seaStacks, stackSolids } from "./palawan/karst.js"
+import { jettySolids } from "./palawan/landing.js"
+import { resortSolids } from "./palawan/resort.js"
+import { passSolids } from "./palawan/kayangan.js"
 
 export type Platform = Rectangle & { y: number }
 export type Structure = Solid & { place: Place }
@@ -88,6 +93,11 @@ function register(body: Solid) {
 }
 for (const body of citySolids) register(body)
 for (const body of landmarkSolids) register(body)
+for (const cave of caves) for (const body of caveSolids(cave)) register(body)
+for (const rock of seaStacks) for (const body of stackSolids(rock)) register(body)
+for (const body of jettySolids) register(body)
+for (const body of resortSolids) register(body)
+for (const body of passSolids) register(body)
 for (const body of metroSolids) register(body)
 for (const body of mallSolids) register(body)
 for (const body of siteSolids) register(body)

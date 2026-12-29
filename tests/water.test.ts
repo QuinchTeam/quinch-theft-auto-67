@@ -63,6 +63,17 @@ test("the stone basins have a submerged floor and a walkable exit across the rim
     const x = pool.x + rx * (name === "spring" ? 0.7 : 0.6)
     const feet = footing(x, z)
     assert.equal(waterLevel(x, z), level, name)
+    if (name === "amihan" || name === "habagat") {
+      assert.ok(level - feet > FLOAT_DEPTH, name)
+      assert.equal(afloat(x, z, feet), level - FLOAT_DEPTH, name)
+      for (let u = x; u <= pool.x + rx; u += 0.2) {
+        assert.ok(canStep(u + 0.2, z, footing(u, z)), name)
+        assert.ok(footing(u + 0.2, z) - footing(u, z) < 0.39, name)
+      }
+      assert.equal(waterLevel(pool.x + rx + 0.001, z), 0, name)
+      assert.notEqual(surfaceHeight(x, z, feet, 0), surfaceHeight(x, z, feet, 1), name)
+      continue
+    }
     assert.ok(feet < level && level - feet < FLOAT_DEPTH, name)
     assert.equal(afloat(x, z, feet), feet, name)
     assert.ok(canResume({ x, z }) && canStep(x + 0.1, z, feet), name)

@@ -1,5 +1,5 @@
-import { ARCH, archPiers } from "./geography.js"
-import { nearby, elevation, inland, SWIM_LIMIT, trees, WORLD_SIZE } from "./terrain.js"
+import { ARCH, archPiers, swimClearance } from "./geography.js"
+import { nearby, elevation, trees, WORLD_SIZE } from "./terrain.js"
 import { headroom, intersectsStructure } from "./passages.js"
 import { nearbyLots, parkedAt } from "./village.js"
 import { deckHeight, footing, roofLevel, wallHeight } from "./surfaces.js"
@@ -32,7 +32,7 @@ export function nearFire({ x, z }: Point) {
 
 export function insideWorld(x: number, z: number) {
   const radius = Math.hypot(x, z)
-  return radius <= WORLD_SIZE && radius >= 1.25 && inland(x, z) >= -SWIM_LIMIT
+  return radius <= WORLD_SIZE && radius >= 1.25 && swimClearance(x, z) >= 0
 }
 
 export function canStand({ x, z }: Point) {

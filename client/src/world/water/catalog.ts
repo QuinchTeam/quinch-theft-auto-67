@@ -84,6 +84,8 @@ function jets(id: BasinId) {
 }
 
 const profiles = {
+  amihan: "pantalan",
+  habagat: "pantalan",
   roses: "baguio",
   wright: "baguio",
   spring: "pantalan",

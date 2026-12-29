@@ -18,8 +18,8 @@ export function waterLevel(x: number, z: number, height?: number) {
   return basinAt(x, z, height)?.level ?? 0
 }
 
-export function afloat(x: number, z: number, feet: number) {
-  return Math.max(feet, waterLevel(x, z, feet) - FLOAT_DEPTH)
+export function afloat(x: number, z: number, feet: number, dive = 0) {
+  return Math.max(feet, waterLevel(x, z, feet) - FLOAT_DEPTH - dive)
 }
 
 // At this depth a swimmer can duck under a beam instead of jumping.

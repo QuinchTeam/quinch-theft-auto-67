@@ -3,6 +3,7 @@ import { haulRoad, summit, summitGate } from "./smokey/route.js"
 import { manilaWaterEdge } from "./metro/estero.js"
 import { westernRadius } from "./province/capes.js"
 import { reclaimedShore } from "./moa/coast.js"
+import { islandShore, nearIslands } from "./palawan/coast.js"
 
 // Metres, with mean sea level at zero. Scale radius by sqrt(3) for three times the area.
 // Enlarge the original coastline tenfold on both axes. Keep the swimmer's range in metres.
@@ -94,7 +95,7 @@ const southCape = Float64Array.from({ length: 1025 }, (_, i) => {
 })
 
 // Signed radial distance to the ocean. Rivers do not move the swimming boundary.
-export function inland(x: number, z: number, originalSurvey = false) {
+function mainland(x: number, z: number, originalSurvey = false) {
   const a = Math.atan2(x, z)
   if (a > 2 && a < 3) {
     const t = (a - 2) * 1024,
@@ -106,10 +107,32 @@ export function inland(x: number, z: number, originalSurvey = false) {
   return extent - Math.hypot(x, z)
 }
 
+// A ray can now cross several shores. Keep the distance to dry land
+// separate from the outside edge of the navigable sea.
+export function inland(x: number, z: number, originalSurvey = false) {
+  const shore = mainland(x, z, originalSurvey)
+  return !originalSurvey && shore < 0 && nearIslands(x, z) ? Math.max(shore, islandShore(x, z)) : shore
+}
+
+function seaRadius(angle: number, coast: number) {
+  const radius = coast + SWIM_LIMIT
+  if (angle < 1.62 || angle > Math.PI) return radius
+  const channel = smooth(1.62, 1.90, angle) * (1 - smooth(2.88, Math.PI, angle))
+  const edge = Math.min(2504 / Math.sin(angle), -2260 / Math.cos(angle), 3190)
+  return radius + channel * Math.max(0, edge - radius)
+}
+
+export function swimClearance(x: number, z: number) {
+  const margin = mainland(x, z) + SWIM_LIMIT
+  if (x <= 0 || z >= 0) return margin
+  const radius = Math.hypot(x, z)
+  return seaRadius(Math.atan2(x, z), radius + margin - SWIM_LIMIT) - radius
+}
+
 export function swimBoundary(angle: number) {
   const x = Math.sin(angle),
     z = Math.cos(angle)
-  const r = inland(x, z) + 1 + SWIM_LIMIT
+  const r = seaRadius(Math.atan2(x, z), mainland(x, z) + 1)
   return { x: r * x, z: r * z }
 }
 

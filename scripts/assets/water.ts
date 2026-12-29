@@ -28,6 +28,8 @@ type Budget = { surface: Tiers; jets?: Tiers }
 // Maximum triangles per site. A new playable basin must declare its budget,
 // any streams and its profile before it can enter a production build.
 const budgets: Record<WaterSite["id"], Budget> = {
+  amihan: { surface: [150, 850, 5_300] },
+  habagat: { surface: [150, 850, 5_300] },
   lake: { surface: [1_600, 6_400, 25_600] },
   roses: { surface: [500, 2_200, 13_000], jets: [1_200, 3_300, 7_200] },
   wright: { surface: [400, 2_600, 15_000], jets: [800, 2_300, 5_000] },

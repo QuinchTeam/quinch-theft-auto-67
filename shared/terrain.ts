@@ -47,6 +47,8 @@ import { paddyGrade, surveyPaddies } from "./province/terraces.js"
 import { farmClearance, farmGrade } from "./province/villages.js"
 import { approachGrade, ashCover, ashGrade } from "./smokey/grade.js"
 import { fenceRadius, slopeRadius, summitGate } from "./smokey/route.js"
+import { islandClearance, islandHeight, islandRegion, seabed } from "./palawan/survey.js"
+import { landingGrade } from "./palawan/landing.js"
 export { randomSequence }
 export { paddyLevel } from "./province/terraces.js"
 
@@ -129,13 +131,14 @@ function relief(x: number, z: number) {
 }
 
 function landHeight(x: number, z: number, shore: number, course: Watercourse | undefined) {
-  const oceanFloor =
-    shore < 0 ? Math.max(-15, 0.128 * shore - 0.009 * shore * shore) : Math.min(1.2, 0.128 * shore)
+  const oceanFloor = shore < 0 ? seabed(x, z, shore) : Math.min(1.2, 0.128 * shore)
   if (shore < -8) return oceanFloor
   const edge = bank(x, z)
   if (edge < 0 || shore < 0) {
     const ford = Math.min(Math.abs(z - FORDS[0]), Math.abs(z - FORDS[1]))
-    const bed = Math.max(edge * 0.32, -0.14 - 3.2 * smooth(5, 18, ford))
+    const channel = smooth(5, 18, ford) * smooth(4, 21, -edge)
+    const stones = 0.35 * noise(x, z, 8.7) + 0.15 * noise(z, x, 2.1)
+    const bed = Math.max(edge * 0.32, -0.14 - 3.2 * smooth(5, 18, ford) + channel * stones)
     const ground = oceanFloor + smooth(-8, 0, shore) * (Math.min(oceanFloor, bed) - oceanFloor)
     if (x > -950 && x < -835 && z < -831 && shore < 0) {
       if (course && course.edge < 7) return provinceBed(x, z, ground, shore, course)
@@ -223,7 +226,8 @@ export function elevation(x: number, z: number, shore = inland(x, z)) {
 // The map and terrain mesh already need the water table for each vertex.
 // Reuse that exact survey to cut the channel under the surface.
 export function surveyedElevation(x: number, z: number, shore: number, course: Watercourse | undefined) {
-  const ground = roadBed(x, z, landHeight(x, z, shore, course))
+  if (islandRegion(x, z)) return islandHeight(x, z, shore)
+  const ground = landingGrade(x, z, roadBed(x, z, landHeight(x, z, shore, course)))
   if (z > northWest.z || z < southEast.z || x < northWest.x || x > southEast.x) return ground
   const pool = basins.spring
   if (Math.abs(x - pool.x) < pool.rx && Math.abs(z - pool.z) < pool.rz) return springBed(x, z)
@@ -297,6 +301,7 @@ export function siteClearance(x: number, z: number, coast?: number) {
 
 function clear(x: number, z: number, r: number, coast = inland(x, z)) {
   return (
+    !islandRegion(x, z) &&
     !fieldAt(x, z) &&
     coast > 11 &&
     bank(x, z) > 4 &&
@@ -418,6 +423,24 @@ function plantTrees() {
       const dy =
         Math.hypot(elevation(x + 1, z) - elevation(x - 1, z), elevation(x, z + 1) - elevation(x, z - 1)) / 2
       if (dy < 0.94) plant(x, z)
+    }
+  }
+  // A separate sequence keeps the original groves stable. Reject cliff
+  // lips where coarse hillside tiles would leave a trunk suspended in air.
+  const palms = randomSequence(81274)
+  for (let i = 408; i < 2380; i += 10) {
+    for (let j = -2080; j < -760; j += 10) {
+      const x = i + 10 * palms(), z = j + 10 * palms()
+      if (!islandRegion(x, z) || palms() > 0.73 + 0.32 * noise(x, z, 54)) continue
+      const coast = inland(x, z)
+      if (coast < 10 || !islandClearance(x, z)) continue
+      const y = elevation(x, z, coast)
+      if (y < 1 || y > 113 ||
+          Math.hypot(elevation(x + 1, z) - elevation(x - 1, z), elevation(x, z + 1) - elevation(x, z - 1)) > 2.6 ||
+          nearby(x, z).trees.some(([a, b]) => (a - x) ** 2 + (b - z) ** 2 < 8.8 ** 2)) continue
+      const p: Trunk = [x, z]
+      index(x, z, (c) => c.trees.push(p))
+      grove.push(p)
     }
   }
   for (const { x, z } of plantings) {

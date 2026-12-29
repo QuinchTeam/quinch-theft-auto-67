@@ -1,5 +1,7 @@
 import { hillStep } from "./hill-steps.js"
 import { springSupport } from "./basins.js"
+import { landingStep, pierDeck } from "./palawan/landing.js"
+import { passStep } from "./palawan/kayangan.js"
 import { cathedralStep, ridgeStep } from "./baguio/grade.js"
 import { overlook, pontoons, surfaceOf } from "./baguio/city.js"
 import { boardwalk, nearbyStructures, stairs, upperSupport, veranda } from "./passages.js"
@@ -43,6 +45,8 @@ const landings = buildings.map((b) =>
 export const backDeck = (b: Lot) => landings[b.id]
 
 export function deckHeight(x: number, z: number) {
+  const steps = x > 2000 ? passStep(x, z) : landingStep(x, z)
+  if (steps > -Infinity) return steps
   const spring = springSupport(x, z)
   if (spring > -Infinity) return spring
   const stair = cathedralStep(x, z)
@@ -88,6 +92,8 @@ export function roofLevel(x: number, z: number, padding = radius) {
 // A fresh location on a road starts at street level. An explicit height
 // retains a lower route under the same street, such as the sewer quay.
 export function streetDeck(x: number, z: number, feet?: number) {
+  const jetty = pierDeck(x, z, feet)
+  if (jetty > -Infinity) return jetty
   // The mall survey overlaps the east sidewalk of 10th Avenue.
   if (x > 1660 && z > 950) return Math.max(mallDeck(x, z, feet), curbSupport(x, z, feet))
   const link = crossingAt(x, z)
