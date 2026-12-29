@@ -116,6 +116,7 @@ test("rune paths preview stats, survive re-entry and turn the rifle into a varia
 test("touch controls let a sniper aim, shoot and dash independently", async ({ browser, request }) => {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } })
   await visit(page, request, { x: -2, z: -3 }, async () => {
+    await expect(page.getByLabel(/^World time /)).toBeInViewport()
     const button = (name: string) => page.getByRole("button", { name, exact: true })
     await button("Runes").tap()
     const dialog = page.getByRole("dialog", { name: "Runes" })
@@ -164,6 +165,9 @@ test("world entry keeps the HUD hidden and controls inactive through the first 3
     await expect(page.locator(".world-loading")).toHaveCount(0)
     await expect(page.locator(".location span")).toHaveText("1 online")
     await expect.poll(() => sent[0]).toBe("ready")
+    const clock = page.getByLabel(/^World time /)
+    await expect(clock).toHaveText(/^(?:[1-9]|1[0-2]):[0-5]\d [AP]M$/)
+    await expect(clock).not.toHaveText(await clock.innerText())
     await leave(page)
   })
 })

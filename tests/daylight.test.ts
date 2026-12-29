@@ -1,0 +1,55 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { dayMs, dayTick, minuteOfDay, clockLabel, ticksPerDay } from "../shared/time.js"
+import { idleTimeoutMs, idleWarningMs } from "../shared/social.js"
+import { Daylight } from "../client/src/rendering/daylight.js"
+
+test("one shared day takes twenty minutes and keeps running across empty rooms", () => {
+  assert.equal(dayMs, 20 * 60_000)
+  assert.equal(ticksPerDay, 24_000)
+  const midnight = 1_500_000 * dayMs
+  assert.equal(dayTick(midnight - 1), ticksPerDay - 1)
+  assert.equal(dayTick(midnight), 0)
+  assert.equal(dayTick(midnight + 49), 0)
+  assert.equal(dayTick(midnight + 50), 1)
+  assert.equal(dayTick(midnight + dayMs + 750_000), 15_000)
+  assert.ok(idleTimeoutMs - idleWarningMs >= dayMs, "can stand still and watch an entire day")
+})
+
+test("the clock shows the right meridiem through sunrise, noon, sunset and midnight", () => {
+  const time = (tick: number) => clockLabel(minuteOfDay(tick))
+  assert.equal(time(0), "12:00 AM")
+  assert.equal(time(6_000), "6:00 AM")
+  assert.equal(time(11_999), "11:59 AM")
+  assert.equal(time(12_000), "12:00 PM")
+  assert.equal(time(13_050), "1:03 PM")
+  assert.equal(time(18_000), "6:00 PM")
+  assert.equal(time(23_999), "11:59 PM")
+})
+
+test("the sun rises east and sets west, with opposite twilight colors and no flash at midnight", () => {
+  const light = new Daylight()
+  light.update(6_000)
+  assert.ok(light.solar.x > .99 && Math.abs(light.solar.y) < .001)
+  assert.ok(light.cycle.y > .95 && light.cycle.w > .99)
+  const dawn = light.haze.clone()
+  light.update(12_000)
+  assert.ok(light.solar.y > .8)
+  assert.deepEqual([light.cycle.x, light.cycle.y, light.cycle.z], [1, 0, 0])
+  light.update(18_000)
+  assert.ok(light.solar.x < -.99 && Math.abs(light.solar.y) < .001)
+  assert.ok(light.cycle.y > .95 && light.cycle.w < .01)
+  assert.ok(light.haze.y < dawn.y)
+  light.update(0)
+  assert.ok(light.solar.y < -.8 && light.sun.y > .8)
+  assert.deepEqual([light.cycle.x, light.cycle.y, light.cycle.z], [0, 0, 1])
+  const last = light.sun.clone()
+  for (let tick = 1; tick <= ticksPerDay; tick++) {
+    light.update(tick % ticksPerDay)
+    assert.ok(Math.abs(light.solar.length() - 1) < 1e-6)
+    assert.ok(Math.abs(light.sun.length() - 1) < 1e-6)
+    assert.ok(light.sun.y > .2, "safe projection for contact shadows and underwater caustics")
+    assert.ok(last.subtract(light.sun).length() < .02, "no direction jump at the horizon or day boundary")
+    last.copyFrom(light.sun)
+  }
+})

@@ -71,6 +71,8 @@ export async function checkWorker(databaseUrl: string) {
       const [one, two] = await Promise.all([enter(first, watchHome), enter(second)])
       assert.equal(one.roomId, two.roomId)
       await eventually(() => one.state.players.size === 2 && two.state.players.size === 2)
+      const joined = one.state.dayTick
+      await eventually(() => one.state.dayTick !== joined && one.state.dayTick === two.state.dayTick)
       assert.equal(two.state.players.get(one.sessionId)?.name, "Luna")
       assert.equal(one.state.bosses.size, 4)
       assert.equal(two.state.bosses.get("ogre")?.move, "idle")

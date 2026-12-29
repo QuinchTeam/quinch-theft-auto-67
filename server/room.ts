@@ -2,6 +2,7 @@ import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
 import { defaultCharacter, defaultSkin, isCharacter, isSkin, readAppearance } from "../shared/characters.js"
 import { idleCloseCode } from "../shared/social.js"
+import { dayTick, tickMs } from "../shared/time.js"
 import { beaconHealth, controlVersion } from "../shared/battle.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import { isBoat } from "../shared/driving.js"
@@ -85,7 +86,9 @@ export function worldRoom(
       populate(this.state)
       populateBoats(this.state)
       this.state.fireLit = await store.loadFire()
-      this.encounters.start(timers, Date.now())
+      const started = Date.now()
+      this.state.dayTick = dayTick(started)
+      this.encounters.start(timers, started)
       this.onMessage("ready", ({ sessionId }) => this.loading.delete(sessionId))
       this.onMessage("input", ({ sessionId }, message: unknown) => {
         const player = this.state.players.get(sessionId)
@@ -161,7 +164,9 @@ export function worldRoom(
         }
         this.battle.step(ms, this.clock.elapsedTime)
         this.simulation.step(ms)
-        this.encounters.step(Math.min(ms, 100), Date.now())
+        const now = Date.now()
+        this.state.dayTick = dayTick(now)
+        this.encounters.step(Math.min(ms, 100), now)
         for (const [session, p] of this.state.players) {
           const presence = this.sessions.get(session)
           // Riding as a passenger and bobbing at anchor are both passive.
@@ -183,7 +188,7 @@ export function worldRoom(
           )
             this.remember(session, { position: { x: p.x, z: p.z, floorY: feet(p) } })
         }
-      }, 50)
+      }, tickMs)
       this.clock.setInterval(() => {
         for (const client of this.clients) {
           const event = this.sessions.get(client.sessionId)?.check(this.clock.elapsedTime)

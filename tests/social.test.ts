@@ -103,6 +103,9 @@ test("real sockets share messages, warn idle players, kick once and allow rejoin
     }
     const a = await enter("Pine")
     const b = await enter("Fern")
+    const joined = a.room.state.dayTick
+    assert.ok(Number.isInteger(joined))
+    await until(() => a.room.state.dayTick !== joined && a.room.state.dayTick === b.room.state.dayTick)
     const last = () => a.room.state.chat.get(String(a.room.state.chatSequence))
     await until(() => last()?.name === "Fern" && last()?.kind === "joined")
     assert.equal(b.room.state.chat.get("1")?.name, "Pine")

@@ -18,12 +18,17 @@ import {
   MapPin,
   Maximize,
   Minimize,
+  MoonStar,
   Play,
+  Sun,
+  Sunrise,
+  Sunset,
   UserRound,
   UsersRound,
   X,
 } from "lucide-react"
 import { nearFire, WORLD_NAME } from "../../../shared/world.js"
+import { clockLabel, minuteOfDay } from "../../../shared/time.js"
 import { climbTarget } from "../../../shared/climbing.js"
 import { elevation } from "../../../shared/terrain.js"
 import type { BeaconView } from "../../../shared/battle.js"
@@ -132,6 +137,20 @@ function climbPrompt(me?: Player) {
   return me.jump ? "Grab" : "Climb"
 }
 
+function WorldClock({ minute }: { minute: number }) {
+  const phase = minute < 300 || minute >= 1140 ? "night" : minute < 420 ? "dawn" : minute < 1020 ? "day" : "dusk"
+  const Icon = { night: MoonStar, dawn: Sunrise, day: Sun, dusk: Sunset }[phase]
+  const label = clockLabel(minute)
+  const hours = String(Math.floor(minute / 60)).padStart(2, "0")
+  const minutes = String(minute % 60).padStart(2, "0")
+  return (
+    <time className="world-clock" data-phase={phase} dateTime={hours + ":" + minutes} aria-label={"World time " + label}>
+      <Icon aria-hidden="true" />
+      {label}
+    </time>
+  )
+}
+
 type Props = {
   room: WorldConnection
   account?: string
@@ -157,6 +176,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const writeChat = useCallback(() => controls.current?.writeChat(), [])
   const closeChat = useCallback(() => controls.current?.finishChat(), [])
   const [names, setNames] = useState<string[]>([])
+  const [minute, setMinute] = useState(() => minuteOfDay(room.state?.dayTick ?? 0))
   const [address, setAddress] = useState<ReturnType<typeof addressAt> | ReturnType<typeof baguioAddress>>()
   const [lit, setLit] = useState(false)
   const [near, setNear] = useState(false)
@@ -253,6 +273,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     function update() {
       const state = room.state
       if (!state?.players) return
+      setMinute(minuteOfDay(state.dayTick))
       const me = state.players.get(room.sessionId)
       if (me) {
         setCharacter(me.character)
@@ -482,6 +503,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
               (expanded ? "Whole island, players and landmarks" : "Nearby streets, players and landmarks")
             }
           />
+          {!expanded && <WorldClock minute={minute} />}
           {!expanded && (
             <div className="map-key character-key" aria-label={"Character " + appearance} title={appearance}>
               <kbd>K</kbd> {character}

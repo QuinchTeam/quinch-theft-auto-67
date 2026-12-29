@@ -157,6 +157,7 @@ export const WorldState = schema(
     footballV: t.number().default(0),
     footballLift: t.number().default(0),
     fireLit: t.boolean(),
+    dayTick: t.number().default(0),
   },
   "WorldState",
 )

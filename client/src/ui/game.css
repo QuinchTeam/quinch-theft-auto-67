@@ -138,6 +138,40 @@
   width: 100%;
   aspect-ratio: 1;
 }
+.world-clock {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: #082324eb;
+  color: #fff2d5;
+  padding: 4px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+.world-clock svg {
+  width: 14px;
+  height: 14px;
+  color: #ffdc75;
+}
+.world-clock[data-phase="dawn"] svg { color: #ffb899 }
+.world-clock[data-phase="dusk"] svg { color: #ff9f63 }
+.world-clock[data-phase="night"] svg { color: #c2cfff }
+@media (max-width: 700px), (max-height: 540px) {
+  .world-clock {
+    top: 4px;
+    left: 4px;
+    padding: 3px 5px;
+    font-size: 10px;
+    gap: 3px;
+  }
+  .world-clock svg { width: 12px; height: 12px }
+}
 .map-frame::after {
   content: "";
   pointer-events: none;
