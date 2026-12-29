@@ -6,6 +6,8 @@ Tap **R** and click a weapon. Keep moving with **WASD** and hold **Shift** to sp
 
 Click the left mouse button to attack. Opening the wheel cancels a held attack. Press again after the switch to resume. Combat continues while you choose.
 
+Press **E** to choose [runes](runes.md). Archmage changes the wand, Frenzy speeds up the blades and Deadeye gives the bow twin arrows. Deadeye also replaces the AK-47 with a sniper. Right-click to toggle the scope, scroll to zoom and left-click to fire once. On touchscreens, tap **Scope** and use the zoom buttons or pinch.
+
 On touchscreens, keep one thumb on a direction or **Sprint**. With your other thumb, tap the weapon beside your health and choose a slot. Drag the view to aim and use the attack button to fire.
 
 | Weapon | Tap | Hold |

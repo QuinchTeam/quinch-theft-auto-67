@@ -23,15 +23,17 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 
 - Press **K** to choose [Shabu, Camie, Quinch or Deniel](docs/characters.md). Preview a skin under Shabu or Camie, then select the character to equip it. All four share the same movement controls. Names appear above nearby travelers and their cars.
 - Press **R** to open the [weapon wheel](docs/weapons.md). Choose fists, bow, sword, AK-47, wand, Claymore or Bomb while moving with **WASD** and sprinting with **Shift**. Hold **R**, flick toward a weapon and release to switch quickly.
+- Press **E** to choose [runes](docs/runes.md). Pick a mini rune, its matching super, then a mini from another path. Your character stops while you choose. Use **G** for the campfire, elevators, rides and viewing stations.
+- Right-click to dash with **Breakthrough** or toggle the **Deadeye** sniper scope. With both equipped, **Shift + right-click** dashes while using the sniper. Left-click attacks.
 - Pin one of the [four world bosses](docs/bosses.md) on **M**. Enter the red ring to join a fight. Everyone shares each boss’s health and ten-minute respawn timer.
-- You start with **750 HP** and recover **0.5 HP per second**. Press **Tab** for the full [leaderboard and combat rules](docs/battle.md).
+- Your base health is **750 HP** and you recover **0.5 HP per second** before rune bonuses. Press **Tab** for the full [leaderboard and combat rules](docs/battle.md).
 - Hold **V** for three seconds to set a [spawn beacon](docs/battle.md#set-a-spawn-point). It heals you at **250 HP per second** within six metres. Press **B** on foot to return. Avoid damage for **1.5 seconds** to complete the teleport.
 - Press **Enter** to chat with everyone on the island. Press it again to send, or leave the field empty to close. **Esc** cancels a draft. Hold **Alt** to release the pointer and scroll the top-right feed. On touchscreens, tap **Chat**.
 - Messages can contain up to 180 characters. The feed keeps the last 60 messages, kills, joins, departures and kicks combined. It clears when the last player leaves.
 - The server warns after 4½ minutes of inactivity and disconnects after 5 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
 - Open **M** and pin the nearest available car. Press **F** to drive or join a stopped car as one of three passengers. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. Press **F** again to exit or request the next stop.
 - Press **F** where **Climb** appears on a building. Hold **W** to pull onto the roof, **S** to descend or **A/D** to move sideways. Press **F** again to let go.
-- Head east through BGC to [SM Mall of Asia](docs/bay-city.md). Open **M**, choose **MOA guide** and pick a floor or destination. Press **E** at a seaside ride gate to board or leave.
+- Head east through BGC to [SM Mall of Asia](docs/bay-city.md). Open **M**, choose **MOA guide** and pick a floor or destination. Press **G** at a seaside ride gate to board or leave.
 - Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Press **M** and choose **Metro Manila guide**. Pin **Pier 06** for the docks, **Duyan** for the rooftop court or **Mabuhay Skyway** for the highway ramp.
 - For [the coast and countryside](docs/province/README.md), pin **Tinago Falls**, **Taal** or **Mayon**. Follow the highway west of Camp and look for the signed turnouts. **BGC Beach Park** is at the north end of Fifth Avenue.
 - Swim out to the dashed line on the map. Along [Smokey Mountain](docs/smokey-mountain/README.md), push through loose rubbish or climb onto the compacted rafts.

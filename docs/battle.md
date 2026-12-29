@@ -1,6 +1,8 @@
 # Health and respawning
 
-You start at **750 HP**. Check the number and bar at the bottom left. Other players have a bar above their name. You recover half a point every second until full. Taking another hit keeps the recovery clock running.
+Your base health is **750 HP**. Check the number and bar at the bottom left. Other players have a bar above their name. Without runes, you recover half a point every second until full. Taking another hit keeps the recovery clock running.
+
+Characters and enemies [flash red when they lose HP](screenshots/rune-hit.webp). A short red trail marks the lost part of the health bar. A grey shield absorbs damage first. When it absorbs the whole hit, [the flash is pale blue](screenshots/rune-shield.webp). Press **E** to preview [runes](runes.md) that change health, shields and recovery.
 
 [![A two-player fight on Maharlika Skybridge, with the cyan spawn beacon, both health bars, kill announcement and standings](screenshots/bridge-battle.webp)](screenshots/bridge-battle.webp)
 
@@ -24,7 +26,7 @@ You start at **750 HP**. Check the number and bar at the bottom left. Other play
 | Bomb | 430 |
 | Supercharged bomb | 660 |
 
-At full health, five punches or four sword cuts can defeat an opponent. A rifle needs at least 25 hits. See the [weapon guide](weapons.md) for timing, range and controls.
+These are base values. Without runes, five punches or four sword cuts can defeat a healthy opponent. A rifle needs at least 25 hits. See the [weapon guide](weapons.md) for timing, range and controls.
 
 ## Set a spawn point
 
@@ -37,7 +39,7 @@ Your account keeps the beacon's location, floor and remaining HP between visits.
 
 ## Heal and recall
 
-When injured, step inside the green dashed ring around your beacon. It heals **only you** within **six metres** on the same level. Green crosses rise as you recover **250 HP per second**. Missing 50 HP takes 0.2 seconds. A nearly empty bar fills in three seconds. Outside the ring, normal recovery resumes.
+When injured, step inside the green dashed ring around your beacon. It heals **only you** within **six metres** on the same level. Green crosses rise as you recover **250 HP per second**. Missing 50 HP takes 0.2 seconds. A nearly empty 750 HP bar fills in three seconds. Outside the ring, normal recovery resumes.
 
 [![Green crosses and a dashed ring mark the healing area around a spawn beacon](screenshots/beacon-healing.webp)](screenshots/beacon-healing.webp)
 

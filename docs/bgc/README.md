@@ -33,7 +33,7 @@ The four-lane parkway descends about 101 m over 1.3 km. It becomes Fifth Avenue 
 
 ## High Street stamp walk
 
-Open **M** and select **BGC guide**. Tap a shop, its number in the directory or one of the eight stamp icons. Follow the pin to the door. Press **E** at the display inside to try it and add its stamp to the guide. Friends see the display change. Your stamp book is saved in this browser for your account.
+Open **M** and select **BGC guide**. Tap a shop, its number in the directory or one of the eight stamp icons. Follow the pin to the door. Press **G** at the display inside to try it and add its stamp to the guide. Friends see the display change. Your stamp book is saved in this browser for your account.
 
 [![The BGC street grid, open doors and stamp book](district.png)](district.png)
 
@@ -49,19 +49,19 @@ Open **M** and select **BGC guide**. Tap a shop, its number in the directory or 
 | 8 | [Broth Lab](ramen.jpg) | Serve a bowl of ramen under the red lanterns. |
 | 9 | Waveform | Switch the studio visualizer. |
 
-Walk back to the southwest corner to play with the [giant tabby](ginger.jpg). On the opposite side of Fifth Avenue, **E** switches the [Portal](portal.jpg) between three live views of the game world. The Portal uses in-game cameras only.
+Walk back to the southwest corner to play with the [giant tabby](ginger.jpg). On the opposite side of Fifth Avenue, **G** switches the [Portal](portal.jpg) between three live views of the game world. The Portal uses in-game cameras only.
 
 [![The pedestrian walk, palms, planters and Portal on Bonifacio High Street](street.jpg)](street.jpg)
 
-Continue east for the [dancing fountains](wet.jpg). Head southwest to Discovery Park, where **E** sets the planets in motion. The other green spaces include Burgos Field, Greenway, De Jesus Oval, Terra 28th and Track 30th.
+Continue east for the [dancing fountains](wet.jpg). Head southwest to Discovery Park, where **G** sets the planets in motion. The other green spaces include Burgos Field, Greenway, De Jesus Oval, Terra 28th and Track 30th.
 
 ## Ride up to level 80
 
-Pin **Meridian elevator** in the guide. Take the south entrance of Meridian One, north of Central Square. Follow the arrows inside. Press **E** at the doors and stay there. If the elevator is upstairs, it will come down to collect you. Leaving the landing cancels your call.
+Pin **Meridian elevator** in the guide. Take the south entrance of Meridian One, north of Central Square. Follow the arrows inside. Press **G** at the doors and stay there. If the elevator is upstairs, it will come down to collect you. Leaving the landing cancels your call.
 
 [![View over the city and Smokey Mountain on the way up](lift.jpg)](lift.jpg)
 
-Step out onto the [sky deck](rose.jpg), 320 m above sea level. The telescope looks south. Cross the compass rose to the north terrace and press **E** to launch the **Sky Parade**. All 288 drones fly for 40 seconds. Friends can watch from another rooftop or the mountain. Press **E** to leave the viewing mode. The elevator returns you to the lobby.
+Step out onto the [sky deck](rose.jpg), 320 m above sea level. The telescope looks south. Cross the compass rose to the north terrace and press **G** to launch the **Sky Parade**. All 288 drones fly for 40 seconds. Friends can watch from another rooftop or the mountain. Press **G** to leave the viewing mode. The elevator returns you to the lobby.
 
 ## Explore Skyline Hills and the coast
 

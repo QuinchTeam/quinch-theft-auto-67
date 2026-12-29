@@ -40,7 +40,7 @@ At the **316 m summit**, walk up to a yellow ladder. Press **F** to grab it and 
 
 ![The tower and its four ladders, seen from above the final bend](lookout.png)
 
-The brass compass rose marks the centre of the deck. Walk toward the telescope beside the BGC sign and press **E** to look through it. Press **E** again to leave the telescope.
+The brass compass rose marks the centre of the deck. Walk toward the telescope beside the BGC sign and press **G** to look through it. Press **G** again to leave the telescope.
 
 To get back down, stand on a yellow-edged grate at the gap in any railing. When **Hang** appears, press **F** and hold **S** to descend. Follow Haul Road back to the broken gate. At [the junction](junction.png), turn left for Baguio and BGC, or fork right for Camp.
 

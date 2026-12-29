@@ -42,7 +42,7 @@ Return to **GF** and walk east through Music Hall. Pin **Bay Lookout** for the t
 
 ## Ride together
 
-Pin **MOA Eye**, **Bay Coaster**, **Seaside Carousel**, **Viking Ship** or **Bay Flyers**. At the gate, press **E** to join the queue. Wait for an open seat. When the ride ends you return to the entrance. Press **E** again to cancel the wait or leave early.
+Pin **MOA Eye**, **Bay Coaster**, **Seaside Carousel**, **Viking Ship** or **Bay Flyers**. At the gate, press **G** to join the queue. Wait for an open seat. When the ride ends you return to the entrance. Press **G** again to cancel the wait or leave early.
 
 ![The MOA Eye above the amusement park](bay-city/eye.webp)
 

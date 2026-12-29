@@ -31,6 +31,7 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Static menu art served at `/assets/ui/` | [client/public/assets/ui](../client/public/assets/ui/) |
 | Account and room connections | [network](../client/src/network/) |
 | Ranged attacks, melee, cover and damage | [actions](../shared/actions.ts), [combat](../server/combat.ts), [sight lines](../server/sight.ts), [weapon controls](weapons.md) |
+| Runes and hit feedback | [guide](runes.md), [paths and stats](../shared/runes.ts), [server rules](../server/runes.ts), [dialog](../client/src/ui/RuneDialog.tsx), [status](../client/src/ui/RuneHud.tsx), [hit tint](../client/src/rendering/hit-flash.ts), [health bars](../client/src/ui/VitalMeter.tsx) |
 | Weapon wheel, Claymore and bombs | [wheel](../client/src/ui/WeaponWheel.tsx), [gesture](../client/src/input/weapon-wheel.ts), [poses](../client/src/animation/heavy-motion.ts), [grenades](../server/grenades.ts) |
 | World bosses | [zones](../shared/bosses.ts), [encounters](../server/bosses/), [models and warnings](../client/src/bosses/), [HUD](../client/src/ui/BossHud.tsx), [combat guide](bosses.md) |
 | Health, respawns, recall and rankings | [battle rules](battle.md), [server](../server/battle.ts), [shared values](../shared/battle.ts), [beacon effects](../client/src/effects/beacon.ts), [HUD](../client/src/ui/BattleHud.tsx) |
