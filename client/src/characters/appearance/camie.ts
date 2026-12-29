@@ -49,7 +49,7 @@ const rows = [
 const neckline = 10,
   sash = 5
 
-function bodice(row: number, angle: number, offset = 0): XYZ {
+export function bodice(row: number, angle: number, offset = 0): XYZ {
   const [y, rx, rz, extra] = rows[row]
   const dx = Math.sin(angle),
     dz = Math.cos(angle)
@@ -65,13 +65,13 @@ function bodice(row: number, angle: number, offset = 0): XYZ {
   ]
 }
 
-function trim(g: Geometry, row: number, radius: number, tint: number, offset: number) {
+export function trim(g: Geometry, row: number, radius: number, tint: number, offset: number) {
   const border: XYZ[] = []
   for (let i = 0; i <= 64; i++) border.push(bodice(row, (i * TAU) / 64, offset))
   seam(g, border, radius, tint)
 }
 
-export function bodiceTop() {
+export function camieTorso(color: (row: number, dx: number) => number) {
   const g = new Geometry()
   const n = 64
   for (let j = 1; j < rows.length; j++) {
@@ -88,12 +88,18 @@ export function bodiceTop() {
           (other[2] - edge[2]) / Math.max(0.0001, Math.hypot(other[0] - edge[0], other[2] - edge[2]))
         const slope =
           ((prev[0] - next[0]) * dx + (prev[2] - next[2]) * dz) / Math.max(0.01, next[1] - prev[1])
-        const tint = j <= sash ? (Math.abs(dx) < 0.69 ? pine : shadow) : j <= neckline ? ivory : porcelain
-        const k = g.point(...bodice(v, a), tint, 0.28 * dx + 0.72 * tangent, slope, dz)
+        const k = g.point(...bodice(v, a), color(j, dx), 0.28 * dx + 0.72 * tangent, slope, dz)
         if (i && v === j) g.quad(k - 3, k - 2, k, k - 1)
       }
     }
   }
+  return g
+}
+
+export function bodiceTop() {
+  const g = camieTorso((row, dx) =>
+    row <= sash ? (Math.abs(dx) < 0.69 ? pine : shadow) : row <= neckline ? ivory : porcelain,
+  )
   trim(g, neckline, 0.008, lace, 0.001)
   trim(g, neckline, 0.004, 0xfff8e3, 0.007)
   trim(g, sash, 0.006, shadow, 0.002)
@@ -264,7 +270,7 @@ export function skirt() {
   return g
 }
 
-export function stockings(s: number) {
+export function camieLeg(color: number, sides = 18) {
   const pants = new Geometry()
   pants.loft(
     [
@@ -280,9 +286,14 @@ export function stockings(s: number) {
       [-0.284, 0.082, 0.096],
       [-0.204, 0.094, 0.105],
     ],
-    0x413341,
-    18,
+    color,
+    sides,
   )
+  return pants
+}
+
+export function stockings(s: number) {
+  const pants = camieLeg(0x413341)
   // Fitted shorts underneath the pleated shell cover the full climbing stride.
   pants.loft(
     [

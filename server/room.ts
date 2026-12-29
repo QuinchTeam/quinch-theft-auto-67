@@ -1,6 +1,6 @@
 import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core"
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
-import { defaultCharacter, isCharacter } from "../shared/characters.js"
+import { defaultCharacter, defaultSkin, isCharacter, isSkin, readAppearance } from "../shared/characters.js"
 import { idleCloseCode } from "../shared/social.js"
 import { beaconHealth, controlVersion } from "../shared/battle.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
@@ -103,10 +103,12 @@ export function worldRoom(
         if (text) post(this.state, player.name, "message", text)
         else client.send("chat-rejected")
       })
-      this.onMessage("character", ({ sessionId }, character: unknown) => {
+      this.onMessage("character", ({ sessionId }, value: unknown) => {
         const player = this.state.players.get(sessionId)
-        if (player && isCharacter(character) && player.character !== character) {
-          player.character = character
+        const choice = readAppearance(value)
+        if (player && choice && (player.character !== choice.character || player.skin !== choice.skin)) {
+          player.character = choice.character
+          player.skin = choice.skin
           this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
         }
       })
@@ -162,7 +164,7 @@ export function worldRoom(
       this.clock.setInterval(() => this.save(), 10_000)
     }
 
-    async onJoin(client: Traveler, options?: { character?: unknown }) {
+    async onJoin(client: Traveler, options?: { character?: unknown; skin?: unknown }) {
       if (!client.auth) throw new ServerError(401, "Sign in first.")
       const { id } = client.auth
       const name = singleLine(client.auth.name) || "Traveler"
@@ -182,11 +184,13 @@ export function worldRoom(
           this.loading.add(client.sessionId)
           this.clock.setTimeout(() => this.loading.delete(client.sessionId), 20_000)
         }
+        const character = isCharacter(options?.character) ? options.character : defaultCharacter
         this.state.players.set(
           client.sessionId,
           new Player({
             name,
-            character: isCharacter(options?.character) ? options.character : defaultCharacter,
+            character,
+            skin: isSkin(character, options?.skin) ? options.skin : defaultSkin,
             x: start.x,
             z: start.z,
             stance: "stand",

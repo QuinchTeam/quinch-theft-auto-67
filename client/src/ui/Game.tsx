@@ -28,7 +28,7 @@ import { boardingCar, carSeats, seatCount, topSpeed } from "../../../shared/driv
 import { lift } from "../../../shared/bgc/blocks.js"
 import { fullPage, stampFor } from "../../../shared/bgc/interiors.js"
 import { prompt } from "../input/interaction.js"
-import { defaultCharacter, type Character } from "../../../shared/characters.js"
+import { defaultCharacter, defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
 import type { Player } from "../../../server/state.js"
 import type { WorldConnection } from "../network/room.js"
 import { mountScene, type WorldScene } from "../scene.js"
@@ -41,7 +41,7 @@ import { BossHud, BossOptions } from "./BossHud.js"
 import { bossKinds, bossSpecs } from "../../../shared/bosses.js"
 import { CharacterMenu } from "./CharacterMenu.js"
 import { WeaponWheel } from "./WeaponWheel.js"
-import { rememberCharacter } from "../preferences/character-preference.js"
+import { preferredSkins, rememberCharacter } from "../preferences/character-preference.js"
 import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
 import { addressAt } from "./map/pantalan-map.js"
 import { provinceAddress } from "./map/province-map.js"
@@ -165,6 +165,9 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const [wheel, setWheel] = useState<WheelState>()
   const [chat, setChat] = useState<ChatMode>(null)
   const [character, setCharacter] = useState<Character>(defaultCharacter)
+  const [skinsByCharacter, setSkinsByCharacter] = useState(() => preferredSkins(account))
+  const skin = skinsByCharacter[character]
+  const appearance = skin === defaultSkin ? character : `${skin} ${character}`
   const expanded = overlay === "map"
   const [guide, setGuide] = useState<Guide | null>(null)
   const [mallFloor, setMallFloor] = useState(1)
@@ -228,6 +231,8 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       const me = state.players.get(room.sessionId)
       if (me) {
         setCharacter(me.character)
+        const { character, skin = defaultSkin } = me
+        setSkinsByCharacter((saved) => saved[character] === skin ? saved : { ...saved, [character]: skin })
         setStunned(me.stunned)
       }
       const roster = [...state.players.values()].map((player) => player.name)
@@ -342,9 +347,9 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
     await room.leave()
   }
-  function chooseCharacter(name: Character) {
-    room.send("character", name)
-    if (account) rememberCharacter(account, name)
+  function chooseCharacter(character: Character, skin: Skin) {
+    room.send("character", { character, skin })
+    if (account) rememberCharacter(account, character, skin)
     controls.current?.menu(false)
   }
 
@@ -439,7 +444,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
             }
           />
           {!expanded && (
-            <div className="map-key character-key" aria-label={"Character " + character}>
+            <div className="map-key character-key" aria-label={"Character " + appearance} title={appearance}>
               <kbd>K</kbd> {character}
             </div>
           )}
@@ -744,6 +749,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       <CharacterMenu
         open={overlay === "characters"}
         active={character}
+        skinsByCharacter={skinsByCharacter}
         onChoose={chooseCharacter}
         onClose={() => controls.current?.menu(false)}
       />

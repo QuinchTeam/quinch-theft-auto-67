@@ -2,13 +2,15 @@ import type { Material } from "@babylonjs/core/Materials/material.js"
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo.js"
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
 import { smooth } from "../../../../shared/terrain.js"
-import type { Character } from "../../../../shared/characters.js"
+import type { Character, Skin } from "../../../../shared/characters.js"
 import { type Joint, type TravelerRig } from "../rig.js"
-import { skin } from "./face.js"
+import { skin as shabuSkin } from "./face.js"
 import { porcelain } from "./camie-face.js"
 import { Geometry } from "../../rendering/geometry.js"
 import { bomber, denimSleeve, cargos, bandana } from "./shabu.js"
+import { brokenCovenant, covenantJewelry } from "./broken-covenant.js"
 import { bodiceTop, bareArm, stockings, skirt } from "./camie.js"
+import { poolParty } from "./pool-party.js"
 import { longHair, hairMotion } from "./silver-hair.js"
 import { quinchSkin } from "./quinch-face.js"
 import { workShirt, workSleeve, workHand, slacks } from "./quinch.js"
@@ -20,7 +22,7 @@ import { quiverSling } from "../weapons.js"
 // stance and arm path without changing stride timing, reach or travel speed.
 const outfits = {
   Shabu: {
-    skin,
+    skin: shabuSkin,
     top: bomber,
     sleeve: denimSleeve,
     leg: cargos,
@@ -163,15 +165,22 @@ function garment(material: Material, rig: TravelerRig) {
   return { stitch, mesh }
 }
 
-export function outfit(material: Material, rig: TravelerRig, character: Character, local: boolean) {
+export function outfit(material: Material, rig: TravelerRig, character: Character, skin: Skin, local: boolean) {
   const camie = character === "Camie"
-  const fit = outfits[character]
+  const beachwear = camie && skin === "Pool Party"
+  const covenant = character === "Shabu" && skin === "Broken Covenant"
+  const fit = covenant
+    ? { ...outfits.Shabu, ...brokenCovenant }
+    : beachwear
+      ? { ...outfits.Camie, ...poolParty }
+      : outfits[character]
   const tone = fit.skin
   const { stitch, mesh } = garment(material, rig)
   const top = fit.top(local)
   stitch(top, rig.hips, (x, y, z) => waist(rig, x, y, z, camie))
+  if (covenant) stitch(covenantJewelry(), rig.crown, () => [[rig.crown, 1]])
   if (camie) {
-    stitch(longHair(), rig.crown, (_x, y, z) => {
+    stitch(beachwear ? poolParty.hair() : longHair(), rig.crown, (_x, y, z) => {
       const root = smooth(-0.267, -0.045, y)
       const trailing = (1 - root) * smooth(0.02, 0.13, -z)
       return [
@@ -180,6 +189,8 @@ export function outfit(material: Material, rig: TravelerRig, character: Characte
         [rig.chest, 1 - root - trailing],
       ]
     })
+  }
+  if (camie && !beachwear) {
     // Keep pleats attached to the belt. The cloth below follows both thighs,
     // sharing their motion across the central folds on long strides.
     stitch(skirt(), rig.hips, (x, y) => {
@@ -240,13 +251,17 @@ export function outfit(material: Material, rig: TravelerRig, character: Characte
   })
 
   const clothes = mesh("streetwear")
-  const drape = camie ? hairMotion(rig) : character === "Shabu" ? bandana(material, rig, local) : null
+  const drape = camie ? hairMotion(rig) : character === "Shabu" && !covenant ? bandana(material, rig, local) : null
   // A rigid strap would lift away from the waist when an archer twists.
   const strap = garment(material, rig)
   strap.stitch(quiverSling(character), rig.hips, (x, y, z) => waist(rig, x, y, z, camie))
   const sling = strap.mesh("quiver sling")
   return {
+    character,
+    skin,
     fit,
+    // The split coat flares over the knees when Shabu crouches.
+    kneeClearance: covenant ? fit.clearance : fit.shoulder,
     limbs,
     sling,
     follow: drape?.follow,

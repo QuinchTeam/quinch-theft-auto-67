@@ -21,7 +21,7 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 
 ## Playing together
 
-- Press **K** to choose [Shabu, Camie, Quinch or Deniel](docs/characters.md). All four share the same movement controls. Names appear above nearby travelers and their cars.
+- Press **K** to choose [Shabu, Camie, Quinch or Deniel](docs/characters.md). Preview a skin under Shabu or Camie, then select the character to equip it. All four share the same movement controls. Names appear above nearby travelers and their cars.
 - Press **R** to open the [weapon wheel](docs/weapons.md). Choose fists, bow, sword, AK-47, wand, Claymore or Bomb while moving with **WASD** and sprinting with **Shift**. Hold **R**, flick toward a weapon and release to switch quickly.
 - Pin one of the [four world bosses](docs/bosses.md) on **M**. Enter the red ring to join a fight. Everyone shares each boss’s health and ten-minute respawn timer.
 - You start with **750 HP** and recover **0.5 HP per second**. Press **Tab** for the full [leaderboard and combat rules](docs/battle.md).

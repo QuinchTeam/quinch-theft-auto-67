@@ -72,9 +72,9 @@ test("five sockets agree on seats, idle removal, saved exits, rejoin and driver 
     })
     world.state.cars.clear()
     world.state.cars.set("test", car)
-    const join = async (name: string) => {
+    const join = async (name: string, appearance?: { character: string; skin: string }) => {
       const client = new Client("http://127.0.0.1:" + address.port, { headers: { "x-test-name": name } })
-      const room = await client.join<WorldState>("world")
+      const room = await client.join<WorldState>("world", appearance)
       room.reconnection.enabled = false
       room.onMessage("idle", () => {})
       await until(() => room.state?.players?.has(room.sessionId))
@@ -82,7 +82,7 @@ test("five sockets agree on seats, idle removal, saved exits, rejoin and driver 
     }
     const riders: Awaited<ReturnType<typeof join>>[] = []
     for (const name of ["One", "Two", "Three", "Four", "Five"]) {
-      const room = await join(name)
+      const room = await join(name, name === "One" ? { character: "Shabu", skin: "Broken Covenant" } : undefined)
       riders.push(room)
       room.send("input", { action: "ride", life: 0 })
       await until(() => seatCount(room.state.cars.get("test")!) === Math.min(4, riders.length))
@@ -93,11 +93,21 @@ test("five sockets agree on seats, idle removal, saved exits, rejoin and driver 
     )
     for (const { state } of riders) {
       const gt = state.cars.get("test")!
+      assert.equal(state.players.get(one.sessionId)?.skin, "Broken Covenant")
       assert.deepEqual(
         [gt.driver, gt.frontRight, gt.rearLeft, gt.rearRight],
         riders.slice(0, 4).map((r) => r.sessionId),
       )
       assert.equal(state.players.get(five.sessionId)?.car, "")
+    }
+    // Change clothes in the driver's seat. Every observer keeps the same driver and seat.
+    one.send("character", { character: "Shabu", skin: "Default" })
+    await until(() => riders.every(({ state }) => state.players.get(one.sessionId)?.skin === "Default"))
+    one.send("character", { character: "Camie", skin: "Pool Party" })
+    await until(() => riders.every(({ state }) => state.players.get(one.sessionId)?.skin === "Pool Party"))
+    for (const { state } of riders) {
+      assert.equal(state.players.get(one.sessionId)?.character, "Camie")
+      assert.equal(state.cars.get("test")?.driver, one.sessionId)
     }
     // Only rider Two is idle. Being carried must not reset their clock.
     let code = 0
@@ -113,8 +123,11 @@ test("five sockets agree on seats, idle removal, saved exits, rejoin and driver 
       () => code === idleCloseCode && !one.state.cars.get("test")?.frontRight && positions.has("Two"),
     )
     assert.ok(!insideCar(positions.get("Two")!, car))
-    const back = await join("Two")
+    // A stale skin from another character must not replace Camie's default outfit.
+    const back = await join("Two", { character: "Camie", skin: "Broken Covenant" })
     const returned = back.state.players.get(back.sessionId)!
+    assert.equal(returned.character, "Camie")
+    assert.equal(returned.skin, "Default")
     assert.ok(!returned.car && !insideCar(returned, car))
     assert.notEqual(back.sessionId, two.sessionId)
     assert.equal(seatCount(back.state.cars.get("test")!), 3)

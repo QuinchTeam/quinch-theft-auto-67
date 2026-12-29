@@ -9,7 +9,7 @@ import { outfit } from "./appearance/wardrobe.js"
 import { createRig, armLength, legLength } from "./rig.js"
 import type { Player } from "../../../server/state.js"
 import { recallMs } from "../../../shared/battle.js"
-import { defaultCharacter, type Character } from "../../../shared/characters.js"
+import { defaultCharacter, defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
 import {
   BOMB_CHARGE_MS,
   BOMB_THROW_MS,
@@ -32,29 +32,34 @@ type PoseState = Pick<
   Player,
   "character" | "stance" | "sprint" | "jump" | "lift" | "climbing" | "weapon" | "aiming" | "yaw" | "pitch"
 > & {
+  skin?: Skin
   greeting?: number
   spinning?: boolean
   stunned?: boolean
   recallMs?: number
 }
 
-export function createTraveler(material: Material, local: boolean, initial: Character = defaultCharacter) {
+export function createTraveler(
+  material: Material,
+  local: boolean,
+  initial: Character = defaultCharacter,
+  initialSkin: Skin = defaultSkin,
+) {
   const root = new TransformNode("player", material.getScene())
   const pivot = new TransformNode("footwork", material.getScene())
   pivot.parent = root
   const rig = createRig(pivot)
   const body = { position: rig.hips.node.position, rotation: new Vector3() }
-  function dress(character: Character) {
-    const clothes = outfit(material, rig, character, local)
-    const { face, gaze } = head(material, rig.crown.node, character)
-    return { character, ...clothes, face, gaze }
-  }
-  let appearance = dress(initial)
-  function changeOutfit(character: Character) {
-    if (appearance.character === character) return
-    appearance.face.dispose()
+  let appearance = outfit(material, rig, initial, initialSkin, local)
+  let features = head(material, rig.crown.node, initial)
+  function changeOutfit(character: Character, skin: Skin = defaultSkin) {
+    if (appearance.character === character && appearance.skin === skin) return
+    if (appearance.character !== character) {
+      features.face.dispose()
+      features = head(material, rig.crown.node, character)
+    }
     appearance.dispose()
-    appearance = dress(character)
+    appearance = outfit(material, rig, character, skin, local)
   }
   const [bowHand, swordHand] = rig.sides.map((l) => l.arm.end.node)
   const gear = weapons(material, bowHand, swordHand, rig.torso, rig.hips.node)
@@ -177,8 +182,15 @@ export function createTraveler(material: Material, local: boolean, initial: Char
 
   // Keep the body in the vehicle's local frame. The same rig, outfit and
   // face remain visible through the windows, including after an outfit change.
-  function sit(time: number, dt: number, character: Character, x: number, z: number, grip?: number | "reins" | "rail") {
-    changeOutfit(character)
+  function sit(
+    time: number,
+    dt: number,
+    { character, skin }: Pick<Player, "character" | "skin">,
+    x: number,
+    z: number,
+    grip?: number | "reins" | "rail",
+  ) {
+    changeOutfit(character, skin)
     blade.isVisible = sheath.isVisible = stave.isVisible = string.isVisible = nocked.isVisible = false
     greatsword.isVisible = bomb.isVisible = false
     gun.isVisible = staff.isVisible = bag.isVisible = appearance.sling.isVisible = false
@@ -197,7 +209,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     body.rotation.set(mounted ? 0.092 : driving ? 0.019 : -0.09, turn * 0.1, -turn * 0.12)
     rig.bendSpine(body.rotation)
     rig.look(-body.rotation.x, driving ? turn * 0.72 : 0.14 * Math.sin(time * 0.87 + x), 0, dt)
-    appearance.gaze.scaling.y = 1 - 0.93 * Math.max(0, 1 - Math.abs(((time + x) % 4.7) - 2.55) / 0.085)
+    features.gaze.scaling.y = 1 - 0.93 * Math.max(0, 1 - Math.abs(((time + x) % 4.7) - 2.55) / 0.085)
     for (const { side, leg, hem, collar, arm, fist, palm } of appearance.limbs) {
       if (mounted) leg.solve(goal.set(side * 0.416, -0.197, 0.217), pole.set(side * 0.95, 0.38, 0.92), dt)
       else leg.solve(goal.set(side * 0.129, 0.21, driving ? 0.63 : 0.49), pole.set(side * 0.07, 1, 1), dt)
@@ -232,10 +244,11 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     localDraw?: number | null,
   ) {
     // Weapons, planted feet and in-flight attacks belong to the rig, not to an outfit.
-    changeOutfit(p.character)
+    changeOutfit(p.character, p.skin)
     pivot.position.setAll(0)
     root.rotation.x = root.rotation.z = 0
-    const { limbs, gaze, sling, fit } = appearance
+    const { limbs, sling, fit, kneeClearance } = appearance
+    const { gaze } = features
     const camie = p.character === "Camie"
     const quinch = p.character === "Quinch"
     const straight = quinch || p.character === "Deniel"
@@ -806,7 +819,7 @@ export function createTraveler(material: Material, local: boolean, initial: Char
       }
       // Pass the advancing knee on the outside. The other hand reaches
       // forward to balance the weight over the planted foot.
-      hand.x = mix(hand.x, s * (0.427 + fit.shoulder - 0.053 * pump) + 0.066 * lateral, lowered)
+      hand.x = mix(hand.x, s * (0.427 + kneeClearance - 0.053 * pump) + 0.066 * lateral, lowered)
       hand.y = mix(hand.y, shoulder.y - 0.454 + 0.091 * pump - 0.049 * s * sway, lowered)
       hand.z = mix(hand.z, shoulder.z + 0.133 + 0.333 * pump - 0.092 * s * idle, lowered)
       if (crawl > 0.0001) {
@@ -1092,6 +1105,9 @@ export function createTraveler(material: Material, local: boolean, initial: Char
     head: rig.crown.node,
     get character() {
       return appearance.character
+    },
+    get skin() {
+      return appearance.skin
     },
     get heading() {
       return root.rotation.y + (whirlSince === undefined ? pivot.rotation.y : 0)

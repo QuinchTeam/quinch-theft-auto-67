@@ -24,21 +24,24 @@ import {
   strikeTiming,
   type Weapon,
 } from "../shared/actions.js"
-import { characters, defaultCharacter, isCharacter, type Character } from "../shared/characters.js"
+import {
+  characters, defaultCharacter, defaultSkin, isCharacter, readAppearance, skins, type Character, type Skin,
+} from "../shared/characters.js"
 import { recallMs } from "../shared/battle.js"
 import { elevation } from "../shared/terrain.js"
 import { FLOAT_DEPTH, lake, lakeBed } from "../shared/baguio/water.js"
 import { SPAWN } from "../shared/world.js"
 import { carSeats } from "../shared/driving.js"
 
-function rig(t: TestContext, weapon: Weapon, character: Character = defaultCharacter) {
+function rig(t: TestContext, weapon: Weapon, character: Character = defaultCharacter, skin: Skin = defaultSkin) {
   const engine = new NullEngine()
   t.after(() => engine.dispose())
   const scene = new Scene(engine)
-  const avatar = createTraveler(new Material("test", scene), true, character)
+  const avatar = createTraveler(new Material("test", scene), true, character, skin)
   const player = new Player({
     ...SPAWN,
     character,
+    skin,
     weapon,
     stance: "stand",
     name: "Test",
@@ -71,9 +74,13 @@ function rig(t: TestContext, weapon: Weapon, character: Character = defaultChara
   return { avatar, player, pose, mesh, scene, tip, at, torso }
 }
 
+const appearances = characters.flatMap((character) =>
+  skins[character].map((skin) => ({ character, skin, name: skin === defaultSkin ? character : `${skin} ${character}` })),
+)
+
 function poseTest(description: string, run: (equip: (weapon: Weapon) => ReturnType<typeof rig>) => void) {
-  for (const character of characters) {
-    test(character + " — " + description, (t) => run((weapon) => rig(t, weapon, character)))
+  for (const { character, skin, name } of appearances) {
+    test(name + " — " + description, (t) => run((weapon) => rig(t, weapon, character, skin)))
   }
 }
 
@@ -122,12 +129,15 @@ test("all characters fit the GT, holster their gear and recover their standing p
   const { avatar, player, at, pose } = rig(t, 3)
   const standing = at(avatar.head).y
   assert.ok(avatar.gun.isVisible)
-  for (const character of characters) {
+  for (const { character, skin } of appearances) {
+    player.character = character
+    player.skin = skin
     for (const { x, z, key } of carSeats) {
       for (let frame = 0; frame < 8; frame++)
-        avatar.sit(3 + frame / 60, 1 / 60, character, x, z, key === "driver" ? 0.24 : undefined)
+        avatar.sit(3 + frame / 60, 1 / 60, player, x, z, key === "driver" ? 0.24 : undefined)
       const head = at(avatar.head)
       assert.equal(avatar.character, character)
+      assert.equal(avatar.skin, skin)
       assert.ok(Math.abs(head.x - x) < 0.09 && Math.abs(head.z - z) < 0.11)
       assert.ok(head.y > 1.17 && head.y < 1.28)
       assert.ok(!avatar.gun.isVisible && !avatar.staff.isVisible && !avatar.stave.isVisible)
@@ -136,7 +146,6 @@ test("all characters fit the GT, holster their gear and recover their standing p
         assert.ok(point.z > z + 0.23 && Math.abs(point.x - x) < 0.24)
       }
     }
-    player.character = character
     pose(4)
     assert.ok(Math.abs(at(avatar.head).y - standing) < 0.09)
     assert.ok(avatar.gun.isVisible)
@@ -328,6 +337,54 @@ test("the roster accepts only exact character names and defaults older players t
     assert.equal(isCharacter(invalid), false)
 })
 
+test("only matching skin and character pairs are selectable, including legacy default outfits", () => {
+  assert.equal(new Player().skin, defaultSkin)
+  for (const character of characters) {
+    assert.deepEqual(readAppearance(character), { character, skin: defaultSkin })
+    for (const skin of skins[character]) {
+      assert.deepEqual(readAppearance({ character, skin }), { character, skin })
+    }
+  }
+  for (const invalid of [
+    null, "Broken Covenant Shabu", { character: "Camie" }, { character: "Camie", skin: "Broken Covenant" },
+    { character: "Shabu", skin: "Pool Party" }, { character: "Quinch", skin: "Pool Party" },
+    { character: "Deniel", skin: ["Default"] }, { character: "unknown", skin: defaultSkin },
+  ]) assert.equal(readAppearance(invalid), undefined)
+})
+
+for (const character of ["Shabu", "Camie"] as const) {
+  const skin = skins[character][1]
+  test(`${skin} ${character} changes only clothing during combat and while seated`, (t) => {
+    const { avatar, player, pose, mesh, scene } = rig(t, 2, character)
+    const original = mesh("streetwear")
+    const skeleton = original.skeleton!
+    const vertices = original.getTotalVertices()
+    const count = scene.meshes.length
+    const face = mesh("traveler")
+    const eyes = mesh("almond eyes")
+    avatar.strike("cut", 0, 1, 2)
+    player.skin = skin
+    pose(2.05)
+    const outfit = mesh("streetwear")
+    assert.equal(avatar.skin, skin)
+    assert.ok(avatar.striking(2) && avatar.blade.isVisible)
+    assert.ok(original.isDisposed())
+    assert.notEqual(outfit.getTotalVertices(), vertices)
+    assert.equal(outfit.skeleton, skeleton)
+    assert.ok(!scene.getMeshByName("paisley bandana"))
+    avatar.sit(3, 1 / 60, player, 0, 0, "rail")
+    assert.equal(mesh("streetwear"), outfit)
+    player.skin = defaultSkin
+    avatar.sit(4, 1 / 60, player, 0, 0, 0)
+    assert.ok(outfit.isDisposed())
+    assert.equal(mesh("streetwear").getTotalVertices(), vertices)
+    assert.equal(mesh("traveler"), face)
+    assert.equal(mesh("almond eyes"), eyes)
+    assert.equal(scene.meshes.length, count)
+    assert.equal(scene.skeletons.length, 1)
+  })
+}
+
 test("changing character replaces only the outfit and face, even partway through a cut", (t) => {
   const { avatar, player, pose, mesh, scene } = rig(t, 2)
   const skeleton = mesh("streetwear").skeleton
@@ -449,7 +506,7 @@ test("Quinch and Deniel keep Shabu's stride timing while Camie takes shorter ste
 
 test("all characters reach the same punch, sword and drawn arrow contact points", (t) => {
   for (const weapon of [0, 1, 2] as const) {
-    const cast = characters.map((name) => rig(t, weapon, name))
+    const cast = appearances.map(({ character, skin }) => rig(t, weapon, character, skin))
     const kind = weapon === 0 ? "punch" : "cut"
     const count = weapon === 0 ? PUNCHES.length : weapon === 1 ? 1 : CUT_COUNT
     for (let i = 0; i < count; i++) {
@@ -468,7 +525,7 @@ test("all characters reach the same punch, sword and drawn arrow contact points"
         const distance = Vector3.Distance(positions[0], point)
         assert.ok(
           distance < 0.005,
-          characters[j] + " weapon " + weapon + " variant " + i + " offset " + distance,
+          appearances[j].name + " weapon " + weapon + " variant " + i + " offset " + distance,
         )
       }
     }
@@ -878,7 +935,7 @@ poseTest(
         }
         assert.ok(ring.length >= 12)
         const limits = {
-          Shabu: [0.07, 0.09],
+          Shabu: player.skin === "Broken Covenant" && length === legLength ? [0.097, 0.104] : [0.07, 0.09],
           Camie: length === armLength ? [0.042, 0.045] : [0.056, 0.066],
           Quinch: length === armLength ? [0.112, 0.116] : [0.148, 0.156],
           Deniel: length === armLength ? [0.081, 0.085] : [0.091, 0.097],

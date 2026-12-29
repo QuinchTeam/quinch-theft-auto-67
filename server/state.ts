@@ -1,5 +1,5 @@
 import { schema, t, type SchemaType } from "@colyseus/schema"
-import { defaultCharacter, type Character } from "../shared/characters.js"
+import { defaultCharacter, defaultSkin, type Character, type Skin } from "../shared/characters.js"
 import type { ChatKind } from "../shared/social.js"
 import { maxHealth } from "../shared/battle.js"
 import type { RideKey } from "../shared/by-the-bay/rides.js"
@@ -36,6 +36,7 @@ export const Player = schema(
     yaw: t.number(),
     pitch: t.number(),
     character: t.string<Character>().default(defaultCharacter),
+    skin: t.string<Skin>().default(defaultSkin),
   },
   "Player",
 )

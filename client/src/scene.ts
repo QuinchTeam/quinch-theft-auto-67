@@ -441,7 +441,7 @@ export async function mountScene(
           wallYaw = undefined
         }
         const local = session === room.sessionId
-        avatar = createTraveler(local ? localCharacter : character, local, player.character)
+        avatar = createTraveler(local ? localCharacter : character, local, player.character, player.skin)
         avatar.root.position.set(
           player.x,
           afloat(player.x, player.z, elevation(player.x, player.z) + player.lift + player.jump),
@@ -468,7 +468,7 @@ export async function mountScene(
             : player.ride === "ship" || player.ride === "flyers"
               ? "rail"
               : undefined
-        avatar.sit(now, dt, player.character, 0, 0, grip)
+        avatar.sit(now, dt, player, 0, 0, grip)
         continue
       }
       if (onRide.delete(session)) {
@@ -487,7 +487,7 @@ export async function mountScene(
         root.setEnabled(true)
         root.position.copyFrom(model.root.position)
         root.rotation.copyFrom(model.root.rotation)
-        avatar.sit(now, dt, player.character, seat.x, seat.z, seat.key === "driver" ? car.steer : undefined)
+        avatar.sit(now, dt, player, seat.x, seat.z, seat.key === "driver" ? car.steer : undefined)
         continue
       }
       const hidden = session === room.sessionId && (player.ridingLift || scope)

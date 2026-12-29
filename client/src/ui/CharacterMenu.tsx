@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react"
-import { Check, Mars, RotateCw, ScanFace, UserRound, Venus, X } from "lucide-react"
-import { characters, type Character } from "../../../shared/characters.js"
+import { Check, Mars, Play, RotateCw, ScanFace, UserRound, Venus, X } from "lucide-react"
+import { characters, skins, type Character, type Skin } from "../../../shared/characters.js"
 import { characterPreview } from "../characters/preview.js"
 import "./character-menu.css"
 
 type Props = {
   open: boolean
   active: Character
-  onChoose: (name: Character) => void
+  skinsByCharacter: Record<Character, Skin>
+  onChoose: (name: Character, skin: Skin) => void
   onClose: () => void
 }
 
@@ -64,34 +65,50 @@ function PreviewTools({ preview }: { preview: RefObject<Preview | null> }) {
       </button>
       <span>
         <kbd>←</kbd>
-        <kbd>→</kbd> Browse <kbd>Enter</kbd> Play
+        <kbd>→</kbd> Browse <kbd>↑</kbd>
+        <kbd>↓</kbd> Skin <kbd>Enter</kbd> Play
       </span>
     </div>
   )
 }
 
-export function CharacterMenu({ open, active, onChoose, onClose }: Props) {
-  const container = useRef<HTMLDivElement>(null)
+export function CharacterMenu({ open, ...props }: Props) {
   const preview = useRef<Preview | null>(null)
-  const cards = useRef<(HTMLButtonElement | null)[]>([])
-  useEffect(() => {
-    if (!open) return
-    const stage = (preview.current ??= characterPreview())
-    stage.open(
-      container.current!,
-      cards.current.map((card) => card!),
-    )
-    return () => stage.close()
-  }, [open])
   useEffect(() => {
     return () => {
       preview.current?.dispose()
       preview.current = null
     }
   }, [])
-  if (!open) return null
+  return open ? <CharacterDialog {...props} preview={preview} /> : null
+}
+
+// Draft outfits last only until this dialog closes. Keep the WebGL stage across visits.
+function CharacterDialog({
+  active,
+  skinsByCharacter,
+  onChoose,
+  onClose,
+  preview,
+}: Omit<Props, "open"> & { preview: RefObject<Preview | null> }) {
+  const [outfits, setOutfits] = useState(skinsByCharacter)
+  const container = useRef<HTMLDivElement>(null)
+  const cards = useRef<(HTMLButtonElement | null)[]>([])
+  useEffect(() => {
+    const stage = (preview.current ??= characterPreview())
+    stage.open(
+      container.current!,
+      cards.current.map((card) => card!),
+    )
+    return () => stage.close()
+  }, [preview])
+  useEffect(() => {
+    preview.current?.dress(outfits)
+  }, [preview, outfits])
+
   function navigate(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return
+    if (event.target instanceof HTMLInputElement) return
     if (event.key === "Tab") {
       const buttons = event.currentTarget.querySelectorAll("button")
       const first = buttons[0]
@@ -102,9 +119,18 @@ export function CharacterMenu({ open, active, onChoose, onClose }: Props) {
       }
       return
     }
+    const index = cards.current.findIndex((button) => button === document.activeElement)
+    if (index >= 0 && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+      event.preventDefault()
+      const name = characters[index]
+      const options: readonly Skin[] = skins[name]
+      if (options.length === 1) return
+      const direction = event.key === "ArrowDown" ? 1 : -1
+      const next = (options.indexOf(outfits[name]) + direction + options.length) % options.length
+      setOutfits({ ...outfits, [name]: options[next] })
+    }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault()
-      const index = cards.current.findIndex((button) => button === document.activeElement)
       const from = index < 0 ? characters.indexOf(active) : index
       const direction = event.key === "ArrowRight" ? 1 : -1
       cards.current[(from + direction + characters.length) % characters.length]?.focus()
@@ -130,29 +156,55 @@ export function CharacterMenu({ open, active, onChoose, onClose }: Props) {
         <div className="characters" ref={container}>
           {characters.map((name, i) => {
             const Gender = name === "Quinch" ? null : name === "Camie" ? Venus : Mars
+            const changed = outfits[name] !== skinsByCharacter[name]
+            const current = active === name && !changed
             return (
-              <button
-                key={name}
-                ref={(node) => {
-                  cards.current[i] = node
-                }}
-                className="character-card"
-                autoFocus={active === name}
-                aria-pressed={active === name}
-                aria-label={name}
-                onClick={() => onChoose(name)}
-              >
-                <Mountains />
-                {active === name && (
-                  <span className="current-character">
-                    <Check /> Current
+              <div key={name} className="character-slot">
+                <button
+                  ref={(node) => {
+                    cards.current[i] = node
+                  }}
+                  className="character-card"
+                  autoFocus={active === name}
+                  aria-pressed={current}
+                  aria-label={name}
+                  aria-description={outfits[name]}
+                  onClick={() => onChoose(name, outfits[name])}
+                >
+                  <Mountains />
+                  {(current || changed) && (
+                    <span className="current-character">
+                      {current ? <Check /> : <Play />} {current ? "Current" : "Play"}
+                    </span>
+                  )}
+                  <span className="character-name">
+                    {name}
+                    {Gender && <Gender aria-hidden="true" />}
                   </span>
+                </button>
+                {skins[name].length > 1 && (
+                  <div className="character-skins" role="radiogroup" aria-label={`${name} skin`}>
+                    {skins[name].map((skin) => (
+                      <label key={skin}>
+                        <input
+                          type="radio"
+                          name={`skin-${name}`}
+                          aria-label={`${skin} ${name}`}
+                          checked={outfits[name] === skin}
+                          onChange={() => setOutfits({ ...outfits, [name]: skin })}
+                          onKeyDown={(event) => {
+                            if (event.key !== "Enter") return
+                            event.preventDefault()
+                            event.stopPropagation()
+                            if (!event.repeat) onChoose(name, skin)
+                          }}
+                        />
+                        <span>{skin}</span>
+                      </label>
+                    ))}
+                  </div>
                 )}
-                <span className="character-name">
-                  {name}
-                  {Gender && <Gender aria-hidden="true" />}
-                </span>
-              </button>
+              </div>
             )
           })}
         </div>

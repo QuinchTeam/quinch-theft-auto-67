@@ -3,7 +3,7 @@ import { Scene } from "@babylonjs/core/scene.js"
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera.js"
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
 import { Color4 } from "@babylonjs/core/Maths/math.color.js"
-import { characters } from "../../../shared/characters.js"
+import { characters, defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
 import { createTraveler } from "./traveler.js"
 import { painted } from "../rendering/materials/painted.js"
 import { softwareRenderer } from "../rendering/lod.js"
@@ -33,6 +33,7 @@ export function characterPreview() {
     const facing = character === "Quinch" ? -0.42 : i % 2 ? 0.18 : -0.19
     const state = {
       character,
+      skin: defaultSkin as Skin,
       stance: "stand",
       weapon: 0,
       jump: 0,
@@ -123,6 +124,10 @@ export function characterPreview() {
       cards = []
       canvas.remove()
       engine.setSize(1, 1)
+    },
+    dress(outfits: Record<Character, Skin>) {
+      for (const { state } of cast) state.skin = outfits[state.character]
+      still = false
     },
     portrait(on: boolean) {
       still = false

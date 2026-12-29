@@ -6,7 +6,7 @@ import { PLAYER_LIMIT } from "../../shared/world-info.js"
 import type { PublicConfig } from "../../shared/world.js"
 import { idleCloseCode } from "../../shared/social.js"
 import type { WorldState } from "../../server/state.js"
-import { preferredCharacter } from "./preferences/character-preference.js"
+import { preferredCharacter, preferredSkin } from "./preferences/character-preference.js"
 import { WorldLoading, type LoadingStage } from "./ui/WorldLoading.js"
 
 type GameSession = { room: WorldConnection; Game: typeof import("./ui/Game.js").default }
@@ -83,7 +83,12 @@ export function App() {
       const client = new Client(import.meta.env.DEV ? "http://127.0.0.1:2567" : location.origin, {
         headers: current.access_token ? { Authorization: `Bearer ${current.access_token}` } : {},
       })
-      const connection = await client.join<WorldState>("world", { character: preferredCharacter(current.user.id) })
+      const account = current.user.id
+      const character = preferredCharacter(account)
+      const connection = await client.join<WorldState>("world", {
+        character,
+        skin: preferredSkin(account, character),
+      })
       connection.reconnection.enabled = false
       connection.onLeave(code => {
         setGame(undefined)

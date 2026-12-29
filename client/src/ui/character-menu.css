@@ -39,9 +39,9 @@
   transform: rotate(180deg);
 }
 .character-menu h2 {
-  margin: 6px 0 17px;
+  margin: 6px 0 14px;
   text-align: center;
-  font: 600 clamp(20px, 4.1vw, 32px) / 1.2 var(--display);
+  font: 600 clamp(20px, 4.1vw, 32px) / 1.35 var(--display);
   color: #ffedc5;
 }
 .character-close {
@@ -61,7 +61,8 @@
   background: #ffffff15;
 }
 .characters {
-  --label: 58px;
+  --name-height: 44px;
+  --skin-row: 42px;
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -81,9 +82,15 @@
   height: 100%;
   filter: drop-shadow(0 4px 5px #03162940);
 }
-.character-card {
-  position: relative;
+.character-slot {
+  --label: calc(var(--name-height) + var(--skin-row));
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   margin-inline: clamp(4px, 1.1vw, 9px);
+}
+.character-card {
+  grid-area: 1 / 1;
+  position: relative;
   border-radius: 45% 45% 10px 10px / 12% 12% 10px 10px;
   overflow: hidden;
   border: 1px solid #88aeb4;
@@ -93,15 +100,15 @@
     inset 0 0 0 5px #fffce056;
   transition: border-color 140ms;
 }
-.character-card:nth-child(2) {
+.character-slot:nth-child(2) .character-card {
   background: radial-gradient(ellipse at 50% 41%, #fff0ca 0%, #95c5a8 40%, #286560 91%);
   border-color: #86ae94;
 }
-.character-card:nth-child(3) {
+.character-slot:nth-child(3) .character-card {
   background: radial-gradient(ellipse at 50% 41%, #ffe6ce 0%, #c89283 40%, #703f51 91%);
   border-color: #ca9584;
 }
-.character-card:nth-child(4) {
+.character-slot:nth-child(4) .character-card {
   background: radial-gradient(ellipse at 50% 41%, #fff0c3 0%, #cab585 40%, #62543e 91%);
   border-color: #c4b589;
 }
@@ -148,6 +155,60 @@
 .character-card[aria-pressed="true"] .character-name {
   background: linear-gradient(#fae0a2, #d5a860);
   color: #2b261b;
+}
+.character-slot:has(.character-skins) .character-name {
+  padding-bottom: var(--skin-row);
+}
+.character-skins {
+  grid-area: 1 / 1;
+  place-self: end center;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(45px, 1fr) minmax(0, 2fr);
+  width: min(230px, 100% - 12px);
+  height: calc(var(--skin-row) - 5px);
+  margin-bottom: 6px;
+  padding: 2px;
+  background: #081e26;
+  border: 1px solid #dbb67780;
+  border-radius: 8px;
+}
+.character-skins label {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  text-align: center;
+  font-size: clamp(11px, 1.1vw, 13px);
+  line-height: 1.1;
+  font-weight: 750;
+  color: #ffe7bb;
+}
+.character-skins input {
+  position: absolute;
+  inset: -4px 0;
+  margin: 0;
+  width: 100%;
+  height: calc(100% + 8px);
+  opacity: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.character-skins span {
+  display: grid;
+  place-items: center;
+  padding-inline: 2px;
+  border-radius: 5px;
+}
+.character-skins input:hover + span {
+  background: #ffffff19;
+}
+.character-skins input:checked + span {
+  color: #2b261b;
+  background: linear-gradient(#fae0a2, #d5a860);
+}
+.character-skins input:focus-visible + span {
+  outline: 2px solid #fff7ba;
+  outline-offset: 1px;
 }
 .current-character {
   position: absolute;
@@ -211,10 +272,11 @@
   border: 1px solid #bad6ba70;
   border-radius: 4px;
 }
+.character-tools kbd:nth-of-type(3),
 .character-tools kbd:last-of-type {
   margin-left: 9px;
 }
-@media (max-width: 570px), (pointer: coarse) {
+@media (max-width: 750px), (pointer: coarse) {
   .character-tools span {
     display: none;
   }
@@ -227,10 +289,18 @@
     letter-spacing: -0.04em;
   }
   .characters {
-    --label: 38px;
+    --name-height: 34px;
+    --skin-row: 40px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: calc(50% + (var(--skin-row) - 10px) / 2) minmax(0, 1fr);
     row-gap: 10px;
     height: min(157vw, 100dvh - 210px);
+  }
+  .character-slot:not(:has(.character-skins)) {
+    --skin-row: 0px;
+  }
+  .character-name {
+    font-size: clamp(19px, 4vw, 24px);
   }
   .current-character {
     left: 6px;
@@ -250,7 +320,7 @@
   }
   .character-menu h2 {
     margin: 2px 0 9px;
-    font-size: 20px;
+    font-size: min(5vw, 20px);
   }
   .character-close {
     top: 6px;
@@ -258,12 +328,18 @@
   }
   .characters {
     height: max(165px, 100dvh - 122px);
-    --label: 37px;
+    --name-height: 30px;
+    --skin-row: 36px;
   }
   .character-tools {
     margin-top: 4px;
   }
   .character-name {
     font-size: clamp(14px, 2.8vw, 19px);
+  }
+}
+@media (min-width: 541px) and (max-width: 600px) and (max-height: 540px) {
+  .character-skins label {
+    font-size: 10px;
   }
 }

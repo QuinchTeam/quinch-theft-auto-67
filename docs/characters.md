@@ -2,17 +2,23 @@
 
 Press **K** to choose Shabu, Camie, Quinch or Deniel. Click a card or use **Left**, **Right** and **Enter**. Press **K** again or **Esc** to cancel. On a touchscreen, tap the minimap and choose **Switch character**.
 
-[![Shabu, Camie, Quinch and Deniel in the character menu](characters/roster.webp)](characters/roster.webp)
+Select a skin below Shabu or Camie to preview it, or press **Up** or **Down** on the card. Click the character or press **Enter** to equip the outfit. Choose **Default** to restore the original clothes. Closing the menu discards previews.
+
+[![Broken Covenant Shabu and Pool Party Camie alongside Quinch and Deniel in the character menu](characters/roster.webp)](characters/roster.webp)
 
 Choose **Portrait** for a [closer look at each face](characters/faces.webp). **Rotate** turns everyone a quarter turn. Choose **Full outfit** to zoom out.
 
-The clothing links for Shabu and Camie show similar cuts and details. The exact brands in the reference photos are unknown.
+The clothing links for Shabu and Camie show cuts and details similar to their default outfits. The exact brands in the reference photos are unknown.
 
 ## Shabu
 
 Shabu adjusts his sunglasses when the menu opens. His open blue bomber shows a black shirt, silver cross and oval belt buckle. A double chain and a paisley bandana hang from the right hip. Turn him around to see the stitched yoke and back pockets.
 
 The photo’s blue `#6787B7` and charcoal `#25282A` set the base colors. The jacket uses ribbed trim and a metal zipper like [Diesel’s denim bomber](https://diesel.com/en-us/outerwear-%26-jackets/d-vinz-s-blue/A1312009I4601.html). The loose legs and mixed zip and flap pockets follow the construction of [these cargo jeans](https://www2.hm.com/en_us/productpage.1307436001.html).
+
+**Broken Covenant Shabu** wears an embroidered black tunic with a gold laurel collar and silver rosettes on fringed epaulettes. A star clasp gathers his satin sash above wide trousers and split coat tails. Rotate the portrait to see his silver ear cuff and black drop earrings.
+
+[![Five views of Broken Covenant Shabu showing the shoulder fringe, sash and split coat tails](characters/broken-covenant.webp)](characters/broken-covenant.webp)
 
 ## Camie
 
@@ -21,6 +27,10 @@ Camie waves, then rests a hand on her waist. Fine gold frames sit low enough to 
 Her top keeps the small flowers of an [embroidered ivory blouse](https://makecollectives.com/collections/womens/products/white-floral-embroidered-puff-sleeve-top). Narrow straps leave the shoulders open. A [sweetheart neckline and fitted bodice](https://shopworthcollective.com/collections/dresses/products/embroidered-floral-corset-midi-dress-in-ivory-beige-gold) meet a deep green sash. A double gold hem traces the pleats of her skort.
 
 [![Camie in six views, from the front around to her emerald ribbon at the back](characters/camie-views.png)](characters/camie-views.png)
+
+**Pool Party Camie** wears a turquoise floral halter bikini top and matching swim shorts with coral trim and a drawstring. A plumeria clip, beaded bracelet and strappy sandals complete the outfit.
+
+[![Five views of Pool Party Camie showing her floral two-piece, ribbon and sandals](characters/pool-party.webp)](characters/pool-party.webp)
 
 ## Quinch
 
@@ -44,6 +54,6 @@ Opening the menu stops movement and cancels a held attack. Switching keeps your 
 
 [![Two players at the campfire with Shabu holding a sword and Camie carrying a bow](characters/weapons.png)](characters/weapons.png)
 
-Shabu is the default. Your browser remembers the last choice for each account when local storage is available.
+Shabu is the default. Your browser remembers the last character and each character's equipped skin per account when local storage is available. Other players see the equipped outfit. Skins leave movement, health and weapons unchanged.
 
 [Watch Shabu and Camie in action](characters/switch.mp4) · [Compare their outfits at camp](characters/camp.png)
