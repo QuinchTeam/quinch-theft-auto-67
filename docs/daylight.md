@@ -2,6 +2,15 @@
 
 The clock in the upper left of the minimap shows the same island time for everyone. **One game hour takes 50 seconds.** Sunrise to sunset takes ten minutes. Another ten brings you back to sunrise. You can stay in one spot for the entire cycle.
 
+<details>
+<summary>Watch a full day in 9.6 seconds</summary>
+
+![The north shore under moonlight, sunrise, midday sun and sunset](screenshots/north-shore-cycle.webp)
+
+The camera stayed on the beach north of the mall for 20 real minutes. Each frame shows one game hour.
+
+</details>
+
 ## Morning on the east coast
 
 Look east from the beach north of the Mall of Asia around **6 AM**. The low sun lights the tops of the palms and leaves a gold reflection on the waves. By midmorning, look up for wispy cirrus and small patches of cirrocumulus above the rounded cumulus clouds. The flatter bands below them are stratus.
