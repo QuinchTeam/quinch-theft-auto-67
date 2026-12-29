@@ -26,6 +26,7 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Metro coastline, port, gardens and paving | [survey](../shared/metro/survey.ts), [bay](../shared/metro/bay.ts), [parks](../shared/metro/gardens.ts), [sidewalks](../shared/metro/sidewalks.ts) |
 | Condos, shop interiors and facade details | [floor plans](../shared/metro/residences.ts), [store fixtures](../shared/metro/chains.ts), [building shells](../client/src/world/districts/metro/cladding.ts), [nearby details](../client/src/world/districts/metro/closeups.ts) |
 | Geometry, lighting, materials, pixel scale and level of detail (LOD) | [rendering](../client/src/rendering/) |
+| [Time of day](daylight.md), sky and night lighting | [clock](../shared/time.ts), [sun and moon](../client/src/rendering/daylight.ts), [atmosphere](../client/src/world/atmosphere/), [lamp positions](../client/src/world/infrastructure/lamps.ts), [light map](../client/src/world/terrain/lamps.ts) |
 | People, vehicles, movement and effects | [characters](../client/src/characters/), [vehicles](../client/src/vehicles/), [animation](../client/src/animation/), [effects](../client/src/effects/) |
 | Camera, controls and local settings | [camera](../client/src/camera/), [input](../client/src/input/), [preferences](../client/src/preferences/) |
 | Joining the world and drawing the first frame | [entry](../client/src/App.tsx), [loading steps](../client/src/ui/WorldLoading.tsx), [scene](../client/src/scene.ts), [terrain worker](../client/src/world/terrain/survey.worker.ts) |

@@ -21,6 +21,7 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 
 ## Playing together
 
+- The minimap shows [island time](docs/daylight.md) in AM and PM. Everyone shares one 20-minute day. Look east at **6 AM** for sunrise and west at **6 PM** for sunset.
 - Press **K** to choose [Shabu, Camie, Quinch or Deniel](docs/characters.md). Preview a skin under Shabu or Camie, then select the character to equip it. All four share the same movement controls. Names appear above nearby travelers and their cars.
 - Press **R** to open the [weapon wheel](docs/weapons.md). Choose fists, bow, sword, AK-47, wand, Claymore or Bomb while moving with **WASD** and sprinting with **Shift**. Hold **R**, flick toward a weapon and release to switch quickly.
 - Press **E** to choose [runes](docs/runes.md). Pick a mini rune, its matching super, then a mini from another path. Your character stops while you choose. Use **G** for the campfire, elevators, rides and viewing stations.
@@ -30,7 +31,7 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - Hold **V** for three seconds to set a [spawn beacon](docs/battle.md#set-a-spawn-point). It heals you at **250 HP per second** within six metres. Press **B** on foot to return. Avoid damage for **1.5 seconds** to complete the teleport.
 - Press **Enter** to chat with everyone on the island. Press it again to send, or leave the field empty to close. **Esc** cancels a draft. Hold **Alt** to release the pointer and scroll the top-right feed. On touchscreens, tap **Chat**.
 - Messages can contain up to 180 characters. The feed keeps the last 60 messages, kills, joins, departures and kicks combined. It clears when the last player leaves.
-- The server warns after 4½ minutes of inactivity and disconnects after 5 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
+- You can watch a full day from one spot. The server warns after 20½ minutes of inactivity and disconnects after 21 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
 - Open **M** and pin the nearest available car. Press **F** to drive or join a stopped car as one of three passengers. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. Press **F** again to exit or request the next stop.
 - Press **F** where **Climb** appears on a building. Hold **W** to pull onto the roof, **S** to descend or **A/D** to move sideways. Press **F** again to let go.
 - Head east through BGC to [SM Mall of Asia](docs/bay-city.md). Open **M**, choose **MOA guide** and pick a floor or destination. Press **G** at a seaside ride gate to board or leave.
@@ -51,6 +52,9 @@ Run `pnpm trees` for placement counts, triangle counts and texture sizes. The [t
 ## Screenshots
 
 <p align="center">
+  <a href="docs/daylight.md"><img src="docs/screenshots/west-coast-sunset.webp" alt="Orange and violet clouds over the west coast at 5:33 PM" width="49%"></a>
+  <a href="docs/daylight.md"><img src="docs/screenshots/bgc-night.webp" alt="Streetlights and lit tower windows along Fifth Avenue at 8:24 PM" width="49%"></a>
+  <br>
   <img src="docs/screenshots/windmill-ogre.webp" alt="Shabu faces the Windmill Ogre in the rice paddies" width="49%">
   <img src="docs/screenshots/solar-flock.webp" alt="The reborn Solar Phoenix and its flock dive over Fifth Avenue" width="49%">
   <br>
