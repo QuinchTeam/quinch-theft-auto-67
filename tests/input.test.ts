@@ -511,6 +511,23 @@ test("holding Dive on touch uses the same low stance as Z and releases while swi
   assert.equal(inputs.at(-1)?.stance, "stand")
 })
 
+test("a diver can hold depth, sprint and surface without requesting a jump", (t) => {
+  const { key, player, inputs } = game(t)
+  key("z")
+  player.dive = 3
+  key("c")
+  assert.equal(inputs.at(-1)?.stance, "crouch")
+  key("w", "down")
+  key("shift", "down")
+  assert.equal(inputs.at(-1)?.sprint, true)
+  assert.equal(inputs.at(-1)?.stance, "crouch")
+  key(" ")
+  assert.equal(inputs.at(-1)?.action, "move")
+  assert.equal(inputs.at(-1)?.stance, "stand")
+  assert.equal(inputs.at(-1)?.sprint, true)
+  assert.ok(!inputs.some((p) => p.action === "jump"))
+})
+
 test("touch sprint, jump, walk and a long spin preserve the original trigger", (t) => {
   const { controls, frame, inputs } = game(t)
   controls.openWheel()

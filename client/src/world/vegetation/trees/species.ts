@@ -2,6 +2,7 @@ import { elevation, inland, trees } from "../../../../../shared/terrain.js"
 import { northWest, southEast } from "../../../../../shared/village.js"
 import { plantings } from "../../../../../shared/baguio/pines.js"
 import { sandWidth } from "../../../../../shared/province/relief.js"
+import { islandRegion } from "../../../../../shared/palawan/survey.js"
 
 // Tree sizes are in metres. The same proportions drive the silhouette, shade and camera.
 export const species = [
@@ -144,8 +145,11 @@ export const woodland = trees.map(([x, z], index) => {
   const i = x >= 1670 && z >= 850 ? (windbreak[coastalIndex++] ?? index) : index
   const village = x >= northWest.x && x <= southEast.x && z <= northWest.z && z >= southEast.z
   const province = x < -405 && z < 560
+  const tropical = islandRegion(x, z)
   const type =
-    inland(x, z) < (province ? 53 + sandWidth(x, z) : 44)
+    tropical
+      ? y < 6 || (y < 23 && i % 3 === 0) ? palm : i % 4 === 0 ? oak : linden
+      : inland(x, z) < (province ? 53 + sandWidth(x, z) : 44)
       ? palm
       : province
         ? i % 13 === 2
@@ -162,9 +166,9 @@ export const woodland = trees.map(([x, z], index) => {
           : lowland[i % lowland.length]
   const tree = species[type]
   const orchard = fruitTree(tree)
-  const width = (village ? 0.69 : 0.89) + (((i * 37 + 7) % 29) / 29) * (village ? 0.14 : 0.35)
+  const width = (village ? 0.69 : tropical ? 0.72 : 0.89) + (((i * 37 + 7) % 29) / 29) * (village ? 0.14 : 0.35)
   const scale =
-    i === 0 ? 1.16 : (village ? 0.81 : 0.9) + (((i * 19 + 11) % 41) / 41) * (orchard || village ? 0.24 : 0.46)
+    i === 0 ? 1.16 : (village ? 0.81 : tropical ? 0.57 : 0.9) + (((i * 19 + 11) % 41) / 41) * (orchard || village ? 0.24 : 0.46)
   const height = tree.height * scale,
     radius = tree.radius * width
   return { x, y, z, type, scale, width, height, radius, rotation: (x + z) * 13 }

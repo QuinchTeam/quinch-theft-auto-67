@@ -12,10 +12,12 @@ import {
   pixelsPerMetre,
   tilePixels,
 } from "../../rendering/pixels.js"
-import { common, shader, vertex } from "../../rendering/shaders.js"
+import { common, shader, vertex, waterFog } from "../../rendering/shaders.js"
 import { dyes } from "../palettes/pantalan.js"
 import { openSea, waterDetail, waterGeometry, waterSites } from "./catalog.js"
 import { jetGeometry, jetMaterial } from "./jets.js"
+import { coastLight, sampleWaterFog } from "./optics.js"
+import { createRockSurf, surfGLSL } from "./surf.js"
 import { createSplashes, impactsGLSL, splashLife, splashSlots } from "./splashes.js"
 import { swellGLSL, wakeUniforms } from "./waves.js"
 
@@ -47,12 +49,15 @@ const dyeColors = dyes
 const waterFragment =
   common +
   surface +
+  coastLight +
+  surfGLSL +
   pixelProjection +
   wakeUniforms +
   impactsGLSL +
   `
 varying vec2 vJetDelta;
 uniform sampler2D waterPixels;
+uniform vec4 propWash[${PLAYER_LIMIT}];
 
 // Use the resting world grid for depth, shadow, reflection, wakes, caustics
 // and foam. Animation moves the water through this grid, never the camera.
@@ -78,7 +83,8 @@ void main() {
   vec2 rise = vec2(dFdx(vColor.a), dFdy(vColor.a));
   float area = max(.0000001, abs(dx.x * dz.y - dx.y * dz.x));
   float slope = length(dx * rise.y - dz * rise.x) / area;
-  float inland = clamp(data.r, 0., 1.);
+  // A sheltered sea lagoon keeps the clear water of the outer reef.
+  float inland = clamp(data.r, 0., 1.) * (1.-tropicalShelf(p));
   bool paddy = vColor.g < -.001;
   float falls = finish < .5 && !paddy ? clamp(data.b,0.,1.) : 0.;
   vec3 face = cross(dFdx(vPosition), dFdy(vPosition));
@@ -94,14 +100,39 @@ void main() {
 
   // Moving swimmers and wheels darken the water at contact. The trail of
   // individual impacts stretches the ripples behind a moving swimmer.
-  float wake = 0., shadeAtFeet = 0.;
+  float wake = 0., shadeAtFeet = 0., churned = 0.;
   if (d < 91.) {
     for (int i = 0; i < ${PLAYER_LIMIT}; i++) {
       if (wakes[i].w == 0.) break;
       vec3 q = at - wakes[i].xyz;
+      vec4 wash = propWash[i];
+      if (wash.w > .01 && abs(q.y) < 2. && dot(q.xz, q.xz) < 420.) {
+        // Resolve the two diverging stern waves and the aerated centre
+        // in water coordinates, including when a driver reverses.
+        float behind = -dot(q.xz, wash.xy);
+        float motor = smoothstep(.45, .88, wash.w);
+        if (behind > -.5 - 3.9 * motor && behind < wash.z) {
+          float across = dot(q.xz, vec2(wash.y, -wash.x));
+          float crossTrack = abs(across);
+          float stern = max(0., behind);
+          float turbulence = noise(vec2(across * 1.55, behind * .59 - time * 2.8)) - .5;
+          float spread = mix(.38, 1.33, motor) + .27 * stern + min(0., behind) * .14;
+          float edgeWave = abs(crossTrack - spread + .58 * riffle + .37 * turbulence);
+          float edgeFoam = 1. - smoothstep(.035, .29 + .045 * stern, edgeWave);
+          float churn = (1. - smoothstep(.03, .67 + .154 * stern, crossTrack))
+            * (.65 + riffle + .83 * turbulence) * smoothstep(-.5, .13, behind);
+          float fade = (1. - smoothstep(wash.z * .29, wash.z, behind))
+            * smoothstep(-.5 - 3.9 * motor, .13 - 2.6 * motor, behind);
+          float flecks = clamp(.83 + 1.13 * riffle + .58 * grain.g + turbulence, .12, 1.);
+          wake = max(wake, wash.w * fade * (churn + edgeFoam * flecks));
+          // Spray still flies at the bow, but fast-moving water breaks
+          // concentric impact rings into separate streaks of foam.
+          churned = max(churned, motor * (1.-smoothstep(spread + .81, spread + 1.82, crossTrack)));
+        }
+      }
       if (abs(q.y) > .75 || dot(q.xz, q.xz) > 16.) continue;
       float r = length(q.xz);
-      float gain = wakes[i].w * (1. - smoothstep(.24, 2.27, r));
+      float gain = wakes[i].w * (1. - smoothstep(.24, 2.27, r)) * (1. - .89 * smoothstep(.05,.6,wash.w));
       shadeAtFeet = max(shadeAtFeet, 1. - smoothstep(.03, .83, r));
       wake = max(wake, gain * smoothstep(.43, .96, sin(r * 15. - time * 7. + 2. * riffle)));
     }
@@ -116,7 +147,7 @@ void main() {
       float rim = 1. - smoothstep(.018, .124, abs(front + .115 * riffle));
       float tail = 1. - smoothstep(.04, .47, abs(front + .28));
       n.xz += gain * tail * .18 * sin(17. * front) * q.xz / max(.01, r);
-      wake = max(wake, gain * (rim + .4 * tail));
+      wake = max(wake, gain * (rim + .4 * tail) * (1. - .91 * churned));
     }
   }
 
@@ -133,10 +164,12 @@ void main() {
   n = normalize(n);
   vec3 view = normalize(cameraPosition - at);
   float fresnel = pow(1. - clamp(dot(n, view), 0., 1.), 3.);
-  vec3 sand = vec3(.83, .767, .54) + .078 * grain.a;
-  vec3 water = mix(sand, vec3(.083, .786, .76), smoothstep(-.25, 1.02, depth));
-  water = mix(water, vec3(.012, .504, .65), smoothstep(.87, 3.4, depth));
-  water = mix(water, vec3(.017, .221, .465), smoothstep(3., 13., depth));
+  float lagoon = tropicalShelf(p) * (1.-inland);
+  vec3 shallows = mix(vec3(.111,.704,.706),vec3(.085,.856,.8),lagoon);
+  vec3 channel = mix(vec3(.014,.463,.613),vec3(.021,.601,.698),lagoon);
+  vec3 water = mix(shallows, channel, smoothstep(.33, 3.8, depth));
+  water = mix(water, vec3(.012,.211,.393), smoothstep(2.85, 10.9, depth));
+  water = mix(water, vec3(.009,.103,.229), smoothstep(9., 17., depth));
   vec3 jade = mix(vec3(.367, .675, .477), vec3(.052, .385, .402), smoothstep(0., 2.53, depth));
   float estuary = smoothstep(510., 690., -p.y);
   vec3 silt = mix(vec3(.51, .512, .32), vec3(.095, .337, .315), smoothstep(0., 1.81, depth));
@@ -198,29 +231,31 @@ void main() {
   // Oily refuse collects in thin folds down the Smokey bend. Keep the
   // waterline, near-shore bubbles, impacts and swimmer wakes legible.
   float runoff = finish == 0. ? clamp(-data.b,0.,1.) : 0.;
+  float sediment = runoff;
   if(runoff > .001) {
     float film = noise(p*vec2(.33,.127)+vec2(.043*time,.21*time)) + .091*riffle;
     float eddy = noise(p*.86+film*3.1+vec2(.016*time,.085*time));
     float vein = abs(fract(film*3.3+eddy*.54+.068*grain.g)-.5);
-    vec3 tar = vec3(.025,.033,.034)+vec3(.041,.046,.029)*film+.012*grain.a;
-    tar+=vec3(.047,.067,.081)*fresnel+.31*glint;
-    vec3 sheen = mix(vec3(.136,.061,.106),vec3(.043,.148,.127),smoothstep(.36,.67,eddy));
-    tar+=sheen*(1.-smoothstep(.013,.083,vein))*(.49+.33*near);
-    tar+=vec3(.196,.163,.091)*step(.74,film+.26*grain.b)*step(.67,eddy+.14*grain.r);
-    water=mix(water,tar,runoff);
+    // Suspended brown silt with a faint olive cast, darker in midstream.
+    vec3 mud=mix(vec3(.459,.428,.31),vec3(.261,.292,.227),smoothstep(.06,2.6,depth));
+    mud+=.082*(film-.5)+.038*(eddy-.5)+.024*grain.a;
+    mud+=vec3(.05,.043,.064)*(1.-smoothstep(.013,.083,vein))*smoothstep(.51,.86,film);
+    mud=mix(mud,reflection,.09+.46*fresnel)+.48*glint;
+    water=mix(water,mud,runoff*.94);
   }
 
-  // Rainbows of fuel on the estero, with a much darker roof reflection in
-  // the buried section. Impacts and the rim still use the shared wave field.
+  // The estero carries a muted brown-green film. The buried section
+  // reflects a much darker roof below the avenue.
   if(finish == 0. && p.x < 0. && p.x > ${manilaBounds.west - 36}. && p.y > ${canalZ - 36}. && p.y < ${floodway.z + 12}.) {
     float tidal = smoothstep(${manilaBounds.west - 36}.,${manilaBounds.west}.,p.x) * (1. - smoothstep(-104.,0.,p.x));
     float tunnel = smoothstep(${culvert.west - 5}.,${culvert.west + 5}.,p.x) * (1. - smoothstep(${culvert.east - 5}.,${culvert.east + 5}.,p.x));
     float slick = noise(p*.39 + vec2(.08*time,-.12*time)) + .17*riffle;
-    vec3 oil = mix(vec3(.27,.172,.196),vec3(.093,.226,.132),smoothstep(.26,.62,slick));
-    vec3 drain = water * (.61 - .42*tunnel) + oil * (.46 - .21*tunnel);
-    vec3 signal = mix(vec3(.09,.57,.52),vec3(.94,.242,.079),step(.61,slick));
-    drain += signal * step(.24,n.z+.32*n.x+.28*riffle) * (.18+.54*fresnel);
+    vec3 oil = mix(vec3(.312,.296,.243),vec3(.205,.303,.256),smoothstep(.26,.62,slick));
+    vec3 drain = mix(water,oil,.7)*(.95-.62*tunnel);
+    vec3 signal = mix(vec3(.16,.213,.204),vec3(.241,.166,.113),step(.61,slick));
+    drain += signal * step(.24,n.z+.32*n.x+.28*riffle) * (.07+.28*fresnel);
     water = mix(water,drain,tidal);
+    sediment = max(sediment,.68*tidal);
   }
 
   // A broken line of single-texel bubbles, then a broader, retreating wash.
@@ -230,28 +265,56 @@ void main() {
   // white caps for falling water, tire impacts and open-sea breakers.
   float calm = step(1.5, finish);
   shore *= 1. + .54 * calm;
-  float swash = sin(shore * 8.6 - time * 2.13 + crossWind * 2.1 + .51 * grain.a);
+  float swash = sin(shore * 8.6 + time * 2.13 + crossWind * 2.1 + .51 * grain.a);
   float bubbles = grain.r * .53 + grain.g * .26 + grain.b * .31 + .39 * riffle;
   float fringe = 1. - smoothstep(.014, .17, shore + .067 * swash + .087 * grain.g);
   float crest = step(.78, swash + .42 * wind) * (1. - smoothstep(.15, 1.63, shore));
   float wash = fringe * (.78 - .32 * calm + .47 * riffle) + crest * (finish > .5 ? .12 : .57 - .25 * inland);
   if (paddy) wash = 0.;
   // A receding breaker leaves broken bands of white between the sea stacks.
-  float headland = smoothstep(748.,848.,p.x)*(1.-smoothstep(682.,814.,p.y))*(1.-inland);
-  float surge = sin(1.83*shore - time*1.72 + 1.8*wind + .61*crossWind);
+  float headland = smoothstep(748.,848.,p.x)*(1.-smoothstep(682.,814.,p.y))*(1.-inland)*(1.-lagoon);
+  float surge = sin(1.83*shore + time*1.72 + 1.8*wind + .61*crossWind);
   float spume = 1.-smoothstep(.26,3.85,shore + .84*surge + grain.r*.53);
   wash += headland * spume * (.46 + .29*surge + .31*riffle);
+  // Each advancing comb is followed by a broken veil of bubbles. The
+  // leading edge winds between pebbles as its distance to shore changes.
+  if (!paddy && finish == 0. && inland < .99 && d < 124.) {
+    float surgeLine = 2.76*shore + time*2.33 + .72*strandPulse(p) + .64*crossWind;
+    float curl = .5+.5*sin(surgeLine);
+    float runup = 1.-smoothstep(.27,3.4,shore+.47*wind+.41*grain.a);
+    float lace = smoothstep(.37,.82,curl+.24*wind+.26*grain.g);
+    float washBack = smoothstep(.48,.89,noise(.93*p+.31*time)+.29*grain.b);
+    wash += (1.-inland)*runup*(.51*lace+.29*washBack+.26*step(.93,curl));
+    float whitecap = smoothstep(.44,.75,at.y+.17*riffle)*smoothstep(4.,12.,depth);
+    wash += whitecap*(.54+.49*bubbles+.24*wind);
+    wash = max(wash,rockWash(p,at.y,wind,grain.r));
+  }
   float foam = max(wake, wash) * max(near,.58*falls*(1.-smoothstep(65.,217.,d)));
-  float froth = .48 * smoothstep(.1, .9, foam) + .65 * step(.52, foam + bubbles) * step(.08, foam);
-  vec3 foamTint=mix(vec3(.894,.994,.961),vec3(.651,.629,.468),runoff);
+  float froth = .46 * smoothstep(.1, .9, foam) + .53 * step(.52, foam + bubbles) * step(.08, foam);
+  froth *= .9 + .23*grain.a + .12*wind;
+  vec3 foamTint=mix(vec3(.924,.996,.978),vec3(.754,.742,.621),sediment);
+  if (waterFog.w > .0001 && cameraPosition.y < at.y) {
+    // Only the cone directly above a diver transmits the bright sky.
+    // At grazing angles the underside reflects the water around them.
+    float window = smoothstep(.585,.762,-dot(n,view)+.057*riffle);
+    vec3 ceiling = mix(waterFog.rgb*1.24, vec3(.57,.909,.941), window);
+    ceiling += .18*riffle + .13*filaments + .22*froth;
+    gl_FragColor = vec4(mist(ceiling,at),1.);
+    return;
+  }
   water = mix(water, foamTint, min(1., froth)*(1.-.67*drop));
   water = floor(water * 47. + .5) / 47.;
   water = mix(water, haze, .86 * smoothstep(132., 1100., d));
-  // The bed remains visible through shallow water. Below the terrain cut-off
-  // the surface is fully opaque, including the open sea beyond the island.
-  float alpha = mix(.61, 1., smoothstep(0., 1.63, depth));
-  alpha += .28 * fresnel + .51 * froth + .38 * glint;
-  alpha = max(alpha,.96*runoff);
+  // The line of sight through a shallow lagoon is much longer at grazing
+  // angles. Extinction also increases gradually with sediment and depth.
+  float path = depth / max(.32, dot(view,n));
+  float extinction = .158 - .057*lagoon + .118*inland + .427*sediment;
+  float alpha = 1. - (.841 - .136*sediment) * exp(-extinction*path);
+  alpha += .58*fresnel + .71*froth + .52*glint + .16*shadeAtFeet;
+  alpha = mix(alpha, 1., smoothstep(5.7+2.4*lagoon,10.5+3.2*lagoon,depth));
+  alpha = mix(alpha, 1., smoothstep(68.,132.,d));
+  alpha = max(alpha,drop*.85);
+  if (finish > .5) alpha = max(alpha,.52);
   if (finish > 2.5) alpha = .95;
   if (paddy) {
     // Let the replacement canopy show through as the blades recede.
@@ -275,6 +338,10 @@ export function createOcean(scene: Scene, software = false) {
   const material = waterMaterial(scene)
   const jets = jetMaterial(scene)
   const spray = createSplashes(scene, material, software)
+  const surf = createRockSurf(spray.contacts)
+  const fog = waterFog(scene)
+  let seconds = 0
+  scene.onBeforeCameraRenderObservable.add((camera) => sampleWaterFog(fog, camera.globalPosition, seconds))
   // Keep small triangles near the swimming area and stretch the outer rows to the horizon.
   openSea().mesh("open sea", material).freezeWorldMatrix()
   const sites = waterSites.map((site) => ({
@@ -288,6 +355,9 @@ export function createOcean(scene: Scene, software = false) {
     material,
     contacts: spray.contacts,
     update(x: number, y: number, z: number, time: number, mode: number) {
+      seconds = time
+      material.setFloat("time", time)
+      material.setArray4("surfRocks", surf(x, y, z, time))
       jets.setFloat("time", time)
       jets.setFloat("fountainMode", mode)
       for (const state of sites) {

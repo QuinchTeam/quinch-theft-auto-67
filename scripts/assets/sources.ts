@@ -19,7 +19,12 @@ const tiered = {
   meadow: ["world/vegetation/grass/meadow", "world/vegetation/grass/cover"],
   thickets: ["world/vegetation/grass/thickets"],
   baguio: ["world/districts/baguio/district"],
-  pantalan: ["world/districts/pantalan/district", "world/districts/province/district"],
+  pantalan: [
+    "world/districts/pantalan/district",
+    "world/districts/province/district",
+    "world/districts/palawan/district",
+    "world/districts/region",
+  ],
   bgc: ["world/districts/bgc/district"],
   bgcDense: [
     "world/moa/district",
@@ -52,6 +57,7 @@ const surfaces = {
     "world/water/jets",
     "world/water/splashes",
     "world/water/cascades",
+    "world/water/reef",
     "world/districts/baguio/breakers",
   ],
 }
@@ -92,6 +98,7 @@ const independent = {
     "characters/appearance/wardrobe",
     "characters/weapons",
     "vehicles/cars",
+    "vehicles/boats",
     "effects/combat",
     "effects/beacon",
     "effects/heavy",

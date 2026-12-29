@@ -3,6 +3,7 @@ import { auditDistricts } from "./districts.js"
 import { auditLandscape } from "./landscape.js"
 import { auditManila } from "./manila.js"
 import { auditMall } from "./mall.js"
+import { auditReef } from "./reef.js"
 import { auditRegions } from "./regions.js"
 import { auditSources } from "./sources.js"
 import { auditThickets } from "./thickets.js"
@@ -24,6 +25,8 @@ console.log(`Thickets passed — ${thickets.designs} plant forms across ${thicke
 console.log(`Ground cover passed — ${auditGroundCover()} thin-instance meshes.`)
 const water = auditWater()
 console.log(`Water passed — ${water.sites} sites and ${water.meshes} meshes.`)
+const reef = auditReef()
+console.log(`Seabed passed — ${reef.sites} patches and ${reef.meshes} meshes.`)
 const manila = auditManila()
 console.log(`Metro Manila passed — ${manila.sites} tiles and ${manila.meshes} sampled meshes.`)
 const mall = auditMall()

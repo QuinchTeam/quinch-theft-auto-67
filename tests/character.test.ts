@@ -1063,6 +1063,82 @@ poseTest("heel strikes do not snap the pelvis between multiplayer snapshots", (e
   }
 })
 
+test("jumping from a jetty uses absolute height and frees the swimmer's hands between shots", (t) => {
+  const { avatar, player, at } = rig(t, 3)
+  const bed = -28
+  let frame = 0
+  const swim = () => avatar.pose(2 + frame++ / 60, 1 / 60, 0, 4.63 / 60, bed, 0, player)
+  avatar.root.position.y = 1.75
+  player.jump = 1.75 - bed
+  player.sprint = true
+  for (let i = 0; i < 12; i++) {
+    swim()
+    assert.ok(Math.abs(avatar.root.position.y - 1.75) < 0.001)
+    assert.equal(avatar.swimContact, undefined)
+  }
+  player.jump = 0
+  for (let i = 0; i < 90; i++) swim()
+  assert.ok(!avatar.gun.isVisible)
+  let reach = 0
+  for (let i = 0; i < 60; i++) {
+    swim()
+    reach = Math.max(reach, Math.abs(at(avatar.hands[0]).z - at(avatar.hands[1]).z))
+  }
+  assert.ok(reach > 1.1)
+  player.aiming = true
+  for (let i = 0; i < 40; i++) swim()
+  assert.ok(avatar.gun.isVisible)
+  const grip = Vector3.TransformCoordinates(new Vector3(...foregrip), avatar.gun.computeWorldMatrix(true))
+  assert.ok(Vector3.Distance(grip, avatar.hands[0].computeWorldMatrix(true).getTranslation()) < 0.01)
+  player.aiming = false
+  for (let i = 0; i < 40; i++) swim()
+  assert.ok(!avatar.gun.isVisible && player.weapon === 3)
+})
+
+poseTest("swimmers tread, pull together in breaststroke and switch to a rolling freestyle sprint", (equip) => {
+  const { avatar, player, at, scene } = equip(0)
+  const ankles = ["left", "right"].map((side) => scene.getTransformNodeByName(side + " ankle")!)
+  const shoulders = ["left", "right"].map((side) => scene.getTransformNodeByName(side + " shoulder")!)
+  avatar.root.position.y = -FLOAT_DEPTH
+  let frame = 0
+  function cycle(speed: number, sprint: boolean) {
+    player.sprint = sprint
+    const sample = () => avatar.pose(2 + frame++ / 60, 1 / 60, 0, speed / 60, -13, 0, player)
+    for (let i = 0; i < 60; i++) sample()
+    return Array.from({ length: 120 }, () => {
+      sample()
+      const [left, right] = avatar.hands.map(at)
+      const [a, b] = ankles.map(at)
+      const [l, r] = shoulders.map(at)
+      return {
+        reach: left.z,
+        pull: left.z - right.z,
+        recovery: Math.max(left.y, right.y) - FLOAT_DEPTH,
+        width: Math.abs(a.x - b.x),
+        kick: a.y - b.y,
+        roll: l.y - r.y,
+        head: at(avatar.head).y - FLOAT_DEPTH,
+      }
+    })
+  }
+  const idle = cycle(0, false)
+  assert.ok(idle.every((s) => s.head > 0.48 && s.recovery < 0.06))
+  assert.ok(idle.some((s) => s.kick > 0.15) && idle.some((s) => s.kick < -0.15))
+  const swim = cycle(2.6, false)
+  assert.ok(swim.every((s) => Math.abs(s.pull) < 0.07 && s.head > 0.17))
+  assert.ok(swim.some((s) => s.reach > 0.92) && swim.some((s) => s.reach < 0.56))
+  assert.ok(swim.some((s) => s.width > 0.62) && swim.some((s) => s.width < 0.29))
+  const fast = cycle(4.63, true)
+  assert.ok(fast.some((s) => s.pull > 1.1) && fast.some((s) => s.pull < -1.1))
+  assert.ok(fast.some((s) => s.roll > 0.12) && fast.some((s) => s.roll < -0.12))
+  assert.ok(fast.some((s) => s.recovery > 0.24))
+  assert.ok(fast.filter((s, i) => i && s.kick > 0 && fast[i - 1].kick <= 0).length >= 6)
+  player.dive = 5
+  cycle(2.6, false)
+  assert.ok(Math.abs(avatar.root.position.y + FLOAT_DEPTH + player.dive) < 0.01)
+  assert.ok(avatar.head.computeWorldMatrix(true).getTranslation().y < -4)
+})
+
 poseTest("a swimmer ducks below Burnham Lake and resurfaces without sinking the camera anchor", (equip) => {
   const { avatar, player, scene, at, torso } = equip(0)
   const floor = lakeBed(lake.x, lake.z)

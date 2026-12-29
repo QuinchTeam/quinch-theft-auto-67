@@ -7,6 +7,8 @@ import {
   ChevronsDown,
   ChevronsUp,
   CarFront,
+  Kayak,
+  Ship,
   ArrowUpDown,
   CirclePlay,
   Flame,
@@ -26,7 +28,7 @@ import { climbTarget } from "../../../shared/climbing.js"
 import { elevation } from "../../../shared/terrain.js"
 import type { BeaconView } from "../../../shared/battle.js"
 import { activeSuper, type RuneBuff } from "../../../shared/runes.js"
-import { boardingCar, carSeats, seatCount, topSpeed } from "../../../shared/driving.js"
+import { boardingCar, vehicleSeats, seatCount, vessels, topSpeed, type VehicleKind } from "../../../shared/driving.js"
 import { lift } from "../../../shared/bgc/blocks.js"
 import { fullPage, stampFor } from "../../../shared/bgc/interiors.js"
 import { prompt } from "../input/interaction.js"
@@ -48,9 +50,10 @@ import { WeaponWheel } from "./WeaponWheel.js"
 import { preferredSkins, rememberCharacter } from "../preferences/character-preference.js"
 import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
 import { addressAt } from "./map/pantalan-map.js"
+import { dives, palawanAddress, palawanSites, pickPalawan } from "./map/palawan-map.js"
 import { provinceAddress } from "./map/province-map.js"
 import { baguioAddress, guidePick, guideSites, shopDoors } from "./map/baguio-map.js"
-import { carPin, createMap, islandDestinations, pickIsland } from "./map/minimap.js"
+import { vehiclePins, createMap, islandDestinations, pickIsland } from "./map/minimap.js"
 import { metroAddress, pickMetro, metroDoors, metroSites, stampCount, stampStops } from "./map/bgc-map.js"
 import { mountainAddress, mountainStops } from "./map/smokey-map.js"
 import { manilaAddress, manilaDoors, manilaSites, pickManila } from "./map/manila-map.js"
@@ -98,9 +101,19 @@ const guides = {
     pick: pickMall,
     label: "SM Mall of Asia, shops, parking and SM by the Bay",
   },
+  palawan: {
+    city: "Palawan",
+    sites: palawanSites,
+    doors: dives,
+    pick: pickPalawan,
+    label: "Palawan, ferry piers, resort, lagoons and underwater passages",
+  },
 }
 type Guide = keyof typeof guides
 const guideKeys = Object.keys(guides) as Guide[]
+const vehicleIcons = { car: CarFront, speedboat: Ship, kayak: Kayak }
+const vehicleKinds = Object.keys(vehicleIcons) as VehicleKind[]
+const pickups = Object.values(vehiclePins)
 
 const directions = [
   ["w", "Forward", "Climb up", ChevronUp],
@@ -110,7 +123,7 @@ const directions = [
 ] as const
 
 function climbPrompt(me?: Player) {
-  if (!me || me.car || me.ride || me.ridingLift) return ""
+  if (!me || me.car || me.ride || me.ridingLift || me.dive) return ""
   if (me.climbing) return "Drop"
   const height = afloat(me.x, me.z, elevation(me.x, me.z) + me.lift + me.jump)
   const target = climbTarget(me.x, me.z, height, me.yaw, !!me.jump)
@@ -149,6 +162,9 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const [near, setNear] = useState(false)
   const [climb, setClimb] = useState("")
   const [nearbySeats, setNearbySeats] = useState(0)
+  const [nearbyKind, setNearbyKind] = useState<VehicleKind>("car")
+  const nearbyCapacity = vehicleSeats({ kind: nearbyKind }).length
+  const full = nearbySeats === nearbyCapacity
   const [use, setUse] = useState<ReturnType<typeof prompt>>()
   const riding = use?.key === "ride" && use.aboard
   const [scope, setScope] = useState(false)
@@ -156,8 +172,10 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const [power, setPower] = useState<RuneBuff | "">("")
   const [stunned, setStunned] = useState(false)
   const [canDive, setCanDive] = useState(false)
+  const [diveDepth, setDiveDepth] = useState(0)
   const [floor, setFloor] = useState(0)
   const [dashboard, setDashboard] = useState<{
+    kind: VehicleKind
     speed: number
     braking: boolean
     exiting: boolean
@@ -166,6 +184,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     count: number
     dropOff: boolean
   }>()
+  const VehicleIcon = vehicleIcons[dashboard?.kind ?? nearbyKind]
   const [notice, setNotice] = useState("")
   const [overlay, setOverlay] = useState<GameOverlay | null>(null)
   const [wheel, setWheel] = useState<WheelState>()
@@ -197,7 +216,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const landmarks = chart?.sites ?? islandDestinations
   const selectedElsewhere =
     destination &&
-    destination !== carPin &&
+    !pickups.includes(destination) &&
     (chart || !bossKinds.some((kind) => bossSpecs[kind].name === destination)) &&
     !landmarks.some((p) => p.name === destination) &&
     !(chart?.doors ?? mountainStops).some((p) => p.name === destination)
@@ -251,32 +270,35 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       setDashboard(
         car
           ? {
+              kind: car.kind,
               speed: Math.round(car.speed * 3.6),
               braking: car.braking,
               exiting: car.driver === room.sessionId ? car.exiting : !!me?.leavingCar,
               submerged: car.submerged,
               driver: car.driver === room.sessionId,
               count: seatCount(car),
-              dropOff: carSeats.some(({ key }) => state.players.get(car[key])?.leavingCar),
+              dropOff: vehicleSeats(car).some(({ key }) => state.players.get(car[key])?.leavingCar),
             }
           : undefined,
       )
       setFloor(me?.ridingLift || me?.liftCall ? 1 + Math.round((79 * state.liftHeight) / lift.rise) : 0)
       setNear(!!me && !car && nearFire(me))
       const level = me ? elevation(me.x, me.z) + me.lift : 0
-      setCanDive(!!me && swimming(me.x, me.z, level + me.jump))
+      setCanDive(!!me && !car && !me.ride && !me.ridingLift && !me.climbing && swimming(me.x, me.z, level + me.jump))
+      setDiveDepth(Math.round((me?.dive ?? 0) * 10) / 10)
       setAddress(
         me
           ? (mallAddress(me.x, me.z, level) ??
               manilaAddress(me.x, me.z, level) ??
               mountainAddress(me.x, me.z, level) ??
               metroAddress(me.x, me.z, me.lift) ??
+              palawanAddress(me.x, me.z, me.dive) ??
               baguioAddress(me.x, me.z) ??
               addressAt(me.x, me.z, me.lift) ??
               provinceAddress(me.x, me.z))
           : undefined,
       )
-      if (car) setDestination((previous) => (previous === carPin ? "" : previous))
+      if (car) setDestination((previous) => (pickups.includes(previous) ? "" : previous))
       const target = me ? prompt(me, state) : undefined
       if (world?.scoped() && (!target || (target.key === "parade" && showRunning && !state.paradeTime))) {
         world.scope(false)
@@ -286,9 +308,18 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       setUse(target)
       const nearby = me ? boardingCar(state.cars.values(), me, !target) : undefined
       const seats = nearby ? seatCount(nearby) : 0
-      const wall = !target && (!nearby || seats === carSeats.length) ? climbPrompt(me) : ""
+      const full = nearby && seats === vehicleSeats(nearby).length
+      const wall = !target && (!nearby || full) ? climbPrompt(me) : ""
       setNearbySeats(wall ? 0 : seats)
-      setClimb(wall || (nearby ? (seats === carSeats.length ? "Car full" : seats ? "Ride" : "Drive") : ""))
+      setNearbyKind(wall || !nearby ? "car" : nearby.kind)
+      let action = ""
+      if (nearby) {
+        const kind = nearby.kind
+        if (full) action = kind[0].toUpperCase() + kind.slice(1) + " full"
+        else if (kind === "car") action = seats ? "Ride" : "Drive"
+        else action = (seats ? "Ride " : kind === "kayak" ? "Paddle " : "Drive ") + kind
+      }
+      setClimb(wall || action)
     }
     const sync = () => setFullscreen(!!document.fullscreenElement)
     document.addEventListener("fullscreenchange", sync)
@@ -492,7 +523,9 @@ export default function Game({ room, account, loading, onStage, onError }: Props
               onChange={(event) => pin(event.target.value)}
             >
               <option value="">Pin a destination or tap the map</option>
-              {!dashboard && <option value={carPin}>Find the nearest car</option>}
+              {!dashboard && vehicleKinds.map((kind) => (
+                <option key={kind} value={vehiclePins[kind]}>Find the nearest {kind}</option>
+              ))}
               {guide === "moa" ? (
                 mallIndex.map((section) => (
                   <optgroup key={section.label} label={section.label}>
@@ -505,7 +538,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                 ))
               ) : (
                 <>
-                  <optgroup label="Landmarks and roads">
+                  <optgroup label={guide === "palawan" ? "Piers, islands and lagoons" : "Landmarks and roads"}>
                     {landmarks.map((p) => (
                       <option key={p.name} value={p.name}>
                         {p.name}
@@ -514,7 +547,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                   </optgroup>
                   {!guide && <BossOptions room={room} />}
                   {chart ? (
-                    <optgroup label={guide === "manila" ? "Open doors" : "Open shops"}>
+                    <optgroup label={guide === "palawan" ? "Underwater caves" : guide === "manila" ? "Open doors" : "Open shops"}>
                       {chart.doors.map((p) => (
                         <option key={p.name} value={p.name}>
                           {p.name} · {p.specialty}
@@ -553,6 +586,18 @@ export default function Game({ room, account, loading, onStage, onError }: Props
             {address.detail && <span className="street">{address.detail}</span>}
           </div>
         )}
+        {canDive && !expanded && (
+          <div className="swim-readout">
+            {diveDepth > 0 && <b aria-label="Dive depth">{diveDepth.toFixed(1)} m</b>}
+            <span>
+              {diveDepth > 0 ? (
+                <><kbd>C</kbd> Hold depth · <kbd>Space</kbd> Rise</>
+              ) : (
+                <><kbd>Z</kbd> Dive · <kbd>Shift</kbd> Swim fast</>
+              )}
+            </span>
+          </div>
+        )}
       </aside>
       {sniperZoom > 0 && (
         <SniperScope zoom={sniperZoom} onZoom={(level) => controls.current?.setMagnification(level)} />
@@ -589,16 +634,20 @@ export default function Game({ room, account, loading, onStage, onError }: Props
           {dashboard && (
             <div className="dashboard" aria-label="Speedometer">
               <div className="occupancy">
-                {dashboard.driver ? "Driver" : "Passenger"} · {dashboard.count}/{carSeats.length}
+                {dashboard.driver ? "Driver" : "Passenger"} · {dashboard.count}/{vehicleSeats(dashboard).length}
               </div>
               <div className="speed">
                 <b>{dashboard.speed < 0 ? "R" : dashboard.speed > 0 ? "D" : "N"}</b>
                 <strong>{Math.abs(dashboard.speed)}</strong> km/h
               </div>
-              <progress value={Math.abs(dashboard.speed)} max={Math.round(topSpeed * 3.6)} />
+              <progress
+                value={Math.abs(dashboard.speed)}
+                max={Math.round((dashboard.kind === "car" ? topSpeed : vessels[dashboard.kind].speed) * 3.6)}
+              />
               {dashboard.driver && (
                 <span className="pedals">
-                  <kbd>W</kbd> Gas <kbd>S</kbd> Reverse <kbd data-on={dashboard.braking}>B</kbd> Brake
+                  <kbd>W</kbd> {dashboard.kind === "kayak" ? "Paddle" : "Gas"} <kbd>S</kbd> Reverse{" "}
+                  <kbd data-on={dashboard.braking}>B</kbd> {dashboard.kind === "car" ? "Brake" : "Stop"}
                 </span>
               )}
               {dashboard.driver && dashboard.dropOff && (
@@ -676,7 +725,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                   }}
                   onLostPointerCapture={() => controls.current?.walk("b", false)}
                 >
-                  Brake
+                  {dashboard.kind === "car" ? "Brake" : "Stop"}
                 </button>
               )
             : climb !== "Drop" &&
@@ -706,7 +755,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
               )}
           {dashboard ? (
             <button className="action" tabIndex={-1} onPointerDown={() => controls.current?.climb()}>
-              <CarFront />
+              <VehicleIcon />
               {dashboard.submerged
                 ? "Engine flooded · Swim out"
                 : dashboard.exiting
@@ -714,7 +763,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                     ? "Stopping to exit"
                     : "Exit queued · Cancel"
                   : dashboard.driver || !dashboard.speed
-                    ? "Exit car"
+                    ? "Exit " + dashboard.kind
                     : "Exit at next stop"}{" "}
               <kbd>F</kbd>
             </button>
@@ -724,7 +773,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
               <button
                 className={use || near ? "action second-action" : "action"}
                 aria-label={climb}
-                disabled={climb === "Car full"}
+                disabled={full}
                 tabIndex={-1}
                 onPointerDown={() => controls.current?.climb()}
               >
@@ -736,16 +785,16 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                     <kbd>D</kbd> Across
                   </span>
                 )}
-                {climb === "Drive" || nearbySeats ? (
-                  <CarFront />
+                {climb === "Drive" || nearbySeats || nearbyKind !== "car" ? (
+                  <VehicleIcon />
                 ) : climb === "Drop" || climb === "Hang" ? (
                   <ChevronsDown />
                 ) : (
                   <ChevronsUp />
                 )}{" "}
                 {climb}
-                {nearbySeats > 0 && ` · ${nearbySeats}/${carSeats.length}`}
-                {climb !== "Car full" && <kbd>F</kbd>}
+                {nearbySeats > 0 && ` · ${nearbySeats}/${nearbyCapacity}`}
+                {!full && <kbd>F</kbd>}
               </button>
             )
           )}

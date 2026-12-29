@@ -119,7 +119,7 @@ export function bindGame(
       held = false
       sniper(0)
       onDraw(false)
-      if (target.key === "lift" || target.key === "ride") {
+      if (target.key === "lift" || target.key === "ride" || target.key === "ferry") {
         summon("cancel")
         stance = "stand"
       }
@@ -207,6 +207,11 @@ export function bindGame(
   }
   function jump() {
     if (!canAct()) return
+    if (local()?.dive) {
+      stance = "stand"
+      pad.delete("dive")
+      return move(true)
+    }
     move(true)
     send("jump")
   }
@@ -240,6 +245,7 @@ export function bindGame(
   }
   function clear(reason?: "stun" | "weapons" | "respawn") {
     summon("cancel")
+    if (!reason && local()?.dive) stance = "stand"
     sniper(0)
     if (world.scoped()) scope(false)
     // The wheel and stun leave the touch pad mounted to receive releases.

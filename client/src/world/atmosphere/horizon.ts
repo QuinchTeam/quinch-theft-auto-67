@@ -1,5 +1,6 @@
 import type { Scene } from "@babylonjs/core/scene.js"
-import { inland, randomSequence, SWIM_LIMIT } from "../../../../shared/terrain.js"
+import { randomSequence } from "../../../../shared/terrain.js"
+import { swimBoundary } from "../../../../shared/geography.js"
 import { manilaBounds } from "../../../../shared/metro/roads.js"
 import { Geometry, TAU } from "../../rendering/geometry.js"
 import { common, shader, vertex, landscapeVertex } from "../../rendering/shaders.js"
@@ -13,8 +14,8 @@ function offshore(angle: number, size: number, initial: number) {
   let range = initial
   for (let sample = -64; sample <= 64; sample++) {
     const a = angle + (arc * sample) / 64
-    const radius = inland(Math.sin(a), Math.cos(a)) + 1
-    range = Math.max(range, (radius + SWIM_LIMIT + 185) / depth)
+    const { x, z } = swimBoundary(a)
+    range = Math.max(range, (Math.hypot(x, z) + 185) / depth)
   }
   return range
 }
@@ -41,6 +42,10 @@ export function createHorizon(scene: Scene) {
   }
   void main() {
     vec3 ray = normalize(vPosition);
+    if (waterFog.w > .0001) {
+      gl_FragColor = vec4(waterFog.rgb, 1.);
+      return;
+    }
     float h = max(.0, ray.y);
     vec2 bound = min(cameraPosition.xz - vec2(${west}., ${south}.), vec2(${east}., ${north}.) - cameraPosition.xz);
     float smoke = smoothstep(-52.,105.,min(bound.x,bound.y)) * (1. - smoothstep(75.,418.,cameraPosition.y));
@@ -83,6 +88,7 @@ export function createHorizon(scene: Scene) {
       surface +
       `
     void main() {
+      if (waterFog.w > .0001) discard;
       vec3 n = normalize(cross(dFdx(vPosition),dFdy(vPosition)));
       if(n.y < 0.) n = -n;
       vec3 col = vColor.rgb + vec3(.21,.23,.14) * max(0., dot(n, sun)) + .045 * vColor.a;

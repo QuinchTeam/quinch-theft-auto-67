@@ -7,7 +7,7 @@ import type { WorldConnection } from "../network/room.js"
 import { cameraReach } from "../camera/collision.js"
 import { ranged } from "../../../shared/actions.js"
 import { shieldCapacity } from "../../../shared/runes.js"
-import { carSeats, seatCount } from "../../../shared/driving.js"
+import { vehicleSeats, seatCount } from "../../../shared/driving.js"
 import { flashLoss } from "./VitalMeter.js"
 
 type Avatar = ReturnType<typeof createTraveler>
@@ -92,7 +92,7 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
       }
       if (!local && now >= label.checkAt) {
         label.clear =
-          cameraReach(eye.x, eye.y, eye.z, anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z) === 1
+          cameraReach(eye.x, eye.y, eye.z, anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z, eye.y < 0) === 1
         label.checkAt = now + 0.18
       }
       tag.hidden = !label.clear
@@ -117,8 +117,8 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
       // Use two columns above the roof. A long name grows outward, away
       // from the other rider, and the back row gets its own health bars.
       const auto = car && room.state.cars.get(player.car)
-      const seat = auto && seatCount(auto) > 1 && carSeats.find((s) => auto[s.key] === id)
-      const align = seat ? (seat.x < 0 ? -100 : 0) : -50
+      const seat = auto && seatCount(auto) > 1 && vehicleSeats(auto).find((s) => auto[s.key] === id)
+      const align = seat && seat.x ? (seat.x < 0 ? -100 : 0) : -50
       const x = screen.x + (seat ? Math.sign(seat.x) * 6 : 0)
       const y = screen.y - (seat && seat.z > 0 ? 34 : 0)
       tag.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px) translate(${align}%, -100%)`

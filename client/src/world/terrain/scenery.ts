@@ -15,6 +15,10 @@ export const finish = {
   flower: 8,
   pollen: 9,
 } as const
+
+// Submerged patches stream independently of the map-wide strandline.
+export const marine = { blade: 10, coral: 11, clam: 12, scrap: 13 } as const
+export const mineral = 14
 export type Scenery = {
   kind: Exclude<keyof typeof finish, "pollen">
   x: number

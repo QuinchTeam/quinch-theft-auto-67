@@ -6,6 +6,7 @@ import type { Auto } from "../../../../shared/driving.js"
 import { elevation } from "../../../../shared/terrain.js"
 import { waterLevel } from "../../../../shared/baguio/water.js"
 import { PLAYER_LIMIT } from "../../../../shared/world.js"
+import type { SwimContact } from "../../animation/swimming.js"
 import { Geometry } from "../../rendering/geometry.js"
 import { common, shader, vertex } from "../../rendering/shaders.js"
 import { wheelRadius, type CarView } from "../../vehicles/cars.js"
@@ -25,6 +26,7 @@ type Track = { seen: number; wet: boolean; last: number; side: number }
 
 export class WaterContacts {
   readonly wakes = new Array<number>(PLAYER_LIMIT * 4).fill(0)
+  readonly propWash = new Array<number>(PLAYER_LIMIT * 4).fill(0)
   readonly impacts = new Array<number>(splashSlots * 4).fill(0)
   readonly strengths = new Array<number>(splashSlots).fill(0)
   private tracks = new Map<string, Track>()
@@ -38,6 +40,7 @@ export class WaterContacts {
     this.time = time
     this.count = 0
     this.wakes.fill(0)
+    this.propWash.fill(0)
   }
 
   splash(x: number, y: number, z: number, power: number) {
@@ -60,6 +63,42 @@ export class WaterContacts {
   // falling. Test the rendered wheel bottoms, including pitch and roll.
   vehicle(id: string, car: CarView, state: Auto) {
     const key = "car/" + id
+    if (car.kind !== "car") {
+      if (!state.driver) return
+      const { position, rotation } = car.root
+      const kayak = car.kind === "kayak"
+      const speed = Math.abs(state.speed), sign = state.speed < 0 ? -1 : 1
+      const dx = sign * Math.sin(rotation.y), dz = sign * Math.cos(rotation.y)
+      const x = position.x - dx * (kayak ? 1.35 : 2.08)
+      const z = position.z - dz * (kayak ? 1.35 : 2.08)
+      const level = (x: number, z: number) => surfaceHeight(x, z, elevation(x, z), this.time)
+      const slot = this.count * 4
+      const hit = this.track(key, x, z, level(x, z), true, speed, "vehicle")
+      if (slot < this.propWash.length) {
+        this.propWash[slot] = dx
+        this.propWash[slot + 1] = dz
+        this.propWash[slot + 2] = kayak ? 2 + speed : 3 + speed * 0.63
+        this.propWash[slot + 3] = kayak ? Math.min(0.43, speed * 0.17) : Math.min(1.22, speed * 0.14)
+      }
+      if (kayak) {
+        // Drop a small ring on blade entry, including during a pivot in place.
+        for (const p of car.paddles) {
+          if (!p.mesh.isEnabled()) continue
+          const tip = this.center.set(p.stroke.roll < 0 ? 1.22 : -1.22, 0, 0)
+          Vector3.TransformCoordinatesToRef(tip, p.mesh.computeWorldMatrix(true), tip)
+          const water = level(tip.x, tip.z)
+          if (!p.inWater && tip.y < water) this.splash(tip.x, water, tip.z, 0.48)
+          p.inWater = tip.y < water
+        }
+      } else if (hit) {
+        for (const side of [-1, 1]) {
+          const u = position.x + dx * 1.28 + dz * side * 1.066
+          const v = position.z + dz * 1.28 - dx * side * 1.066
+          this.splash(u, level(u, v), v, hit.power)
+        }
+      }
+      return
+    }
     const active = !state.submerged && !!(state.driver || state.speed || state.airborne || car.flying)
     const landing = state.submerged && this.tracks.get(key)?.wet === false
     if (!active && !landing) return
@@ -98,11 +137,33 @@ export class WaterContacts {
     yaw: number,
     speed: number,
     landed = false,
+    stroke?: SwimContact,
   ) {
-    const hit = this.track(id, x, z, surface, wet, speed, landed ? "jump" : "walk")
-    if (!hit) return
-    const side = 0.17 * hit.side
-    this.splash(x + Math.cos(yaw) * side, surface, z - Math.sin(yaw) * side, hit.power)
+    const slot = this.count * 4
+    const hit = this.track(id, x, z, surface, wet, speed, landed ? "jump" : stroke ? "swim" : "walk")
+    // Leave a short taper of churn behind the kicking feet. Keep the body
+    // ripples faint so the individual hand entries remain visible.
+    if (stroke && wet && !landed && speed > 0.3 && slot < this.propWash.length) {
+      const pace = Math.min(5, speed)
+      this.propWash[slot] = Math.sin(yaw)
+      this.propWash[slot + 1] = Math.cos(yaw)
+      this.propWash[slot + 2] = 1.32 + 0.35 * pace
+      this.propWash[slot + 3] = 0.083 * pace
+    }
+    if (hit) {
+      const side = 0.17 * hit.side
+      this.splash(x + Math.cos(yaw) * side, surface, z - Math.sin(yaw) * side, hit.power)
+    } else if (wet && stroke && stroke !== "glide") {
+      // The breaststroke catches with both hands. Freestyle enters farther
+      // ahead, one hand at a time, in step with the rig's recovery.
+      const paired = stroke === "both"
+      const reach = paired ? 0.82 : 1.06
+      const dx = Math.sin(yaw), dz = Math.cos(yaw)
+      const hand = (side: number) =>
+        this.splash(x + dx * reach + dz * side, surface, z + dz * reach - dx * side, paired ? 0.48 : 0.91)
+      if (stroke !== "left") hand(0.28)
+      if (stroke !== "right") hand(-0.28)
+    }
   }
 
   private track(
@@ -112,7 +173,7 @@ export class WaterContacts {
     surface: number,
     wet: boolean,
     speed: number,
-    source: "vehicle" | "jump" | "walk",
+    source: "vehicle" | "jump" | "walk" | "swim",
   ) {
     let track = this.tracks.get(id)
     if (!track) {
@@ -131,10 +192,12 @@ export class WaterContacts {
       this.wakes[i] = x
       this.wakes[i + 1] = surface
       this.wakes[i + 2] = z
-      this.wakes[i + 3] = Math.min(car ? 1.5 : 1, 0.14 + speed * 0.19)
+      this.wakes[i + 3] = source === "swim"
+        ? Math.min(0.24, 0.065 + speed * 0.035)
+        : Math.min(car ? 1.5 : 1, 0.14 + speed * 0.19)
     }
     const interval = car ? 0.14 : Math.max(0.136, 0.33 - speed * 0.022)
-    if (!entering && !landed && (speed < 0.42 || this.time - track.last < interval)) return
+    if (!entering && !landed && (source === "swim" || speed < 0.42 || this.time - track.last < interval)) return
     const power = entering || landed ? (car ? 1.78 : 1.33) : Math.min(car ? 1.4 : 1, 0.58 + speed * 0.058)
     const side = track.side
     track.side *= -1
@@ -206,6 +269,7 @@ export function createSplashes(scene: Scene, ocean: ShaderMaterial, software: bo
       const count = contacts.finish()
       mesh.setEnabled(count > 0)
       ocean.setArray4("wakes", contacts.wakes)
+      ocean.setArray4("propWash", contacts.propWash)
       for (const m of [ocean, material]) {
         m.setArray4("impacts", contacts.impacts)
         m.setFloats("strengths", contacts.strengths)

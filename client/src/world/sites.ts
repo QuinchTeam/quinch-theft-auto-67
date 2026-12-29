@@ -23,3 +23,13 @@ export type BlockModel = Placement & {
   dense: boolean
   build: (g: Geometry, detail: Detail) => void
 }
+
+// Regional stone uses absolute coordinates for its projected grain.
+// All other builders use a local origin so distant meshes retain precision.
+export type RegionalSite = Omit<Placement, "angle"> & {
+  radius: number
+  angle?: number
+  model: (detail: Detail) => Geometry
+  minDetail?: Detail
+  stone?: boolean
+}

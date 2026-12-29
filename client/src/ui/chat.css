@@ -155,9 +155,11 @@
   }
 }
 @media (pointer: coarse), (max-width: 730px) {
-  .game:has(.dashboard, .floor) .chat {
+  .game:has(.floor) .chat {
     top: 80px;
   }
+  .game:has(.dashboard) .chat { top: 92px }
+  .game:has(.drop-off) .chat { top: 129px }
 }
 @media (pointer: coarse) {
   .chat,

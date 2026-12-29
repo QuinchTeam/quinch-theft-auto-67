@@ -4,6 +4,7 @@ import { summitScope } from "../../../shared/smokey/route.js"
 import { liftSide, nearbyAttraction } from "../../../shared/bgc/interiors.js"
 import type { Player, WorldState } from "../../../server/state.js"
 import { rideGate, rideStations, waitForTrain } from "../../../shared/by-the-bay/rides.js"
+import { nearbyFerry } from "../../../shared/palawan/ports.js"
 import { waitForFlyers, waitForShip } from "../../../shared/by-the-bay/midway.js"
 
 export function prompt(me: Player, state: WorldState) {
@@ -20,6 +21,8 @@ export function prompt(me: Player, state: WorldState) {
   }
   const gate = rideGate(me.x, me.z, y)
   if (gate) return { key: "ride" as const, aboard: false, label: "Ride " + gate.name }
+  const ferry = nearbyFerry(me.x, me.z, y)
+  if (ferry && !me.recallMs && !me.dive) return { key: "ferry" as const, label: ferry.label }
   if (Math.abs(y - summitScope.y) < 1 && Math.hypot(me.x - summitScope.x, me.z - summitScope.z) < 3.8)
     return { key: "lens" as const, label: "Look through the telescope" }
   const floor = liftSide(me.x, me.z, y)

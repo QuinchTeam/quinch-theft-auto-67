@@ -18,6 +18,9 @@ import { planted } from "../../../../../shared/metro/gardens.js"
 import { manilaClearance } from "../../../../../shared/metro/roads.js"
 import { grove, nearbyStructures } from "../../../../../shared/passages.js"
 import { projection } from "../../../../../shared/paths.js"
+import { islandClearance, islandRegion, strandWidth } from "../../../../../shared/palawan/survey.js"
+import { inland } from "../../../../../shared/geography.js"
+import { landingStep } from "../../../../../shared/palawan/landing.js"
 import { places } from "../../../../../shared/places.js"
 import { localPoint, lotDistance, plot, worldPoint, type Rectangle } from "../../../../../shared/plots.js"
 import { streetDistance } from "../../../../../shared/village.js"
@@ -117,6 +120,9 @@ export function cityTurf(x: number, z: number): Turf | false | undefined {
 // Only wild ground cover can grow on an earth shoulder. Keep the pavement,
 // house drives, bus stops, lookouts and bridge decks clear.
 export function grassSite(x: number, z: number): Turf | false | { gap: number } | undefined {
+  if (islandRegion(x, z))
+    return !islandClearance(x, z) || inland(x, z) < 6 + strandWidth ? false : undefined
+  if (landingStep(x, z) > -Infinity) return false
   if(x>1660 && estateEdge(x,z) < 1) return false
   if (x < 130 && z < 780) {
     const { gap } = ruralRoad(x, z)

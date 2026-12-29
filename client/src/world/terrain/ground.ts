@@ -1,10 +1,13 @@
 import type { Scene } from "@babylonjs/core/scene.js"
 import { MILL, SUMMIT } from "../../../../shared/geography.js"
+import { strandWidth } from "../../../../shared/palawan/survey.js"
 import { common, shader, landscapeVertex } from "../../rendering/shaders.js"
 import { surface, townMask } from "../../rendering/lighting.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../rendering/pixels.js"
 import { beach } from "../shoreline/beach.js"
+import { coastLight } from "../water/optics.js"
 import { geology } from "./geology.js"
+import { grottoLight } from "./grotto.js"
 import { paving, streetShader } from "./paving/baguio.js"
 import { haulSurface, spoilMap } from "./paving/smokey-mountain.js"
 import { waterfrontShader } from "./paving/waterfront.js"
@@ -18,8 +21,10 @@ const ground =
   common +
   surface +
   pixelProjection +
+  coastLight +
   beach +
   geology +
+  grottoLight +
   `
 uniform sampler2D pavingMap;
 uniform sampler2D landPixels;
@@ -63,6 +68,23 @@ void main() {
   float close=1.-smoothstep(12.,38.,distance(vPosition,cameraPosition));
   float grain=dot(fleck,vec4(.76,.37,.24,.17));
   float patches = noise(pixel * 0.23) + 0.42 * noise(pixel * 1.2) + grain * 0.13;
+  float diffuse = dot(normal, sun);
+  float light = smoothstep(-.25, 1., diffuse);
+  vec3 bed = vec3(0.);
+  float island = p.x > 0. ? vColor.b : 0.;
+  float fresh = smoothstep(2.,16.,shore)*(1.-island);
+  if (paint.y < 0.) {
+    bed = oceanBed(paint,normal,patches,fleck,close);
+    if (fresh > .001) bed = mix(bed,riverBed(paint,patches,fleck,close),fresh);
+    // Deep beds fill most of the frame while diving. Skip streets, crops
+    // and mountain finishes once the wet beach transition is complete.
+    if (paint.y < -.63) {
+      bed = dapple(bed,paint,-paint.y,1.-.58*fresh,close);
+      bed = sunlight(bed,light*groundShade(paint))*contact(paint);
+      gl_FragColor=vec4(mist(bed,vPosition),1.);
+      return;
+    }
+  }
   // Project weathering along the face of tall rock cuts. A top-down
   // sample on a cliff stretches into vertical stripes from across a bay.
   float relief = 1.-smoothstep(.61,.947,normal.y);
@@ -73,8 +95,11 @@ void main() {
       +.46*noise(chips*vec2(.473,.194))+.32*noise((seam+chips)*.83);
     patches=mix(patches,wear+.17*grain,.83*relief);
   }
-  float strand = vColor.b * 63.75;
+  float strand = p.x < 0. ? vColor.b * 63.75 : island * ${strandWidth.toFixed(1)};
   float grass = smoothstep(8.2, 14.7, shore - strand + (patches - 0.6) * 3.1);
+  // At a steep lagoon wall even the first few metres inland are exposed
+  // rock. Sand only accumulates on flatter shelves below the forest.
+  grass = max(grass,island*max(relief,smoothstep(2.4,4.9,paint.y)));
   vec3 meadow = mix(vec3(.159,.395,.251), vec3(.638,.766,.272), patches * 0.83);
   // Layer cool clover patches, yellow straw and broken leaf shadows. Keep the
   // individual one-pixel strokes local so the hillside stays calm at distance.
@@ -93,8 +118,8 @@ void main() {
   float worn = 1. - smoothstep(1.5, 3.7, ring);
   meadow = mix(meadow, vec3(0.68,0.485,0.285) * (0.85 + 0.22 * patches + 0.13 * grain), worn);
   meadow *= 0.45 + 0.55 * smoothstep(.78, 1.5, length(p));
-  vec3 sand = beachSand(paint,fleck,patches,close);
-  sand += smoothstep(2.,14.,strand) * smoothstep(.2,1.4,paint.y) * vec3(.092,.101,.149);
+  vec3 sand = beachSand(paint,fleck,patches,close,island);
+  sand += (1.-island) * smoothstep(2.,14.,strand) * smoothstep(.2,1.4,paint.y) * vec3(.092,.101,.149);
   float altitude = paint.y + 8. * (patches - .65);
   float steep = 1. - smoothstep(.64,.96,normal.y + .11*(patches-.62));
   vec3 rock = mix(vec3(.29,.345,.384), vec3(.622,.57,.468), patches);
@@ -121,6 +146,8 @@ void main() {
   meadow = mix(meadow,vec3(.67,.62,.28) * (.68+.48*patches),
     .61 * (1.-smoothstep(-830.,-600.,p.y)) * grass);
   meadow = mix(meadow,vec3(.25,.46,.38) * (.7+.48*patches),smoothstep(47.,107.,altitude));
+  vec3 forest = mix(vec3(.089,.298,.155),vec3(.466,.676,.227),clamp(.61*patches+.34*clover,0.,1.));
+  meadow = mix(meadow,forest*(.88+.16*grain+.23*clover),.87*island);
   // Slope and altitude control broad coverage. At the edge of each wash
   // the roughness of each material decides which parts remain visible.
   bare *= (1.-farm)*(1.-worn);
@@ -133,7 +160,7 @@ void main() {
   vec3 undergrowth = mix(meadow,loam,bare);
   meadow = meadow*blend.r + loam*blend.g + rock*blend.b;
   float waste = smoothstep(.02,.98,vColor.r+vColor.r*(1.-vColor.r)*(patches+grain*.45-.68));
-  float snow = smoothstep(119.,135.,altitude-23.*steep);
+  float snow = smoothstep(119.,135.,altitude-23.*steep)*(1.-island);
   if(p.x < -238.) {
     snow = 0.;
     float ridge = smoothstep(65.,118.,altitude+steep*13.);
@@ -179,12 +206,12 @@ void main() {
     vec3 mossGreen=mix(undergrowth,vec3(.298,.395,.132)*(.68+.55*patches),.62);
     meadow=mix(meadow,mossGreen,shelf*moss*(1.-waste)*(.61+.35*steep));
   }
-  if(relief>.001) meadow=rockFace(meadow,paint,normal,relief,grain,patches,waste);
+  if(relief>.001) meadow=rockFace(meadow,paint,normal,relief,grain,patches,waste,island);
   meadow = mix(meadow,vec3(.80,.89,.954) * (.92+.075*patches+.063*grain+.053*quartz*close),snow);
   vec3 col = mix(sand, meadow, grass);
   float bank = 1. - smoothstep(.18,1.09,paint.y+.14*fleck.b);
   vec3 silt=mix(vec3(.32,.29,.195),vec3(.61,.68,.347),patches+.18*fleck.a);
-  col=mix(col,silt*(1.+.19*grain+.16*quartz*close),bank*grass);
+  col=mix(col,silt*(1.+.19*grain+.16*quartz*close),bank*grass*(1.-island));
   // Baguio headlands end in a wave-cut notch and exposed basalt shelves.
   float seaCliff = vColor.g * (1.-smoothstep(12.,44.,shore+7.*(patches-.72)));
   float salt = 1.-smoothstep(.07,.22,abs(paint.y-1.24+.2*grain+.28*patches));
@@ -225,10 +252,13 @@ void main() {
   col = metropolis(col,p,grain);
   col = roadFinish(col,p,grain,patches,fleck);
   col = wornTracks(col,p,grain);
-  float diffuse = dot(normal, sun);
-  float light = smoothstep(-.25, 1., diffuse);
+  if (paint.y < 0.) {
+    col = mix(col,bed,smoothstep(.02,.63,-paint.y));
+    col = dapple(col,paint,-paint.y,1.-.58*fresh,close);
+  }
   col = sunlight(col, light * groundShade(paint)) * contact(paint);
   col += firelight(paint) * 0.42;
+  if (paint.y < -.65) col = grotto(col,paint);
   gl_FragColor = vec4(mist(col, vPosition), 1.);
 }
 `

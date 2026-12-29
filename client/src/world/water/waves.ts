@@ -1,28 +1,15 @@
-import { inland, smooth } from "../../../../shared/terrain.js"
 import { PLAYER_LIMIT } from "../../../../shared/world.js"
-
-import { FLOAT_DEPTH, waterLevel } from "../../../../shared/baguio/water.js"
+import { FLOAT_DEPTH } from "../../../../shared/baguio/water.js"
+import { openDepth, shelfDepth, swells } from "../../../../shared/waves.js"
+export { maxSwell, surfaceHeight, swells } from "../../../../shared/waves.js"
 export { FLOAT_DEPTH }
-
-// Direction in radians, wavelength in metres, amplitude in metres. Deep-water
-// dispersion makes the longer swells outrun the short crosswind ripples.
-export const swells = [
-  [0.59, 12.6, 0.235],
-  [1.02, 7.3, 0.141],
-  [-0.28, 4.8, 0.078],
-  [2.34, 3.2, 0.043],
-].map(([angle, wavelength, amplitude]) => {
-  const k = (2 * Math.PI) / wavelength
-  return { dx: Math.cos(angle), dz: Math.sin(angle), k, amplitude, frequency: Math.sqrt(9.81 * k) }
-})
-export const maxSwell = swells.reduce((sum, wave) => sum + wave.amplitude, 0)
 
 // The shader, floating leaves, hulls and characters use one set of physical
 // waves. Only the renderer flattens the distant mesh before switching LOD.
 const waveCalls = swells
   .map(
-    ({ dx, dz, k, amplitude, frequency }) =>
-      `addSwell(plane, vec2(${dx}, ${dz}), ${k}, ${amplitude}, ${frequency}, field);`,
+    ({ dx, dz, k, amplitude, frequency, offshore }) =>
+      `addSwell(plane, vec2(${dx}, ${dz}), ${k}, ${amplitude} * ${offshore ? "rollers" : "chop"}, ${frequency}, field);`,
   )
   .join("\n  ")
 
@@ -39,9 +26,12 @@ void addSwell(vec2 plane, vec2 direction, float k, float amplitude, float freque
 }
 vec3 swellField(vec2 plane, float depth, float inlandFactor) {
   vec3 field = vec3(0.);
+  float lod = 1. - smoothstep(52., 119., distance(cameraPosition.xz, plane));
+  if (lod <= 0.) return field;
+  float chop = (.22 + .78 * smoothstep(0., 4., depth)) * (1. - .9 * inlandFactor);
+  float rollers = smoothstep(${shelfDepth}., ${openDepth}., depth) * (1. - inlandFactor);
   ${waveCalls}
-  float scale = (.22 + .78 * smoothstep(0., 4., depth)) * (1. - .9 * inlandFactor);
-  return field * scale * (1. - smoothstep(52., 94., distance(cameraPosition.xz, plane)));
+  return field * lod;
 }
 vec3 surfaceField(vec3 rest, float depth, float inlandFactor) {
   vec3 field = swellField(rest.xz, depth, inlandFactor);
@@ -59,17 +49,6 @@ vec3 surfaceField(vec3 rest, float depth, float inlandFactor) {
   return field;
 }
 `
-
-export function surfaceHeight(x: number, z: number, bottom: number, time: number) {
-  let y = 0
-  for (const wave of swells) {
-    const phase = wave.k * (wave.dx * x + wave.dz * z) - wave.frequency * time
-    y += wave.amplitude * Math.sin(phase)
-  }
-  const level = waterLevel(x, z, bottom)
-  const attenuation = level > 0 ? 1 : smooth(0, 10, inland(x, z))
-  return level + y * (0.22 + 0.78 * smooth(0, 4, level - bottom)) * (1 - 0.9 * attenuation)
-}
 
 export function floatHeight(ground: number, surface: number, previous: number, dt: number) {
   const equilibrium = surface - FLOAT_DEPTH

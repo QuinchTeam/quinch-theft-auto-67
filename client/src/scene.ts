@@ -6,8 +6,9 @@ import { Color4 } from "@babylonjs/core/Maths/math.color.js"
 import { CAMP_HEIGHT, elevation, smooth } from "../../shared/terrain.js"
 import { upperSupport } from "../../shared/passages.js"
 import { SPAWN } from "../../shared/world.js"
-import { bodyLength, bodyWidth, carSeats } from "../../shared/driving.js"
+import { bodyLength, bodyWidth, vehicleSeats, vessels } from "../../shared/driving.js"
 import { ridePose } from "../../shared/by-the-bay/rides.js"
+import { ferries } from "../../shared/palawan/ports.js"
 import { createByTheBay } from "./world/districts/by-the-bay/district.js"
 import type { WorldConnection } from "./network/room.js"
 import type { LoadingStage } from "./ui/WorldLoading.js"
@@ -44,7 +45,9 @@ import { citySigns } from "./world/props/signs/bgc.js"
 import { createDestinations } from "./world/buildings/landmarks/destinations.js"
 import { climbViewYaw } from "./camera/collision.js"
 import { createVillage } from "./world/districts/pantalan/district.js"
-import { createProvince } from "./world/districts/province/district.js"
+import { streamRegion } from "./world/districts/region.js"
+import { provinceSites } from "./world/districts/province/district.js"
+import { palawanSites, islandResidents } from "./world/districts/palawan/district.js"
 import { createBaguio } from "./world/districts/baguio/district.js"
 import { createBreakers } from "./world/districts/baguio/breakers.js"
 import { createSmokey } from "./world/districts/smokey-mountain/district.js"
@@ -177,11 +180,12 @@ export async function mountScene(
     ...commuters(),
     ...visitors(),
     ...mallVisitors(),
+    ...islandResidents(),
   ])
   const tide = createHarbor(housing)
   const turnSails = createDestinations(housing, stone)
   const scenery = landmarks(stone, housing, software)
-  const showProvince = createProvince(housing, software, scenery.material)
+  const showRegions = streamRegion([...provinceSites, ...palawanSites], housing, software, scenery.material)
   const showBaguio = createBaguio(housing, software, scenery.material)
   const breakers = createBreakers(waters.contacts)
   const rapids = createRapids(waters.contacts)
@@ -246,6 +250,7 @@ export async function mountScene(
   })
   const removeBossEffect = room.onMessage("boss", (event: BossEffect) => bosses.play(event))
   let stanceDrop = 0
+  let diveDepth = 0
   let reach = 1
   let lastLook = 0,
     scope = false,
@@ -254,6 +259,7 @@ export async function mountScene(
   let liftRise = room.state?.liftHeight ?? 0
   let mode: "foot" | "car" | "cab" | "scope" | "ride" = "foot"
   let parkTime = room.state?.parkTime ?? 0
+  let seaTime = room.state?.seaTime ?? 0
   let rideYaw = 0
   let stored = { radius: camera.radius, beta: camera.beta, alpha: camera.alpha }
   let wallYaw: number | undefined
@@ -293,8 +299,8 @@ export async function mountScene(
         }
       } else if (next === "car") {
         camera.alpha = INITIAL_ALPHA - driving!.yaw + (passenger ? 0.63 : 0)
-        camera.beta = 1.235
-        camera.radius = passenger ? 7.6 : 9.8
+        camera.beta = driving?.kind === "kayak" ? 1.18 : 1.235
+        camera.radius = driving?.kind === "kayak" ? 8.3 : driving?.kind === "speedboat" ? 10.4 : passenger ? 7.6 : 9.8
         lastLook = 0
       } else if (next === "cab" || next === "scope") {
         camera.alpha =
@@ -382,8 +388,10 @@ export async function mountScene(
     }
     const drop = me?.stance === "crawl" ? 0.83 : me?.stance === "crouch" ? 0.38 : 0
     stanceDrop += (drop - stanceDrop) * (1 - Math.exp(-engine.getDeltaTime() / 120))
+    diveDepth += ((me?.dive ?? 0) - diveDepth) * (1 - Math.exp(-engine.getDeltaTime() / 90))
+    if (diveDepth < 0.01) diveDepth = 0
     camera.fov = driving ? 0.89 + Math.abs(driving.speed) * 0.0018 : sightFov(sniperZoom)
-    const frame = orbitFrame(player, camera, stanceDrop, reach, engine.getDeltaTime())
+    const frame = orbitFrame(player, camera, stanceDrop, reach, engine.getDeltaTime(), diveDepth)
     reach = frame.reach
     const { target, boom, pivotY } = frame
     camera.target.set(target.x, target.y, target.z)
@@ -423,11 +431,14 @@ export async function mountScene(
     liftRise += (state.liftHeight - liftRise) * blend
     const elapsed = state.parkTime - parkTime
     parkTime = Math.abs(elapsed) > 0.45 ? state.parkTime : parkTime + elapsed * blend
+    // The ride clock pauses outside the park. The sea keeps moving across districts.
+    const seaStep = state.seaTime - seaTime
+    seaTime = Math.abs(seaStep) > 0.45 ? state.seaTime : seaTime + seaStep * blend
     fire.isVisible = state.fireLit
-    waters.contacts.begin(now)
+    waters.contacts.begin(seaTime)
     const me = state.players.get(room.sessionId)
     if (!me) return
-    const cars = showCars(me.x, me.z, state.cars, now, blend)
+    const cars = showCars(me.x, me.z, state.cars, seaTime, blend)
     for (const [session, player] of state.players) {
       let avatar = avatars.get(session)
       const last = lives.get(session)
@@ -441,13 +452,21 @@ export async function mountScene(
         if (session === room.sessionId) {
           reach = 1
           stanceDrop = 0
+          diveDepth = player.dive
           wallYaw = undefined
+          if (recalled) {
+            const ferry = ferries.find(({ to }) => Math.hypot(player.x - to.x, player.z - to.z) < 0.5)
+            if (ferry) {
+              camera.alpha = INITIAL_ALPHA - ferry.heading
+              camera.beta = ferry.heading ? 1.48 : INITIAL_BETA
+            }
+          }
         }
         const local = session === room.sessionId
         avatar = createTraveler(local ? localCharacter : character, local, player.character, player.skin)
         avatar.root.position.set(
           player.x,
-          afloat(player.x, player.z, elevation(player.x, player.z) + player.lift + player.jump),
+          afloat(player.x, player.z, elevation(player.x, player.z) + player.lift + player.jump, player.dive),
           player.z,
         )
         avatar.root.rotation.y = player.yaw
@@ -485,7 +504,7 @@ export async function mountScene(
       if (player.car) {
         const model = cars.get(player.car)
         const car = state.cars.get(player.car)
-        const seat = car && carSeats.find((s) => car[s.key] === session)
+        const seat = car && vehicleSeats(car).find((s) => car[s.key] === session)
         if (!model?.occupied || !seat) {
           root.setEnabled(false)
           root.position.set(player.x, elevation(player.x, player.z) + player.lift, player.z)
@@ -494,7 +513,11 @@ export async function mountScene(
         root.setEnabled(true)
         root.position.copyFrom(model.root.position)
         root.rotation.copyFrom(model.root.rotation)
-        avatar.sit(now, dt, player, seat.x, seat.z, seat.key === "driver" ? car.steer : undefined)
+        const grip = model.kind === "kayak"
+          ? model.paddles.find((p) => p.seat.key === seat.key)?.stroke
+          : seat.key === "driver" ? car.steer * (model.kind === "speedboat" ? 0.38 : 1) : undefined
+        const lift = model.kind === "car" ? 0 : vessels[model.kind].seatLift
+        avatar.sit(now, dt, player, seat.x, seat.z, grip, lift)
         continue
       }
       const hidden = session === room.sessionId && (player.ridingLift || scope || sniperZoom > 0)
@@ -519,7 +542,7 @@ export async function mountScene(
         const tread = upperSupport(x, z, near + 0.24)
         if (Math.abs(tread - near) < 0.64 && Math.abs(tread - ground) < 1.8) ground = tread
       }
-      const water = surfaceHeight(x, z, ground, now)
+      const water = surfaceHeight(x, z, ground, seaTime)
       const step = avatar.pose(
         now,
         dt,
@@ -531,9 +554,9 @@ export async function mountScene(
         session === room.sessionId ? localDraw : undefined,
       )
       if (avatar.focus > 0) effects.charge(avatar)
-      const wet = ground < water && !player.climbing && (root.position.y <= water || !!step)
+      const wet = ground < water && player.dive < 0.4 && !player.climbing && (root.position.y <= water || !!step)
       if (step && !wet) effects.dust(avatar, step)
-      waters.contacts.touch(session, x, z, water, wet, root.rotation.y, speed, !!step)
+      waters.contacts.touch(session, x, z, water, wet, root.rotation.y, speed, !!step, avatar.swimContact)
     }
     for (const [session, { root }] of avatars) {
       if (!state.players.has(session)) {
@@ -560,7 +583,8 @@ export async function mountScene(
     if (driver) {
       hero.copyFrom(driver.root.position)
       const yaw = driver.root.rotation.y
-      carFootprint.set(Math.sin(yaw), Math.cos(yaw), bodyWidth / 2, bodyLength / 2)
+      const hull = driver.kind !== "car" ? vessels[driver.kind] : undefined
+      carFootprint.set(Math.sin(yaw), Math.cos(yaw), (hull?.width ?? bodyWidth) / 2, (hull?.length ?? bodyLength) / 2)
     } else carFootprint.set(0, 0, 0, 0)
     for (const material of receivers) material.setVector4("carFootprint", carFootprint)
     if (sightings) {
@@ -573,8 +597,8 @@ export async function mountScene(
     atmosphere(hero.x, hero.y, hero.z, now)
     showBGC(hero.x, hero.z, hero.y)
     showCurbs(hero.x, hero.z)
-    showProvince(hero.x, hero.z, hero.y)
-    showWaterfront(hero.x, hero.z, hero.y, now)
+    showRegions(hero.x, hero.z, hero.y)
+    showWaterfront(hero.x, hero.z, hero.y, seaTime)
     showPark(hero.x, hero.z, hero.y, parkTime)
     showEstates(hero.x, hero.z, hero.y)
     manila.update(hero.x, hero.z, hero.y, now)
@@ -589,9 +613,9 @@ export async function mountScene(
     terrain(hero.x, hero.z)
     meadow.update(hero.x, hero.z, terrain.sample)
     cover.update(hero.x, hero.z, terrain.sample)
-    scenery.update(hero.x, hero.z)
+    scenery.update(hero.x, hero.z, terrain.sample)
     turnSails(now)
-    tide(now)
+    tide(seaTime)
     effects.update(now)
     drawMap(me?.car ? me.yaw : scope ? view().yaw : traveler.heading, now)
     for (const material of materials) {
@@ -599,9 +623,11 @@ export async function mountScene(
       material.setFloat("fireLit", Number(state.fireLit))
       material.setVector3("hero", hero)
     }
-    breakers(hero.x, hero.y, hero.z, now)
-    rapids(hero.x, hero.y, hero.z, now)
-    waters.update(hero.x, hero.y, hero.z, now, state.installations.get("fountain") ?? 0)
+    land.setFloat("time", seaTime)
+    scenery.material.setFloat("time", seaTime)
+    breakers(hero.x, hero.y, hero.z, seaTime)
+    rapids(hero.x, hero.y, hero.z, seaTime)
+    waters.update(hero.x, hero.y, hero.z, seaTime, state.installations.get("fountain") ?? 0)
     scenery.material.setArray4("wakes", waters.contacts.wakes)
     // Keep map and simulation updates live. On a software renderer, leave
     // time for typing, scrolling and the animated character portraits.
@@ -646,7 +672,7 @@ export async function mountScene(
     const angles = viewAngles(camera.alpha, camera.beta)
     const player = sighting && avatars.get(room.sessionId)?.root.position
     if (!player) return angles
-    const { eye } = orbitFrame(player, camera, stanceDrop, reach, 0)
+    const { eye } = orbitFrame(player, camera, stanceDrop, reach, 0, diveDepth)
     return { ...angles, eye }
   }
 

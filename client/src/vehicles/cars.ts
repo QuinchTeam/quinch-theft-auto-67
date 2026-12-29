@@ -1,12 +1,13 @@
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
-import { availableCar, carPaint, carSeats, wheelbase, chassisY as ground, type Auto } from "../../../shared/driving.js"
+import { availableCar, carPaint, carSeats, isBoat, wheelbase, chassisY as ground, type Auto } from "../../../shared/driving.js"
 import { flyoverHeight } from "../../../shared/metro/transit.js"
 import { Geometry, TAU, type XYZ } from "../rendering/geometry.js"
 import { Frame, light, plaster } from "../rendering/frame.js"
 import { common, shader, vertex } from "../rendering/shaders.js"
 import { board } from "../world/props/signs/bgc.js"
 import { ink, marble } from "../world/palettes/bgc.js"
+import { boatModel, floatBoat } from "./boats.js"
 
 export const wheelRadius = 0.367
 const tyre = 0x141e29,
@@ -169,10 +170,9 @@ export function showroomGT(tint: number) {
     }
   return g
 }
-function marker() {
+function marker(aqua = 0x53ffde) {
   const g = new Geometry(),
-    f = new Frame(g),
-    aqua = 0x53ffde
+    f = new Frame(g)
   for (let i = 0; i < 18; i++) {
     const point = (n: number): XYZ => [
       -0.32 + 0.21 * Math.cos((n * TAU) / 18),
@@ -212,9 +212,9 @@ function carModel(car: Auto, m: Material) {
   const shade = shadow.mesh("Chassis shade", m, root)
   root.position.set(car.x, car.y + 0.042, car.z)
   root.rotation.y = car.yaw
-  return { root, wheels, brake, key, shade, windows, flying: false, occupied: false }
+  return { root, kind: "car" as const, wheels, brake, key, shade, windows, flying: false, occupied: false }
 }
-export type CarView = ReturnType<typeof carModel>
+export type CarView = ReturnType<typeof carModel> | ReturnType<typeof boatModel>
 export function createCars(m: Material) {
   const scene = m.getScene()
   // Keep the painted reflections on empty cars. Light tint lets the crew
@@ -239,7 +239,7 @@ export function createCars(m: Material) {
     }
   `)
   tint.alpha = 0.25
-  const active = new Map<string, ReturnType<typeof carModel>>()
+  const active = new Map<string, CarView>()
   return (x: number, z: number, cars: ReadonlyMap<string, Auto>, t: number, blend: number) => {
     const eye = scene.activeCamera?.position
     for (const [key, c] of cars) {
@@ -253,10 +253,12 @@ export function createCars(m: Material) {
         continue
       }
       if (!car) {
-        car = carModel(c, m)
+        car = isBoat(c)
+          ? boatModel(c.kind, c, m, tint, marker(c.kind === "kayak" ? 0xffdc72 : 0x9ee7ff))
+          : carModel(c, m)
         active.set(key, car)
       }
-      const { root, brake, wheels } = car
+      const { root, key: indicator } = car
       const p = root.position
       const dx = c.x - p.x,
         dz = c.z - p.z
@@ -264,6 +266,17 @@ export function createCars(m: Material) {
       p.z += dz * blend
       root.rotation.y +=
         Math.atan2(Math.sin(c.yaw - root.rotation.y), Math.cos(c.yaw - root.rotation.y)) * blend
+      indicator.setEnabled(availableCar(c) && distance < 94)
+      indicator.position.y = (car.kind === "kayak" ? 1.65 : 2.68) + 0.11 * Math.sin(t * 3 + c.paint)
+      // A driver standing beside the door should still see a whole key.
+      indicator.rotation.y = Math.atan2((eye?.x ?? x) - p.x, (eye?.z ?? z) - p.z) - root.rotation.y
+      const occupied = !!c.driver && distance < 64
+      if (car.kind !== "car") {
+        car.occupied = occupied
+        floatBoat(car, c, t, distance)
+        continue
+      }
+      const { brake, wheels } = car
       const sin = Math.sin(root.rotation.y),
         cos = Math.cos(root.rotation.y)
       if (c.airborne) {
@@ -289,16 +302,11 @@ export function createCars(m: Material) {
         root.metadata = true
       }
       car.shade.setEnabled(!car.flying)
-      const occupied = !!c.driver && distance < 64
       if (occupied !== car.occupied) {
         car.occupied = occupied
         car.windows.material = occupied ? tint : m
       }
       brake.setEnabled(c.braking)
-      car.key.setEnabled(availableCar(c) && distance < 94)
-      car.key.position.y = 2.68 + 0.11 * Math.sin(t * 3 + c.paint)
-      // A driver standing beside the door should still see a whole key.
-      car.key.rotation.y = Math.atan2((eye?.x ?? x) - p.x, (eye?.z ?? z) - p.z) - root.rotation.y
       for (const { mesh, front } of wheels) {
         mesh.rotation.x += ((dx * sin + dz * cos) * blend) / wheelRadius
         if (front) mesh.rotation.y = c.steer

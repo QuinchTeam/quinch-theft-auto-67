@@ -244,6 +244,8 @@
 .kill-list button:hover { color: white }
 .kill-list button svg { display: none }
 .game:has(.dashboard) .kill-list { bottom: 139px }
+.game:has(.pedals) .kill-list { bottom: 165px }
+.game:has(.drop-off) .kill-list { bottom: 187px }
 .game:has(.floor) .kill-list { bottom: 84px }
 .chat .kill { color: #ffb99c }
 .score-sheet {
@@ -484,20 +486,21 @@
   .kill-list, .game:has(.dashboard, .floor) .kill-list { bottom: 137px }
   .battle-note { bottom: 38dvh }
 }
-@media (max-height: 505px) and (pointer: coarse) {
-  .kill-list { width: max-content; padding: 0 4px }
+@media (max-height: 505px) and (pointer: coarse), (max-width: 356px) and (pointer: coarse) {
+  .kill-list, .game:has(.dashboard, .floor) .kill-list { width: max-content; padding: 0 4px }
   .kill-list ol, .kill-list header { display: none }
   .kill-list footer { padding: 2px; border: 0; margin-top: 0 }
   .kill-list button { padding: 6px 4px }
+}
+@media (max-height: 505px) and (pointer: coarse) {
   .kill-list, .game:has(.dashboard, .floor) .kill-list { bottom: 127px }
   .battle-note { bottom: 52dvh; max-width: 48vw; font-size: 11px }
 }
 @media (pointer: coarse) and (max-height: 425px) {
   .pad { bottom: 69px; grid-template: repeat(2, 37px) / repeat(3, 37px) }
-  .vitals { bottom: 0 }
+  .game:not(:has(.dashboard)) .vitals { bottom: 0 }
   .vitals progress { height: 8px }
   .vitals progress.shield-meter { height: 5px }
-  .game:has(.dashboard) .kill-list { bottom: 116px }
   .chat-active .kill-list { display: none }
 }
 @media (pointer: coarse) and (orientation: landscape) {

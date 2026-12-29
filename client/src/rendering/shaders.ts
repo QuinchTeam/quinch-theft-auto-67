@@ -1,7 +1,20 @@
 import { ShaderMaterial } from "@babylonjs/core/Materials/shaderMaterial.js"
+import { Vector4 } from "@babylonjs/core/Maths/math.vector.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { summit } from "../../../shared/smokey/route.js"
 import { pixelOrigin } from "./pixels.js"
+
+// A single optical medium follows the active camera. Character previews,
+// the game and asset audits have independent scenes and share no state.
+const media = new WeakMap<Scene, Vector4>()
+export function waterFog(scene: Scene) {
+  let fog = media.get(scene)
+  if (!fog) {
+    fog = Vector4.Zero()
+    media.set(scene, fog)
+  }
+  return fog
+}
 
 export function shader(
   scene: Scene,
@@ -21,6 +34,7 @@ export function shader(
     },
   )
   material.backFaceCulling = false
+  material.setVector4("waterFog", waterFog(scene))
   return material
 }
 
@@ -28,6 +42,7 @@ export const common = `
 precision highp float;
 uniform float time;
 uniform vec3 cameraPosition;
+uniform vec4 waterFog;
 const vec3 sun = vec3(-0.560, 0.732, 0.388);
 const vec3 haze = vec3(0.80, 0.927, 0.957);
 
@@ -48,6 +63,12 @@ float mountainCloud() {
 }
 vec3 mist(vec3 col, vec3 p) {
   float d = length(p - cameraPosition);
+  if (waterFog.w > .0001) {
+    // Suspended particles erase distant silhouettes. Red light is absorbed
+    // first, so nearby coral keeps its colour while the far wall goes blue.
+    vec3 transmission = exp(-d * waterFog.w * vec3(1.53,1.,.87));
+    return mix(waterFog.rgb, col, transmission);
+  }
   float height = smoothstep(136.,315.,cameraPosition.y);
   float fog = 1. - exp(-mix(.0015,.00049,height)*max(d-18.,0.));
   float belt=mountainCloud();

@@ -23,9 +23,11 @@ import { damp, facing, mix, pulse, Spring, stepCycle, turn } from "../animation/
 import { boxing, swordForm } from "../animation/combat-motion.js"
 import { aimBomb, aimRifle, aimWand, braceClaymore } from "../animation/ranged-motion.js"
 import { heavyStrike, throwForm } from "../animation/heavy-motion.js"
-import { floatHeight } from "../world/water/waves.js"
+import { FLOAT_DEPTH, floatHeight } from "../world/water/waves.js"
 import { crawlSlope, FootPlant, sole } from "../animation/footwork.js"
 import { ArmSwing, footPath, gaitTiming } from "../animation/gait.js"
+import type { PaddleStroke } from "../animation/paddling.js"
+import { SwimStroke, type SwimContact } from "../animation/swimming.js"
 
 type PoseState = Pick<
   Player,
@@ -35,6 +37,7 @@ type PoseState = Pick<
   superRune?: Player["superRune"]
   buff?: Player["buff"]
   greeting?: number
+  dive?: number
   spinning?: boolean
   stunned?: boolean
   recallMs?: number
@@ -95,7 +98,9 @@ export function createTraveler(
   const strideMotor = new Spring(38, 0.96)
   const paceMotor = new Spring(43, 0.95)
   const stanceMotor = new Spring(16, 0.95)
-  const diveMotor = new Spring(18, 0.95)
+  const diveMotor = new Spring(15, 0.95)
+  const swimStroke = new SwimStroke()
+  let swimContact: SwimContact | undefined
   const drive = new Spring(15)
   const bank = new Spring(16)
   let descent = 0,
@@ -136,6 +141,7 @@ export function createTraveler(
   let shot: { weapon: 3 | 4; beam: boolean; yaw: number; pitch: number; time: number } | undefined
   let charge = 0
   let equipped: Player["weapon"] | undefined
+  let stowed = false
   let gripStart = -1,
     gripEnd = 0,
     waistContact = 0,
@@ -195,7 +201,8 @@ export function createTraveler(
     { character, skin }: Pick<Player, "character" | "skin">,
     x: number,
     z: number,
-    grip?: number | "reins" | "rail",
+    grip?: number | "reins" | "rail" | PaddleStroke,
+    lift = 0,
   ) {
     changeOutfit(character, skin)
     blade.isVisible = sheath.isVisible = stave.isVisible = string.isVisible = false
@@ -207,20 +214,26 @@ export function createTraveler(
     attackStart = released = -10
     shot = drawingSince = channelSince = undefined
     whirlSince = throwStart = primedSince = undefined
-    pivot.position.set(x, 0, z)
+    pivot.position.set(x, lift, z)
     pivot.rotation.setAll(0)
     const driving = typeof grip === "number"
     const turn = driving ? grip : 0
     const mounted = grip === "reins"
+    const paddle = typeof grip === "object" ? grip : undefined
     const breath = Math.sin(time * 2.8 + x + z)
-    body.position.set(0, 0.483 + 0.004 * breath, 0)
+    // Quinch's jacket extends well below his hip joint. Raise that joint
+    // over an open seat so the hem clears the gunwale and the waterline.
+    const wideSeat = character === "Quinch" && lift !== 0
+    body.position.set(0, 0.483 + 0.004 * breath + (wideSeat ? 0.264 : 0), 0)
     rig.hips.rotate(null, 0, 0, 0)
     body.rotation.set(mounted ? 0.092 : driving ? 0.019 : -0.09, turn * 0.1, -turn * 0.12)
+    if (paddle) body.rotation.set(0.074 + 0.07 * paddle.yaw ** 2, paddle.yaw * 0.54, paddle.roll * 0.12)
     rig.bendSpine(body.rotation)
     rig.look(-body.rotation.x, driving ? turn * 0.72 : 0.14 * Math.sin(time * 0.87 + x), 0, dt)
     features.gaze.scaling.y = 1 - 0.93 * Math.max(0, 1 - Math.abs(((time + x) % 4.7) - 2.55) / 0.085)
     for (const { side, leg, hem, collar, arm, fist, palm } of appearance.limbs) {
       if (mounted) leg.solve(goal.set(side * 0.416, -0.197, 0.217), pole.set(side * 0.95, 0.38, 0.92), dt)
+      else if (paddle) leg.solve(goal.set(side * 0.139, 0.368, 0.735), pole.set(side * 0.12, 1, 0.31), dt)
       else leg.solve(goal.set(side * 0.129, 0.21, driving ? 0.63 : 0.49), pole.set(side * 0.07, 1, 1), dt)
       leg.point(neutral)
       hem.node.position.setAll(0)
@@ -230,11 +243,20 @@ export function createTraveler(
       if (driving) {
         const a = side * 1.13 + turn * 1.65
         goal.set(Math.sin(a) * 0.169, 0.896 + Math.cos(a) * 0.159, 0.478)
+      } else if (paddle) {
+        const along = side * 0.31 * Math.cos(paddle.roll)
+        goal.set(
+          along * Math.cos(paddle.yaw),
+          paddle.y + side * 0.31 * Math.sin(paddle.roll),
+          paddle.z - along * Math.sin(paddle.yaw),
+        )
       } else if (mounted) goal.set(side * 0.18, 0.832, 0.516)
       else if (grip === "rail") goal.set(side * rideRail.x, rideRail.y, rideRail.z)
+      else if (wideSeat) goal.set(side * 0.237, 0.749, 0.499)
       else goal.set(side * 0.132, 0.685, 0.29)
       arm.solve(goal, pole.set(side * 0.35, -1, -0.39), dt, rig.chest)
       Quaternion.FromEulerAnglesToRef(grip !== undefined ? 0 : -1.69, -side * 0.22, 0, palmTurn)
+      if (paddle) Quaternion.FromEulerAnglesToRef(-0.43, paddle.yaw, paddle.roll, palmTurn)
       arm.point(palmTurn)
       fist.isVisible = grip !== undefined
       palm.isVisible = grip === undefined
@@ -265,7 +287,12 @@ export function createTraveler(
     const straight = quinch || p.character === "Deniel"
     const greeting = straight ? 0 : (p.greeting ?? 0)
     const follow = damp(15, dt)
-    const contact = floatHeight(ground, water, root.position.y - jump, dt)
+    const below = p.dive ?? 0
+    // Offshore swells lift a swimmer at the surface but fade below the crests.
+    const surface = water * (1 - smooth(0, 1.8, below)) - below
+    const contact = p.jump
+      ? Math.max(ground, surface - FLOAT_DEPTH)
+      : floatHeight(ground, surface, root.position.y - jump, dt)
     const launch = p.jump > 0 && lastJump <= 0
     if (launch) {
       airRun = p.stance === "stand" ? Math.max(sprint, Number(p.sprint)) : 0
@@ -280,7 +307,9 @@ export function createTraveler(
       root.position.y = Math.max(contact, lastY - descent * dt)
     } else {
       const high = p.lift || p.climbing || p.jump || Math.abs(lastY - contact) > 0.52
-      root.position.y = high ? mix(lastY, contact + p.jump, damp(18, dt)) : contact
+      // Jump height is measured from the support, even when the support
+      // changes from a jetty to a seabed many metres under the surface.
+      root.position.y = high ? mix(lastY, Math.max(contact, ground + p.jump), damp(18, dt)) : contact
       descent =
         p.jump > 0 && !launch ? Math.min(15, Math.max(0, (lastY - root.position.y) / Math.max(dt, 0.001))) : 0
     }
@@ -322,8 +351,8 @@ export function createTraveler(
     // Use distance for effort and the velocity vector for balance and direction.
     travelSpeed = mix(travelSpeed, Math.hypot(dx, dz) / seconds, decay)
     const speed = Math.min(10, travelSpeed)
-    const swim = smooth(0.84, 1.47, water - ground)
     const air = smooth(0.01, 0.69, jump)
+    const swim = smooth(0.84, 1.47, water - ground) * (1 - air)
     const low = (1 - swim) * (1 - air)
     const stride = strideMotor.follow(smooth(0.075, 1.04, speed), dt)
     const jog = paceMotor.follow(smooth(2.55, 4.95, speed), dt)
@@ -332,15 +361,18 @@ export function createTraveler(
     // through the transition keeps the body's vertical momentum.
     const stance = p.stance === "crawl" ? 2 : p.stance === "crouch" ? 1 : 0
     const depth = Math.min(2, Math.max(0, stanceMotor.follow(stance, dt))) * low
+    // In shallow water and raised pools, only the pose changes.
     // Duck beneath the surface without moving the buoyancy and camera anchor.
     // A swimmer dives directly, without the intermediate squat used on land.
-    const dive = Math.min(1, Math.max(0, diveMotor.follow(Number(stance === 2), dt)))
+    const dive = Math.min(1, Math.max(0, diveMotor.follow(Number(stance === 2 || below > 0.36), dt)))
     const duck = dive * smooth(0.5, 1, swim) * (1 - air) * (1 - climbing)
+    const stroke = swim > 0 ? swimStroke.sample(speed, p.sprint, duck, dt) : undefined
+    swimContact = swim > 0.6 ? stroke?.contact : undefined
     // Float the rig into the gate, then settle it onto the beacon. Keep
     // the camera and physical collision height fixed throughout.
     const liftOff = p.recallMs ? smooth(0.34, 1, 1 - p.recallMs / recallMs) : 0
     const returnLift = 1 - smooth(0, 0.39, time - arrival)
-    pivot.position.y = -0.66 * duck + 0.36 * Math.max(liftOff, returnLift)
+    pivot.position.y = -0.57 * duck * (1 - smooth(0, 1.1, below)) + 0.36 * Math.max(liftOff, returnLift)
     const lowered = Math.min(1, depth)
     const crawl = depth - lowered
     const crouch = lowered - crawl
@@ -488,7 +520,7 @@ export function createTraveler(
     // Shorten Camie's steps at the same travel speed. Contact paths use this same clock.
     const lightStep = camie && !action ? grounded * (1 - lowered) * (1 - Math.max(guard, bowPose)) : 0
     const frequency = cadence * (1 + lightStep * (0.092 - 0.048 * pace))
-    phase = (phase + dt * (frequency * stride * (1 - air * 0.75) * (1 - swim) + swim * 0.79)) % 1
+    phase = (phase + dt * frequency * stride * (1 - air * 0.75) * (1 - swim)) % 1
     // Arrive on the leading foot, irrespective of the stride at takeoff.
     if (landed || (descent > 1 && jump < 0.8 && jump > 0)) phase = 0.5
     const gait = phase * 2 * Math.PI
@@ -553,8 +585,7 @@ export function createTraveler(
         (quinch ? 1.66 : 1.4) + 0.037 * highPoint - 0.017 * breath,
         crawl,
       ) +
-        0.63 * swim +
-        0.47 * duck,
+        (stroke?.pitch ?? 0) * swim,
       -(0.137 + 0.088 * pace) * shoulders * stable +
         0.096 * crawl * sway +
         0.964 * bowPose * upright +
@@ -586,6 +617,16 @@ export function createTraveler(
     body.rotation.x = mix(body.rotation.x, 0.23, climbing)
     body.rotation.y = mix(body.rotation.y, 0.16 * climbCycle, climbing)
     body.rotation.z = mix(body.rotation.z, 0.07 * climbCycle, climbing)
+    if (stroke) {
+      body.position.y += stroke.rise * swim
+      // Roll about the long axis through the hips. Rotating around the rig's
+      // foot origin would send the entire swimmer sideways on every pull.
+      const roll = stroke.roll * swim * (1 - Math.max(guard, aim, bowPose, climbing, air, spin))
+      pivot.rotation.z += roll
+      pivot.position.x += body.position.y * Math.sin(roll)
+      pivot.position.y += body.position.y * (1 - Math.cos(roll))
+    }
+    const swimLimbs = stroke && limbs.map(({ side }) => stroke.limb(side, body.position.y))
     // Hip sockets share the pelvis transform. Split counter-rotation up the
     // spine so the waist follows the legs while the shoulders lead the reach.
     const hipTurn = mix(
@@ -695,8 +736,12 @@ export function createTraveler(
       } else ankle.y += (spinning ? 0.172 : 0.038) * pass
       // As the chest tips down, float the heels up behind the hips and
       // keep the alternating kick clear of the lake bed near the shore.
-      ankle.y = mix(ankle.y, 0.34 + 0.15 * s * Math.sin(gait), swim) + 0.35 * duck
-      ankle.z = mix(ankle.z, -0.62, swim) - 0.18 * duck
+      const kick = swimLimbs?.[i]
+      if (kick) {
+        ankle.x = mix(ankle.x, kick.ankleX, swim)
+        ankle.y = mix(ankle.y, kick.ankleY, swim)
+        ankle.z = mix(ankle.z, kick.ankleZ, swim)
+      }
       if (climbing > 0.0001) {
         const hold = stepCycle(climbPhase + 0.39 + i * 0.5, 1.4, 1, 0.34)
         ankle.x = mix(ankle.x, s * 0.232 + 0.73 * gripAcross * hold.travel, climbing)
@@ -706,12 +751,12 @@ export function createTraveler(
       Quaternion.FromEulerAnglesToRef(
         heel +
           air * (lead ? 0.2 : 0.89) +
-          swim * 0.8 +
+          swim * (kick?.toe ?? 0) +
           toe +
           (leftFoot ? 0 : 0.71 * dash) +
           0.673 * flying +
           0.26 * pass,
-        toeAngle + 0.24 * pass,
+        toeAngle + 0.24 * pass + swim * (kick?.toeOut ?? 0),
         0,
         feet[i].rotation,
       )
@@ -740,6 +785,7 @@ export function createTraveler(
         0.28 * climbUp * climbing +
         (camie ? -0.03 : 0.123) * greeting,
       -body.rotation.y * (0.7 + 0.2 * Math.max(bowPose, aim)) +
+        0.77 * swim * (stroke?.inhale ?? 0) +
         0.08 * turnLean +
         0.045 * idle * Math.sin(time * 1.3) -
         0.285 * spin +
@@ -752,6 +798,11 @@ export function createTraveler(
       const { side: s, leg, collar, arm, hem } = limbs[i]
       const lead = s === 1
       pole.set(s * (0.17 + crouch * 0.34 + crawl * 1.39 + 0.68 * climbing), -crawl * 0.55, 1)
+      const pull = swimLimbs?.[i]
+      if (pull) {
+        pole.x = mix(pole.x, pull.kneeX, swim)
+        pole.y = mix(pole.y, pull.kneeY, swim)
+      }
       leg.solve(feet[i].goal, pole, dt)
       leg.point(feet[i].rotation)
       // Lift the front hem over the advancing thigh without pulling up
@@ -847,9 +898,11 @@ export function createTraveler(
         hand.z = mix(hand.z, 0.762 + pull.travel * forward - 0.078 * s * idle, crawl)
         palms[i].update(hand, pull.progress, crawl * motion, dx, dz, root.rotation.y)
       }
-      hand.x = mix(hand.x, s * (0.475 + 0.214 * Math.sin(gait)), swim)
-      hand.y = mix(hand.y, 1.16 + 0.11 * Math.sin(gait), swim) - 0.12 * duck
-      hand.z = mix(hand.z, 0.24 + 0.44 * Math.cos(gait), swim) + 0.16 * duck
+      if (pull) {
+        hand.x = mix(hand.x, pull.handX, swim)
+        hand.y = mix(hand.y, shoulder.y + pull.handY, swim)
+        hand.z = mix(hand.z, shoulder.z + pull.handZ, swim)
+      }
       hand.x = mix(hand.x, s * (0.53 - 0.19 * airRun + 0.3 * extend), air)
       hand.y = mix(hand.y, lead ? 0.91 + 0.22 * tuck : 1.37 + 0.3 * airRun - 0.51 * extend, air)
       hand.z = mix(hand.z, lead ? -0.23 - 0.18 * tuck : 0.51 - 0.28 * extend, air)
@@ -867,8 +920,15 @@ export function createTraveler(
       }
     }
 
-    const hasSword = p.weapon === 2 && !p.climbing
-    const hasBow = p.weapon === 1 && !p.climbing
+    // Free both arms between attacks. Keep the selected weapon and let a
+    // draw, shot or strike interrupt the stroke immediately.
+    const swimmingFree = !!p.weapon && swim > (stowed ? 0.38 : 0.72) &&
+      !p.aiming && !action && !aiming && !priming && throwTime < 0 && Math.max(aim, bowPose, raise) < 0.04
+    if (stowed !== swimmingFree) changeGrip(time - dt, 0.15)
+    stowed = swimmingFree
+    if (swimContact && ((p.weapon && !stowed) || action || guard > 0.2)) swimContact = "glide"
+    const hasSword = p.weapon === 2 && !p.climbing && !stowed
+    const hasBow = p.weapon === 1 && !p.climbing && !stowed
     // A strike can arrive with the equip snapshot. Give it priority.
     const gripBlend =
       time >= gripEnd || action || p.climbing
@@ -878,7 +938,7 @@ export function createTraveler(
     waistContact = mix(priorContact, relaxed * (1 - greeting), gripBlend)
     const bowContact = hasBow ? smooth(0.17, 0.61, bowPose) : 0
     // Lift the supporting hand before putting a weapon in it.
-    const ready = crawl < 0.5 || gripBlend > 0.78 || aiming || release > 0
+    const ready = !stowed && (crawl < 0.5 || gripBlend > 0.78 || aiming || release > 0)
     blade.isVisible = hasSword && ready
     greatsword.isVisible = hasClaymore && ready
     bomb.isVisible = hasBomb && ready && (throwTime < 1 || throwTime >= 1.4)
@@ -1006,7 +1066,7 @@ export function createTraveler(
       grip.z = mix(grip.z, -0.21 - 0.121 * recoil + 0.37 * crawl, release)
       Vector3.LerpToRef(right, grip, bowPose, right)
     }
-    if (gunReady || wandReady || hasBomb || hasClaymore) {
+    if (!stowed && (gunReady || wandReady || hasBomb || hasClaymore)) {
       const grip = {
         wrists,
         leftShoulder: limbs[0].arm.upper.position,
@@ -1041,7 +1101,7 @@ export function createTraveler(
         (s === 1 && bowPose > 0.14) ||
         guard > 0.16 ||
         (s === -1 && variant === 2 && attack === "cut" && t < 0.74) ||
-        (pace > 0.58 && !p.climbing)
+        (pace > 0.58 && !p.climbing && swim < 0.5)
       limb.palm.isVisible = !limb.fist.isVisible
       Vector3.LerpToRef(lastGrip[i], wrists[i], gripBlend, goal)
       if (climbing > 0.0001) {
@@ -1079,6 +1139,11 @@ export function createTraveler(
       const free =
         (1 - Math.max(climbing, lowered, swim, air, guard, bowPose, sword?.weight ?? 0)) * (holds ? 0 : 1)
       Vector3.LerpToRef(pole, elbows[i], free, pole)
+      const pull = swimLimbs?.[i]
+      if (pull && !holds) {
+        direction.set(s * 0.82, pull.elbowY, -0.42)
+        Vector3.LerpToRef(pole, direction, swim * (1 - Math.max(guard, bowPose, air, climbing)), pole)
+      }
       // Restore jacket clearance gradually as the hand lets go of the string.
       // The relaxed hand rests directly on the tailored waist.
       arm.solve(
@@ -1086,7 +1151,7 @@ export function createTraveler(
         pole,
         dt,
         rig.chest,
-        gunReady || hasClaymore ? 1 : s < 0 ? Math.max(waistContact, bowContact) : bowContact,
+        !stowed && (gunReady || hasClaymore) ? 1 : s < 0 ? Math.max(waistContact, bowContact) : bowContact,
       )
       if (holds) arm.point(s === 1 ? rightTurn : leftTurn)
       else if (limb.fist.isVisible) {
@@ -1104,7 +1169,12 @@ export function createTraveler(
         Quaternion.SlerpToRef(arm.lower.orientation, palmTurn, crawl, arm.end.orientation)
         arm.point(arm.end.orientation)
       } else {
-        Quaternion.FromEulerAnglesToRef(arms[i].wrist, s * 0.21 * lightStep, -s * 0.13 * lightStep, palmTurn)
+        Quaternion.FromEulerAnglesToRef(
+          mix(arms[i].wrist, pull?.wrist ?? 0, swim),
+          s * 0.21 * lightStep,
+          -s * 0.13 * lightStep,
+          palmTurn,
+        )
         arm.lower.orientation.multiplyToRef(palmTurn, arm.end.orientation)
         if (greeting && s === (camie ? 1 : -1)) {
           if (camie) {
@@ -1127,6 +1197,9 @@ export function createTraveler(
   return {
     root,
     head: rig.crown.node,
+    get swimContact() {
+      return swimContact
+    },
     get character() {
       return appearance.character
     },

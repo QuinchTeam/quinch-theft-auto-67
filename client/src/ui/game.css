@@ -105,6 +105,24 @@
     650 clamp(10px, 0.84vw, 12px) "Manrope Variable",
     sans-serif;
 }
+.swim-readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-top: 6px;
+  color: #b5e9e4;
+  font-size: 11px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.swim-readout b,
+.swim-readout kbd {
+  color: #ffedbd;
+  font: inherit;
+  font-weight: 800;
+}
 .neighborhood {
   font: 700 clamp(10px, 0.88vw, 12px) var(--display);
   letter-spacing: 0.04em;
@@ -419,6 +437,8 @@
   border-radius: 3px;
 }
 @media (pointer: coarse) {
+  .swim-readout:not(:has(b)),
+  .swim-readout span,
   .map-key {
     display: none;
   }
@@ -772,19 +792,19 @@
   }
 }
 /* A square chart can be narrow even on a wide landscape display. */
-@container (max-width: 790px) {
+@container (max-width: 885px) {
   .expanded .location { gap: 5px; font-size: 14px; padding-inline: 0 }
   .expanded .location span { display: none }
   .expanded .location .map-switch { padding: 0 7px; font-size: 12px }
   .expanded .location .map-switch:first-of-type { margin-left: auto }
 }
-@container (max-width: 605px) {
+@container (max-width: 723px) {
   .expanded .location { font-size: 12px }
   .expanded .location .map-switch svg, .map-switch b { display: none }
   .map-switch small { display: block }
   .expanded .location .map-switch { margin: 0; padding: 0 6px; font-size: 11px }
 }
-@container (max-width: 405px) {
+@container (max-width: 486px) {
   .expanded .location { font-size: 0; gap: 3px }
   .expanded .location .map-switch { flex: 1; font-size: 10px; padding: 0 1px }
   .expanded .location .map-switch:first-of-type { margin-left: 0 }

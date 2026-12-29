@@ -1,5 +1,6 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
-import { elevation, inland, LAND_RADIUS, smooth } from "../../../../shared/terrain.js"
+import { elevation, inland, LAND_RADIUS } from "../../../../shared/terrain.js"
+import { waveShelter } from "../../../../shared/waves.js"
 import { watercourse } from "../../../../shared/province/water.js"
 import { WORLD_NAME } from "../../../../shared/world.js"
 import { Geometry } from "../../rendering/geometry.js"
@@ -19,7 +20,7 @@ function surface(
   green: number,
   blue: number,
 ) {
-  const shelter = green < 0 ? 255 : Math.round(smooth(0, 10, shore) * 255)
+  const shelter = green < 0 ? 255 : Math.round(waveShelter(x, z, shore, level) * 255)
   const point = water.point(x, level, z, shelter << 16, 0, 1, 0, h - level)
   water.colors[point * 4 + 1] = green
   water.colors[point * 4 + 2] = blue
@@ -148,6 +149,9 @@ type TileSource = { focus?: Focus; survey?: Survey }
 // tiles sample the same edge vertices, including normals and wave phase.
 export function terrainGeometry(tile: Tile, n: number, { focus, survey }: TileSource = {}) {
   const { x, z, size, stitch } = tile
+  // The first 160 m around the camera need a continuous bed for diving.
+  // Beyond that ring the surface shader has already become opaque.
+  const seabed = size <= 160
   const ground = new Geometry(),
     water = new Geometry()
   const step = size / n,
@@ -184,7 +188,7 @@ export function terrainGeometry(tile: Tile, n: number, { focus, survey }: TileSo
         split(a, b, c)
         split(a, c, d)
       } else {
-        if (Math.max(heights[a], heights[b], heights[c], heights[d]) > -2) ground.quad(a, b, c, d)
+        if (seabed || Math.max(heights[a], heights[b], heights[c], heights[d]) > -2) ground.quad(a, b, c, d)
         const bed = water.colors
         if (Math.min(bed[4 * a + 3], bed[4 * b + 3], bed[4 * c + 3], bed[4 * d + 3]) < 1.3)
           water.quad(a, b, c, d)
@@ -262,10 +266,7 @@ function refine(ground: Geometry, water: Geometry, n: number, focus: Focus) {
       bc = lengthSquared(b, c),
       ca = lengthSquared(c, a)
     if (!ab && !bc && !ca) {
-      const ha = p[a * 3 + 1],
-        hb = p[b * 3 + 1],
-        hc = p[c * 3 + 1]
-      if (Math.max(ha, hb, hc) > -2) ground.indices.push(a, b, c)
+      ground.indices.push(a, b, c)
       const bed = water.colors
       if (Math.min(bed[4 * a + 3], bed[4 * b + 3], bed[4 * c + 3]) < 1.3) water.indices.push(a, b, c)
       return

@@ -34,7 +34,7 @@ function swimmer(x: number, z: number) {
   })
 }
 
-test("black water follows the Smokey bend and clears the approaches, bridges and fords", () => {
+test("silty runoff follows the Smokey bend and clears the approaches, bridges and fords", () => {
   for (const z of [...FORDS, ...riverLinks.map((s) => s.z), 245, 860]) {
     assert.equal(riverPollution(riverX(z), z), 0)
     assert.ok(mats.every((m) => Math.abs(z - m.z) > 30))

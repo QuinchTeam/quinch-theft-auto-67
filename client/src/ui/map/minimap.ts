@@ -43,11 +43,15 @@ import { ashCover } from "../../../../shared/smokey/grade.js"
 import { rockyCoast } from "../../../../shared/baguio/coast.js"
 import type { WorldConnection } from "../../network/room.js"
 import { paintRoute, routeFor } from "./route-guide.js"
+import { islandRegion } from "../../../../shared/palawan/survey.js"
+import {
+  dives, islandColour, paintPalawan, paintPalawanGuide, palawanSites, palawanView, sailingPins, shorePins,
+} from "./palawan-map.js"
 
 const ink = "#123634",
   paper = "#fff2c5"
 const localRadius = 116
-export const islandMap = { x: 346, z: 430, radius: 2380 }
+export const islandMap = { x: 346, z: -30, radius: 2410 }
 const centre = islandMap
 const extent = islandMap.radius
 const sites = [
@@ -150,9 +154,11 @@ const sites = [
     path: "M-11 -1L0 -10L11 -1H8V9H2V3H-2V9H-8V-1Z",
     left: true,
   },
-  { point: harbor, name: "Fish Port", path: "M-11 1H11L6 8H-6ZM-1 -10H1V0H-1ZM2 -9L9 -1H2ZM-2 -7V-1H-8Z" },
+  ...sailingPins,
 ]
 const nearbySites = [
+  { point: harbor, name: "Fish Port", path: "M-11 1H11L6 8H-6ZM-1 -10H1V0H-1ZM2 -9L9 -1H2ZM-2 -7V-1H-8Z" },
+  ...shorePins,
   ...sites.filter(
     (site) => !["Pantalan", "Baguio", "BGC", "Metro Manila", "Smokey Mountain"].includes(site.name),
   ),
@@ -186,6 +192,11 @@ const nearbySites = [
 ]
 
 export const carPin = "Nearest available car"
+export const vehiclePins = {
+  car: carPin,
+  speedboat: "Nearest available speedboat",
+  kayak: "Nearest available kayak",
+}
 const accessStops = [{ name: "Pantalan", ...villageEntry }, ...provinceStops]
 export const islandDestinations = [
   { name: "Camp", x: 0, z: -3 },
@@ -201,13 +212,14 @@ export const islandDestinations = [
   byTheBay,
   { name: "Metro Manila", ...manilaCenter },
   ...bridgeStops,
+  ...sailingPins.map(({ point }) => point),
 ]
 const placesByName = new Map<string, Point>([
   ...mallDestinations,
   ...destinations,
   ...metroDestinations,
   ...manilaDestinations,
-  ...[...islandDestinations, ...mountainStops, ...bossSites].map((p) => [p.name, p] as const),
+  ...[...islandDestinations, ...mountainStops, ...bossSites, ...palawanSites, ...dives].map((p) => [p.name, p] as const),
 ])
 export function pickIsland(u: number, v: number) {
   const x = centre.x + (u - 0.5) * 2 * extent,
@@ -255,16 +267,10 @@ function* relief(size: number) {
         course = watercourse(x, z),
         h = surveyedElevation(x, z, coast, course)
       const base =
-        h <= (course && course.edge < 7 ? course.level : 0)
-          ? coast > 0
+        islandRegion(x, z) || (coast <= 0 && h <= 0)
+          ? islandColour(h, coast)
+          : h <= (course && course.edge < 7 ? course.level : 0)
             ? [50, 146, 154]
-            : coast > -12
-              ? [119, 216, 197]
-              : coast > -28
-                ? [53, 165, 169]
-                : coast > -60
-                  ? [35, 119, 139]
-                  : [23, 86, 111]
           : ashCover(x, z) > 0.47
             ? h > 248
               ? [215, 230, 231]
@@ -353,6 +359,7 @@ function landscape() {
   paintMetro(brush, true)
   paintManila(brush, true)
   paintWaterfront(brush)
+  paintPalawan(brush)
   paintMall(brush)
   for (const { z, width, walk } of riverLinks) {
     const span = [
@@ -427,7 +434,7 @@ function landscape() {
 
 function symbol(
   ctx: CanvasRenderingContext2D,
-  site: (typeof sites)[number],
+  site: { name: string; path: string; left?: boolean; alias?: string; lift?: number },
   x: number,
   y: number,
   labelSize = 0,
@@ -488,8 +495,9 @@ export function createMap(
     last = now
     const chartName = canvas.dataset.map
     const moa = chartName === "moa"
-    const district = chartName === "baguio" || chartName === "bgc" || chartName === "manila" || moa
-    const view = moa
+    const palawan = chartName === "palawan"
+    const district = chartName === "baguio" || chartName === "bgc" || chartName === "manila" || moa || palawan
+    const view = palawan ? palawanView : moa
       ? mallView
       : chartName === "bgc"
         ? metroView
@@ -510,8 +518,8 @@ export function createMap(
     const target = mallDestinations.get(selected)
     const route = target && (moa || (!full && inMall)) ? undefined : routeFor(selected, me)
     // Keep off-map pins clear of the stamp book and numbered shop index.
-    const mapTop = moa ? 93 : chartName === "bgc" ? 101 : chartName === "manila" ? 142 : 0
-    const mapBottom = moa ? 907 : chartName === "bgc" ? 812 : chartName === "manila" ? 875 : size
+    const mapTop = palawan ? 127 : moa ? 93 : chartName === "bgc" ? 101 : chartName === "manila" ? 142 : 0
+    const mapBottom = palawan ? 896 : moa ? 907 : chartName === "bgc" ? 812 : chartName === "manila" ? 875 : size
     const edgeRatio = (dx: number, dy: number, pad: number) => {
       const spaceY = dy < 0 ? size / 2 - mapTop : mapBottom - size / 2
       return Math.min(1, (size / 2 - pad) / Math.abs(dx), (spaceY - pad) / Math.abs(dy))
@@ -536,6 +544,7 @@ export function createMap(
         const chart = guide ? mapBrush(guide) : layer(1024)
         terrain.paint(chart, focus, radius)
         if (moa) paintMallGuide(chart, floor)
+        else if (palawan) paintPalawanGuide(chart)
         else if (chartName === "bgc") paintMetroGuide(chart, page)
         else if (chartName === "manila") {
           // Draw the route over the roads, beneath the labels and pins.
@@ -570,15 +579,15 @@ export function createMap(
       }
     }
 
-    if (!moa) paintBosses(ctx, room.state, px, py, scale, full && !district, district)
+    if (!moa && !palawan) paintBosses(ctx, room.state, px, py, scale, full && !district, district)
     if (moa || (!full && inMall)) inside.directions(ctx, me, here, floor, selected, full, px, py)
     let destination = moa && target && target.floor !== floor ? undefined : placesByName.get(selected)
     let nearest = Infinity
-    if (!full || selected === carPin) {
+    if (!full || Object.values(vehiclePins).includes(selected)) {
       for (const car of room.state.cars.values()) {
         if (!availableCar(car)) continue
         const d = Math.hypot(car.x - me.x, car.z - me.z)
-        if (selected === carPin && d < nearest) {
+        if (selected === vehiclePins[car.kind] && d < nearest) {
           destination = car
           nearest = d
         }
@@ -587,7 +596,7 @@ export function createMap(
           y = py(car.z)
         ctx.save()
         ctx.translate(x, y)
-        ctx.fillStyle = "#7dffe9"
+        ctx.fillStyle = car.kind === "kayak" ? "#ffdc72" : car.kind === "speedboat" ? "#9ee7ff" : "#7dffe9"
         ctx.strokeStyle = "#083836"
         ctx.lineWidth = 2.4
         ctx.beginPath()
@@ -595,10 +604,25 @@ export function createMap(
         ctx.fill()
         ctx.stroke()
         ctx.beginPath()
-        ctx.arc(-2.6, 0, 2.56, 0, 2 * Math.PI)
-        ctx.moveTo(0.5, 0)
-        ctx.lineTo(6, 0)
-        ctx.lineTo(6, 3.1)
+        if (car.kind === "kayak") {
+          ctx.ellipse(0, 0, 6, 2.5, -0.55, 0, 2 * Math.PI)
+          ctx.moveTo(-2.7, -4.6)
+          ctx.lineTo(2.7, 4.6)
+        } else if (car.kind === "speedboat") {
+          ctx.moveTo(-5, 0)
+          ctx.lineTo(6, -1)
+          ctx.lineTo(3, 3)
+          ctx.lineTo(-4, 3)
+          ctx.closePath()
+          ctx.moveTo(-3, -3.5)
+          ctx.lineTo(0, -3.5)
+          ctx.lineTo(2, -0.5)
+        } else {
+          ctx.arc(-2.6, 0, 2.56, 0, 2 * Math.PI)
+          ctx.moveTo(0.5, 0)
+          ctx.lineTo(6, 0)
+          ctx.lineTo(6, 3.1)
+        }
         ctx.stroke()
         ctx.restore()
       }

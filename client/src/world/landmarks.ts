@@ -9,6 +9,8 @@ import { treeDetail, type TreeDetail } from "./vegetation/trees/detail.js"
 import { ruin } from "./buildings/landmarks/watchtower.js"
 import type { DrawScenery, Scenery } from "./terrain/scenery.js"
 import { sceneryMaterial } from "./terrain/material.js"
+import type { PatchSampler } from "./terrain/grid.js"
+import { streamReef } from "./water/reef.js"
 
 export const sceneryBuilders = {
   boulder: drawRock,
@@ -118,5 +120,13 @@ export function streamScenery(material: Material, software: boolean, placements 
 export function landmarks(stone: Material, housing: Material, software: boolean) {
   ruin(stone, housing)
   const material = sceneryMaterial(stone.getScene())
-  return { material, update: streamScenery(material, software) }
+  const shore = streamScenery(material, software)
+  const reef = streamReef(material, software)
+  return {
+    material,
+    update(x: number, z: number, sample?: PatchSampler) {
+      shore(x, z)
+      reef(x, z, sample)
+    },
+  }
 }

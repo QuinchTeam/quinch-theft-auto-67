@@ -7,7 +7,7 @@ import { waterLevel } from "../../../shared/baguio/water.js"
 
 // Keep a small gap for the lens. The step is narrower than a padded fence panel.
 const lens = 0.14
-export function cameraReach(x: number, y: number, z: number, dx: number, dy: number, dz: number) {
+export function cameraReach(x: number, y: number, z: number, dx: number, dy: number, dz: number, diving = false) {
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 0.2))
   for (let i = 1; i <= steps; i++) {
     const t = i / steps
@@ -16,7 +16,8 @@ export function cameraReach(x: number, y: number, z: number, dx: number, dy: num
       pz = z + dz * t
     const ground = elevation(px, pz)
     if (
-      py < Math.max(ground + 0.32, waterLevel(px, pz, py) + 0.57) ||
+      py < ground + 0.32 ||
+      (!diving && py < waterLevel(px, pz, py) + 0.57) ||
       py < roofLevel(px, pz, lens) + lens ||
       py < deckHeight(px, pz) + lens ||
       intersectsStructure(px, pz, py - lens, py + lens, lens) ||

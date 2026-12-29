@@ -11,7 +11,7 @@ vec3 layerWeights(vec3 cover, vec3 height, float close) {
   return weights / max(dot(weights, vec3(1.)), .00001);
 }
 
-vec3 rockFace(vec3 col, vec3 p, vec3 normal, float exposure, float grain, float patches, float waste){
+vec3 rockFace(vec3 col, vec3 p, vec3 normal, float exposure, float grain, float patches, float waste,float island){
   vec2 across = vec2(.831*p.x+.556*p.z, p.y+.173*p.z-.24*p.x);
   vec2 along = vec2(.644*p.z-.765*p.x+.28*p.y, p.y+.095*p.x);
   float fold = noise(across*.041)+.61*noise(along*vec2(.061,.034));
@@ -41,6 +41,22 @@ vec3 rockFace(vec3 col, vec3 p, vec3 normal, float exposure, float grain, float 
   float moss = smoothstep(.71,1.06,fold*.5+weather*.64+.35*joint-.18*facet);
   vec3 lichen = mix(vec3(.128,.249,.142),vec3(.456,.532,.197),.79*weather+.26*facet);
   face = mix(face,lichen,.85*damp*moss);
+  if (island>.001) {
+    // Deep vertical runnels and pale calcite cut through darker bedding.
+    // Ferns favour pockets where the cliff rounds over into a shelf.
+    float runnel = noise(p.xz*.81 + vec2(.47*fold+.44*joint,.065*p.y+.19*rubble));
+    float slot = smoothstep(.21,.72,fold-.14*facet)
+      * (1.-smoothstep(.007,.089,abs(runnel-.46+.08*joint+.11*grit)));
+    float calcite = smoothstep(.58,.94,runnel+.13*grit);
+    float chalk = .16 + .51*weather + .29*facet + .128*calcite;
+    vec3 karst = mix(vec3(.108,.149,.172),vec3(.658,.696,.664),chalk);
+    karst *= .85+.24*runnel+.17*grain-.19*slot-.24*breakage+shelf+.12*rim;
+    float growth = smoothstep(.73,.97,.39*joint+.39*rubble+.63*normal.y+.27*weather+.07*grit);
+    vec3 fern = mix(vec3(.069,.209,.125),vec3(.341,.53,.174),.58*weather+.44*runnel);
+    karst = mix(karst,fern,growth*smoothstep(1.3,3.7,p.y));
+    karst *= .59+.41*smoothstep(.04,2.1,p.y+.33*grain);
+    face = mix(face,karst,island);
+  }
   return mix(col,face,exposure);
 }
 `

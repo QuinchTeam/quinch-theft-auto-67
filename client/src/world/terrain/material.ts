@@ -3,7 +3,9 @@ import { common, shader, vertex } from "../../rendering/shaders.js"
 import { surface } from "../../rendering/lighting.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../rendering/pixels.js"
 import { swellGLSL } from "../water/waves.js"
-import { finish } from "./scenery.js"
+import { coastLight } from "../water/optics.js"
+import { finish, marine, mineral } from "./scenery.js"
+import { grottoLight } from "./grotto.js"
 
 const sceneryVertex =
   common +
@@ -16,7 +18,12 @@ ${swellGLSL}
 void main() {
   vRest=position-${pixelOrigin};
   vPosition=position;
-  if(color.a>=${finish.pad}.) vPosition.y+=surfaceField(position,fract(color.a)*10.,1.).y;
+  if(color.a>=${finish.pad}. && color.a<${marine.blade}.)
+    vPosition.y+=surfaceField(position,fract(color.a)*10.,1.).y;
+  if(color.a==${marine.blade}.){
+    float current=sin(1.17*time+.71*position.x+.39*position.z+1.4*uv.y);
+    vPosition.xz+=uv.y*uv.y*(vec2(.116,.037)*current+vec2(.035,.024)*sin(.78*time+position.z));
+  }
   vDetail=uv;
   vNormal=normalize(normal);
   vColor=color;
@@ -27,6 +34,8 @@ void main() {
 const sceneryFragment =
   common +
   surface +
+  coastLight +
+  grottoLight +
   pixelProjection +
   `
 varying vec2 vDetail;
@@ -100,9 +109,25 @@ void main(){
   } else if(kind==${finish.flower}.){
     col+=near*vec3(.08,.16,.096)*(1.-smoothstep(.01,.24,abs(uv.x)));
     light=.56+.4*max(0.,diffuse);
+  } else if(kind==${marine.blade}.){
+    col*=.64+.44*uv.y+.14*(1.-abs(uv.x));
+    light=.67+.26*abs(diffuse);
+  } else if(kind==${marine.coral}.){
+    float polyps=step(.23,fleck.r)*step(.08,fleck.a);
+    col+=vec3(.21,.138,.078)*polyps*near;
+    light=.58+.41*max(0.,diffuse);
+  } else if(kind==${marine.clam}.){
+    col*=.86+.19*cos(uv.x*43.98)+.12*uv.y;
+    light=.61+.39*max(0.,diffuse);
   }
+  col=dapple(col,p,-p.y,.85,near);
   col=sunlight(col*(1.+grain),light*(.64+.36*shade(p)));
   col+=firelight(p)*.47;
+  if(kind==${mineral}.){
+    vec3 eye=normalize(cameraPosition-p);
+    float shine=pow(max(0.,dot(n,normalize(sun+eye))),13.);
+    col=vColor.rgb*(.92+.31*uv.x+.18*abs(dot(n,eye)))+shine*.66;
+  } else if(p.y<-.65)col=grotto(col,p);
   gl_FragColor=vec4(mist(col*contact(p),vPosition),1.);
 }
 `

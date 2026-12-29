@@ -1,4 +1,5 @@
 import { rockyCoast } from "../../../../shared/baguio/coast.js"
+import { islandRegion } from "../../../../shared/palawan/survey.js"
 import { sandWidth } from "../../../../shared/province/relief.js"
 import { watercourse, whitewater, type Watercourse } from "../../../../shared/province/water.js"
 import { ashCover } from "../../../../shared/smokey/grade.js"
@@ -13,6 +14,9 @@ export type SurveyResult = { tile: Tile; survey: Survey }
 // Regional pigment is cheap per vertex, even on the distant landscape.
 // Alpha still holds the signed distance to the shoreline in metres.
 export function pigment(x: number, z: number) {
+  // The western strand and Palawan never share a tile. East of the
+  // mainland the blue channel identifies the limestone islands instead.
+  if (islandRegion(x, z)) return 255
   return (
     (Math.round(ashCover(x, z) * 255) << 16) |
     (Math.round(rockyCoast(x, z) * 255) << 8) |
