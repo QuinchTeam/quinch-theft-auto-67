@@ -8,6 +8,12 @@ import { cameraReach } from "./collision.js"
 export const INITIAL_ALPHA = -Math.PI / 2
 export const INITIAL_BETA = 1.37
 
+// The scope magnifies the image around the same center ray, including near cover.
+// Dividing the FOV itself would give a different scale at each magnification.
+export function sightFov(zoom: number) {
+  return zoom > 1 ? 2 * Math.atan(Math.tan(0.8 / 2) / zoom) : 0.8
+}
+
 // The center pixel follows the orbit's forward axis. Equipping, drawing and
 // releasing ranged weapons all preserve the current angle, zoom and FOV.
 export function viewAngles(alpha: number, beta: number) {

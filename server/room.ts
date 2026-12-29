@@ -6,6 +6,7 @@ import { beaconHealth, controlVersion } from "../shared/battle.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
+import { equipRunes } from "./runes.js"
 import { Battle } from "./battle.js"
 import { Encounters } from "./bosses/index.js"
 import { populate } from "./driving.js"
@@ -61,6 +62,7 @@ export function worldRoom(
         // Flush placement and destruction promptly. Batch rapid hits with movement.
         if (!beacon || beacon.health === beaconHealth) void this.save()
       },
+      (effect) => this.broadcast("effect", effect),
     )
     private simulation = new Simulation(
       this.state.players,
@@ -111,6 +113,20 @@ export function worldRoom(
           player.skin = choice.skin
           this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
         }
+      })
+      this.onMessage("runes", (client, value: unknown) => {
+        const { sessionId } = client
+        const player = this.state.players.get(sessionId)
+        if (!player) return
+        if (!equipRunes(player, value)) {
+          const wait = Math.ceil(Math.max(player.editMs, player.buffMs) / 1000)
+          const text = wait ? `Change runes in ${wait} s.` : "Invalid rune path."
+          return client.send("battle", { kind: "message", text })
+        }
+        this.simulation.input(sessionId, { action: "stop" })
+        this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
+        const { mini, superRune, extra } = player
+        client.send("runes", { mini, superRune, extra })
       })
       this.onMessage("fire", async (client) => {
         const player = this.state.players.get(client.sessionId)
@@ -164,7 +180,7 @@ export function worldRoom(
       this.clock.setInterval(() => this.save(), 10_000)
     }
 
-    async onJoin(client: Traveler, options?: { character?: unknown; skin?: unknown }) {
+    async onJoin(client: Traveler, options?: { character?: unknown; skin?: unknown; runes?: unknown }) {
       if (!client.auth) throw new ServerError(401, "Sign in first.")
       const { id } = client.auth
       const name = singleLine(client.auth.name) || "Traveler"
@@ -205,6 +221,7 @@ export function worldRoom(
           }),
         )
         const player = this.state.players.get(client.sessionId)!
+        if (options?.runes) equipRunes(player, options.runes)
         session.observe(player, this.clock.elapsedTime)
         session.save = { position: { x: player.x, z: player.z, floorY: feet(player) }, beacon }
         if (beacon && !this.battle.restore(client.sessionId, beacon)) {

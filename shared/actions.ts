@@ -2,22 +2,24 @@ export type Stance = "stand" | "crouch" | "crawl"
 export type Weapon = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export type Strike = "cut" | "spin" | "dash" | "airDash" | "punch" | "cleave" | "whirl" | "plunge"
 export type Attack = Strike | "arrow" | "fireArrow" | "bullet" | "orb" | "beam" | "bomb" | "superBomb"
+  | "lightning" | "storm" | "sniper" | "frostArrow" | "frostFireArrow"
 export function isWeapon(value: unknown): value is Weapon {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 6
 }
 export type Position = { x: number; y: number; z: number }
 type Launch = { id: string; owner: string; origin: Position }
 export type Missile = Launch & { velocity: Position } & (
-    { kind: "arrow"; charged: boolean } | { kind: "bullet" } | { kind: "orb" }
+    { kind: "arrow"; charged: boolean; blue?: boolean } | { kind: "bullet" } | { kind: "orb" }
   )
 export type Bomb = Launch & { kind: "bomb"; velocity: Position; charged: boolean }
 export type Effect =
-  | { kind: Strike; id: string; yaw: number; variant: number }
+  | { kind: Strike; id: string; yaw: number; variant: number; rate?: number }
+  | { kind: "burst"; id: string; at: Position; yaw: number; style: "dash" | "jump" }
   | Missile
   | Bomb
   | { kind: "throw"; id: string; charged: boolean }
   | { kind: "fuse"; id: string; at: Position; age: number }
-  | (Launch & { kind: "beam"; end: Position })
+  | (Launch & { kind: "beam"; end: Position; style?: "lightning" | "storm" | "sniper" | "sky" })
   | {
       kind: "impact"
       id: string

@@ -1,5 +1,6 @@
 import type { Attack, Position } from "../../shared/actions.js"
 import { damage } from "../../shared/battle.js"
+import { SLOW_MS } from "../../shared/runes.js"
 import { bossCooldownMs, bossKinds, bossSpecs, type BossEffect, type BossKind } from "../../shared/bosses.js"
 import type { CombatTarget } from "../sight.js"
 import { Boss, type WorldState } from "../state.js"
@@ -34,6 +35,7 @@ export class Fight {
   private burns = new Map<string, { next: number; ticks: number }>()
   players = new Map<string, Fighter>()
   time = 0
+  slowedUntil = 0
 
   constructor(
     readonly world: WorldState,
@@ -52,6 +54,7 @@ export class Fight {
     for (const id of this.burns.keys()) this.extinguish(id)
     this.players.clear()
     this.time = 0
+    this.slowedUntil = 0
     this.moves = new Moves()
   }
 
@@ -129,19 +132,20 @@ export class Fight {
     }
   }
 
-  hit(owner: string, target: CombatTarget, attack: Attack, now: number) {
+  hit(owner: string, target: CombatTarget, attack: Attack, now: number, amount = damage[attack], slow = false) {
     const b = this.boss
     const player = this.world.players.get(owner)
     if (!player || this.hooks.ready?.(owner) === false || !fighter(this.site, owner, player) || b.respawnAt)
       return 0
-    if (target.kind === "minion") return this.hazards.hit(target.id, damage[attack])
+    if (target.kind === "minion") return this.hazards.hit(target.id, amount, slow)
     if (target.kind !== "boss" || b.immune || b.health <= 0) return 0
     if (b.move === "idle") {
       b.move = "chase"
       b.target = owner
       b.yaw = heading(b, player)
     }
-    const points = Math.min(b.health, damage[attack])
+    const points = Math.min(b.health, amount)
+    if (slow) this.slowedUntil = this.time + SLOW_MS
     b.health -= points
     if (b.health > 0) {
       if ((b.kind === "ogre" || b.kind === "cyborg") && !b.enraged && b.health <= this.site.maxHealth / 4) {
@@ -225,8 +229,8 @@ export class Encounters {
     }
   }
 
-  hit(owner: string, target: CombatTarget, attack: Attack) {
+  hit(owner: string, target: CombatTarget, attack: Attack, amount = damage[attack], slow = false) {
     const kind = target.kind === "minion" ? this.world.hazards.get(target.id)?.boss : target.id
-    return (kind && this.fights.get(kind)?.hit(owner, target, attack, this.now)) || 0
+    return (kind && this.fights.get(kind)?.hit(owner, target, attack, this.now, amount, slow)) || 0
   }
 }

@@ -3,6 +3,7 @@ import { bonesVertex } from "@babylonjs/core/Shaders/ShadersInclude/bonesVertex.
 import type { Scene } from "@babylonjs/core/scene.js"
 import { common, shader, vertex } from "../shaders.js"
 import { surface } from "../lighting.js"
+import { bindHitFlash, hitTint } from "../hit-flash.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../pixels.js"
 
 const objectVertex =
@@ -42,7 +43,7 @@ export function painted(scene: Scene, kind: "character" | "stone", local = false
   const fragment =
     common +
     surface +
-    (landscape ? pixelProjection : "") +
+    (landscape ? pixelProjection : hitTint) +
     (local ? clearSight : "") +
     `
   varying vec3 vRest;
@@ -74,6 +75,7 @@ export function painted(scene: Scene, kind: "character" | "stone", local = false
       col += vec3(.036,.048,.063) * (1.+n.y) * .5;
       col += mix(vec3(.05,.08,.115), vec3(.35,.24,.13), max(0., diffuse)) * rim;
       col += firelight(vPosition) * 0.25;
+      col = tintHit(col, rim);
     `
         : `
       col = sunlight(col * (1. + fleck), band * shade(vPosition));
@@ -85,5 +87,6 @@ export function painted(scene: Scene, kind: "character" | "stone", local = false
   `
   const material = shader(scene, kind, objectVertex, fragment)
   if (landscape) material.setTexture("paint", pixelGrain(scene))
+  else bindHitFlash(material)
   return material
 }

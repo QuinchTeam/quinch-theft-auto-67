@@ -77,7 +77,7 @@ export class World extends DurableObject<Env> {
 
     if (url.pathname === matchPath) {
       if (!request.headers.get("cookie")) return failure(401, "Please sign in again.")
-      const options = await request.json<{ character?: unknown; skin?: unknown }>().catch(() => null)
+      const options = await request.json<{ character?: unknown; skin?: unknown; runes?: unknown }>().catch(() => null)
       if (!options) return failure(400, "Invalid join request.")
       try {
         // A room disposes its timers when the last player leaves. Create at most
@@ -89,7 +89,7 @@ export class World extends DurableObject<Env> {
         }
         const seat = await matchMaker.join(
           "world",
-          { character: options.character, skin: options.skin },
+          { character: options.character, skin: options.skin, runes: options.runes },
           createAuthContext({ headers: request.headers }),
         )
         return Response.json(seat, { headers: noCache })

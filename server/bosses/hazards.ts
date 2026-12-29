@@ -1,6 +1,7 @@
 import { arrowPosition, arrowVelocity, type Position } from "../../shared/actions.js"
 import { inBossZone, missileLockDistance, type HazardKind } from "../../shared/bosses.js"
 import { intersectsStructure } from "../../shared/passages.js"
+import { SLOW_FACTOR, SLOW_MS } from "../../shared/runes.js"
 import { barrier, entry, type CombatTarget } from "../sight.js"
 import { Hazard } from "../state.js"
 import type { Fight } from "./index.js"
@@ -15,7 +16,7 @@ export const shots = {
 }
 const ember = { speed: 14, radius: 0.26, splash: 1.15, points: 36 }
 type Shot = { body: Hazard; stats: typeof ember; life: number; guided: boolean }
-type Minion = { body: Hazard; next: number }
+type Minion = { body: Hazard; next: number; slowedUntil: number }
 
 function aim(body: Hazard, point: Position) {
   body.yaw = heading(body, point)
@@ -47,9 +48,11 @@ export class Hazards {
       yield { ...position(body), id, kind: "minion", height: 1.6, radius: 0.85 }
   }
 
-  hit(id: string, amount: number) {
-    const bird = this.flock.get(id)?.body
-    if (!bird) return 0
+  hit(id: string, amount: number, slow = false) {
+    const minion = this.flock.get(id)
+    if (!minion) return 0
+    if (slow) minion.slowedUntil = this.fight.time + SLOW_MS
+    const bird = minion.body
     const points = Math.min(bird.health, amount)
     bird.health -= points
     this.fight.effect(bird.health > 0 ? "hit" : "death", bird, 0.85)
@@ -130,7 +133,7 @@ export class Hazards {
         target: target.id,
         yaw: heading(p, target),
       })
-      this.flock.set(this.add(body), { body, next: time + 1000 + i * 350 })
+      this.flock.set(this.add(body), { body, next: time + 1000 + i * 350, slowedUntil: 0 })
     }
   }
 
@@ -143,7 +146,8 @@ export class Hazards {
     body.yaw = heading(body, p)
     const range = distance(body, p)
     const yaw = body.yaw + (range < 8 ? Math.PI / 2 : 0)
-    const next = forward(body, yaw, dt * (boss.revived ? 8.5 : 5.7))
+    const speed = (boss.revived ? 8.5 : 5.7) * (time < bird.slowedUntil ? SLOW_FACTOR : 1)
+    const next = forward(body, yaw, dt * speed)
     const y = floor(site, next) + 1.4
     if (inBossZone(site, next) && y < site.y && !intersectsStructure(next.x, next.z, y, y + 1.6, 0.85))
       Object.assign(body, next, { y })

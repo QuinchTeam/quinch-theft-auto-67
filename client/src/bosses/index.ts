@@ -4,6 +4,8 @@ import type { Scene } from "@babylonjs/core/scene.js"
 import type { Boss, Hazard, WorldState } from "../../../server/state.js"
 import type { Position } from "../../../shared/actions.js"
 import { bossSpecs, type BossEffect } from "../../../shared/bosses.js"
+import { SNIPER_RANGE } from "../../../shared/runes.js"
+import { flashHit } from "../rendering/hit-flash.js"
 import { damp, turn } from "../animation/motion.js"
 import { bossPaint, sculpt } from "./art.js"
 import { cyborg } from "./cyborg.js"
@@ -13,6 +15,8 @@ import { ogre } from "./ogre.js"
 import { fledgling, phoenix } from "./phoenix.js"
 
 const builders = { ogre, cyborg, maiden, phoenix }
+// Culling measures from the feet, while a round can hit the nearest edge of a tall boss.
+const scopedRange = SNIPER_RANGE + Math.max(...Object.values(bossSpecs).map((b) => Math.hypot(b.radius, b.height)))
 type Glow = ReturnType<typeof glowMaterial>
 
 function actor(scene: Scene, boss: Boss, glow: Glow) {
@@ -22,11 +26,8 @@ function actor(scene: Scene, boss: Boss, glow: Glow) {
   const paint = bossPaint(scene)
   const pose = builders[boss.kind](root, sculpt(paint.material))
   const effects = bossFx(root, boss, glow)
-  let flash = 0
+  let health = boss.health
   return {
-    hit() {
-      flash = 0.69
-    },
     update(b: Boss, time: number, dt: number) {
       const p = root.position
       const gap = Math.hypot(b.x - p.x, b.z - p.z)
@@ -37,8 +38,9 @@ function actor(scene: Scene, boss: Boss, glow: Glow) {
       p.z += (b.z - p.z) * blend
       root.rotation.y += turn(b.yaw - root.rotation.y) * blend
       pose(b, time, dt, (gap * blend) / Math.max(0.001, dt))
-      paint.update(b, time, flash)
-      flash = Math.max(0, flash - dt * 6.1)
+      if (b.health < health) flashHit(root, time)
+      health = b.health
+      paint.update(b, time)
       effects.update(b, time)
     },
     dispose() {
@@ -52,6 +54,7 @@ function actor(scene: Scene, boss: Boss, glow: Glow) {
 function threat(scene: Scene, h: Hazard, glow: Glow, flock: ReturnType<typeof bossPaint> | undefined) {
   const root = flock ? new TransformNode("mini phoenix", scene) : projectile(h, glow)
   const fly = flock ? fledgling(root, sculpt(flock.material)) : undefined
+  let health = h.health
   root.position.set(h.x, h.y, h.z)
   return {
     kind: h.kind,
@@ -62,6 +65,8 @@ function threat(scene: Scene, h: Hazard, glow: Glow, flock: ReturnType<typeof bo
       p.y += (body.y - p.y) * blend
       p.z += (body.z - p.z) * blend
       root.rotation.set(-body.pitch, body.yaw, body.kind === "fire" || body.kind === "bolt" ? time * 7 : 0)
+      if (fly && body.health < health) flashHit(root, time)
+      health = body.health
       fly?.(time)
     },
     dispose: () => root.dispose(),
@@ -73,7 +78,8 @@ export function createBosses(scene: Scene, software: boolean) {
   const hazards = new Map<string, ReturnType<typeof threat>>()
   const particles = new Set<ReturnType<typeof transient>>()
   const viewer = new Vector3(Infinity, Infinity, Infinity)
-  const range = software ? 161 : 227
+  const normalRange = software ? 161 : 227
+  let range = normalRange
   let glow: Glow | undefined, flock: ReturnType<typeof bossPaint> | undefined
   let clock = 0
   const light = () => (glow ??= glowMaterial(scene))
@@ -84,12 +90,18 @@ export function createBosses(scene: Scene, software: boolean) {
 
   function play(event: BossEffect) {
     if (!close(event.at)) return
-    if (event.kind === "hit" && event.radius === bossSpecs[event.boss].radius) actors.get(event.boss)?.hit()
     particles.add(transient(event, light(), clock))
   }
 
-  function update(state: Pick<WorldState, "bosses" | "hazards">, hero: Vector3, now: number, dt: number) {
+  function update(
+    state: Pick<WorldState, "bosses" | "hazards">,
+    hero: Vector3,
+    now: number,
+    dt: number,
+    sniping = false,
+  ) {
     clock = now
+    range = sniping ? scopedRange : normalRange
     viewer.copyFrom(hero)
     for (const [id, model] of actors) {
       const b = state.bosses.get(id)
@@ -130,7 +142,7 @@ export function createBosses(scene: Scene, software: boolean) {
       model.update(h, now, dt)
     }
     const sunbird = state.bosses.get("phoenix")
-    if (flock && birds && sunbird) flock.update(sunbird, now, 0)
+    if (flock && birds && sunbird) flock.update(sunbird, now)
     else if (flock && !birds) {
       flock.material.dispose()
       flock = undefined

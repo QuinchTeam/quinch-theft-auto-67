@@ -1,12 +1,10 @@
-import type { Attack, Position } from "../shared/actions.js"
+import type { Attack, Effect, Position } from "../shared/actions.js"
 import {
   beaconHealth,
   beaconHeight,
   beaconRadius,
   beaconRange,
-  damage,
   healMs,
-  healthPerSecond,
   inHealingRange,
   maxHealth,
   recallMs,
@@ -15,16 +13,18 @@ import {
   type BeaconView,
   type SummonSignal,
 } from "../shared/battle.js"
+import { SLOW_MS, attackRunes, type AttackRunes } from "../shared/runes.js"
 import { waterLevel } from "../shared/baguio/water.js"
 import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import type { Encounters } from "./bosses/index.js"
-import { canStep, spawns } from "../shared/world.js"
+import { canStep, nearFire, spawns } from "../shared/world.js"
 import { elevation } from "../shared/terrain.js"
 import { footing } from "../shared/surfaces.js"
 import { ceiling, headroom } from "../shared/passages.js"
 import { insideCar } from "../shared/driving.js"
 import type { CombatHooks, CombatTarget } from "./combat.js"
 import { feet } from "./movement.js"
+import { landedHit, placedSpawn, regeneration, respawnRunes, runeDamage, stepRunes, takeDamage, visitSpawn } from "./runes.js"
 import { post } from "./social.js"
 import type { Player, WorldState } from "./state.js"
 import type { SavedBeacon } from "./store.js"
@@ -63,6 +63,7 @@ export class Battle implements CombatHooks {
     private reset: (id: string, point: Position, reason: "recall" | "death") => void,
     private encounters?: Encounters,
     private beaconChanged?: (id: string, beacon?: SavedBeacon) => void,
+    private emit?: (effect: Effect) => void,
   ) {}
 
   restore(id: string, beacon: SavedBeacon) {
@@ -176,6 +177,7 @@ export class Battle implements CombatHooks {
         return this.message(id, "Another spawn point is too close.")
     }
     this.beacons.set(id, { key: ++this.serial, x: p.x, y, z: p.z, health: beaconHealth })
+    placedSpawn(p)
     this.saveBeacon(id)
     this.updateNearby(now)
     this.message(id, "Spawn point set. Only you can see it on the map.")
@@ -218,29 +220,46 @@ export class Battle implements CombatHooks {
     return { ...point, y: elevation(point.x, point.z) }
   }
 
-  hit(owner: string, target: CombatTarget, attack: Attack) {
+  hit(owner: string, target: CombatTarget, attack: Attack, snapshot?: AttackRunes) {
     const { id } = target
     const attacker = this.state.players.get(owner)
     if (!attacker) return
+    const beacon = target.kind === "spawn"
+    const hit = runeDamage(attacker, attack, snapshot ?? attackRunes(attacker), !beacon)
+    const report = (points: number, lethal: boolean) => {
+      landedHit(attacker, hit)
+      if (hit.sky) {
+        // Resolve the bonus against this contact once. A lethal hit must
+        // never retarget the player after the immediate respawn.
+        const { x, y, z } = target
+        this.emit?.({
+          kind: "beam", style: "sky", owner, id: "sky-" + ++this.serial,
+          origin: { x, y: y + 32, z }, end: { x, y, z },
+        })
+      }
+      this.send(owner, {
+        kind: "hit", points, lethal, beacon,
+        ...(hit.critical && { critical: true }), ...(hit.sky && { sky: true }),
+      })
+    }
     if (target.kind === "boss" || target.kind === "minion") {
-      const points = this.encounters?.hit(owner, target, attack)
+      const points = this.encounters?.hit(owner, target, attack, hit.amount, hit.slow)
       if (points) {
         const lethal =
           target.kind === "boss" ? this.state.bosses.get(id)?.move === "dead" : !this.state.hazards.has(id)
-        this.send(owner, { kind: "hit", points, lethal, beacon: false })
+        report(points, lethal)
       }
       return
     }
     const p = this.state.players.get(id)
     if (id === owner || !p) return
-    const beacon = target.kind === "spawn"
-    const body = beacon ? this.beacons.get(id) : p
-    if (!body) return
-    const points = Math.min(body.health, damage[attack])
-    body.health -= points
-    const lethal = body.health <= 0
-    this.send(owner, { kind: "hit", points, lethal, beacon })
     if (beacon) {
+      const body = this.beacons.get(id)
+      if (!body) return
+      const points = Math.min(body.health, hit.amount)
+      body.health -= points
+      const lethal = body.health <= 0
+      report(points, lethal)
       this.checkAt = 0
       if (lethal) {
         this.beacons.delete(id)
@@ -256,7 +275,10 @@ export class Battle implements CombatHooks {
       this.saveBeacon(id)
       return
     }
-    if (lethal) attacker.kills++
+    const points = takeDamage(p, hit.amount)
+    if (hit.slow) p.slowMs = SLOW_MS
+    report(points, p.health <= 0)
+    if (p.health <= 0) attacker.kills++
     this.resolve(id, p, attacker.name)
   }
 
@@ -264,7 +286,7 @@ export class Battle implements CombatHooks {
     const p = this.state.players.get(id)
     if (!p) return false
     if (amount <= 0) return true
-    p.health = Math.max(0, p.health - amount)
+    takeDamage(p, amount)
     return this.resolve(id, p, bossSpecs[kind].name)
   }
 
@@ -280,7 +302,7 @@ export class Battle implements CombatHooks {
     post(this.state, attacker, "kill", p.name)
     const home = this.beacons.get(id)
     this.relocate(id, p, home ?? this.camp(id), "death")
-    p.health = maxHealth
+    respawnRunes(p)
     p.yaw = p.pitch = 0
     this.message(id, attacker + " killed you. Respawned " + (home ? "at your spawn point." : "at camp."))
     return false
@@ -314,7 +336,7 @@ export class Battle implements CombatHooks {
   }
 
   private heal(id: string, p: Player, ms: number) {
-    if (p.health >= maxHealth || p.health <= 0) {
+    if (p.health >= p.maxHealth || p.health <= 0) {
       if (p.healing) p.healing = false
       return
     }
@@ -322,20 +344,27 @@ export class Battle implements CombatHooks {
     const fast = !!home && inHealingRange({ x: p.x, y: feet(p), z: p.z }, home)
     // Keep health in half points, including on uneven server ticks. Never
     // spend a partial second of passive regen at the much faster beacon rate.
-    const interval = fast ? healMs / (2 * maxHealth) : 1000 / (2 * healthPerSecond)
-    const total = ms + (fast === p.healing ? (this.recovering.get(id) ?? 0) : 0)
+    // Bank progress towards the next half point, so changing Second Wind's
+    // rate doesn't apply the faster rate to time that already elapsed.
+    const rate = fast ? (1000 * maxHealth) / healMs : regeneration(p)
+    const total = ms * 2 * rate + (fast === p.healing ? (this.recovering.get(id) ?? 0) : 0)
     p.healing = fast
-    const halves = Math.floor(total / interval)
-    if (halves) p.health = Math.min(maxHealth, p.health + halves / 2)
-    if (p.health === maxHealth) this.recovering.delete(id)
-    else this.recovering.set(id, total - halves * interval)
+    const halves = Math.floor(total / 1000)
+    if (halves) p.health = Math.min(p.maxHealth, p.health + halves / 2)
+    if (p.health === p.maxHealth) this.recovering.delete(id)
+    else this.recovering.set(id, total - halves * 1000)
   }
 
   step(ms: number, now: number) {
     for (const [id, p] of this.state.players) {
+      stepRunes(p, ms)
       this.heal(id, p, ms)
       const until = this.returning.get(id)
       if (until !== undefined) this.advanceRecall(id, p, until, now)
+      const home = this.beacons.get(id)
+      visitSpawn(p, home
+        ? inHealingRange({ x: p.x, y: feet(p), z: p.z }, home)
+        : nearFire(p) && !p.jump && Math.abs(p.lift) < 1)
     }
     for (const [id, cast] of this.held) {
       const p = this.state.players.get(id)

@@ -7,6 +7,7 @@ import type { PublicConfig } from "../../shared/world.js"
 import { idleCloseCode } from "../../shared/social.js"
 import type { WorldState } from "../../server/state.js"
 import { preferredCharacter, preferredSkin } from "./preferences/character-preference.js"
+import { preferredRunes, rememberRunes } from "./preferences/rune-preference.js"
 import { WorldLoading, type LoadingStage } from "./ui/WorldLoading.js"
 
 type GameSession = { room: WorldConnection; Game: typeof import("./ui/Game.js").default }
@@ -88,7 +89,9 @@ export function App() {
       const connection = await client.join<WorldState>("world", {
         character,
         skin: preferredSkin(account, character),
+        runes: preferredRunes(account),
       })
+      connection.onMessage("runes", (selection) => rememberRunes(account, selection))
       connection.reconnection.enabled = false
       connection.onLeave(code => {
         setGame(undefined)

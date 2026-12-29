@@ -4,6 +4,8 @@ import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import { strikeTiming, type Effect, type Strike } from "../../../shared/actions.js"
+import { MAX_STACKS } from "../../../shared/runes.js"
+import type { Player } from "../../../server/state.js"
 import { Geometry } from "../rendering/geometry.js"
 import { shader, vertex } from "../rendering/shaders.js"
 import type { createTraveler } from "../characters/traveler.js"
@@ -13,6 +15,7 @@ import { heavyStrike } from "../animation/heavy-motion.js"
 import { createRanged, timed } from "./ranged.js"
 import { createHeavy } from "./heavy.js"
 import { beaconEffects } from "./beacon.js"
+import { movementWave, runeMarks } from "./runes.js"
 
 type Actor = ReturnType<typeof createTraveler>
 type Impact = Extract<Effect, { kind: "impact" }>
@@ -22,6 +25,10 @@ const white = 0xfffce0,
   gold = 0xffb437,
   jade = 0x46ffbf
 const cuts = [0x44ddff, 0x47ffca, 0xffbb46, 0x8bdfff]
+
+function strikeDuration(attack: Attack) {
+  return strikeTiming(attack.kind, attack.variant).seconds / (attack.rate ?? 1)
+}
 
 // A swept ribbon samples actual weapon transforms. Keep the leading edge sharp
 // and collapse old samples to the tip to give each swing a tapered tail.
@@ -63,8 +70,8 @@ function ribbon(material: Material, actor: Actor, attack: Attack, start: number)
   mesh.alwaysSelectAsActiveMesh = true
   mesh.isPickable = false
   const samples: { tip: Vector3; inside: Vector3; time: number }[] = []
-  const duration = strikeTiming(attack.kind, attack.variant).seconds
-  const life = attack.kind === "spin" || heavy ? 0.29 : fist ? 0.119 : 0.205
+  const duration = strikeDuration(attack)
+  const life = (attack.kind === "spin" || heavy ? 0.29 : fist ? 0.119 : 0.205) / (attack.rate ?? 1)
   const edge = new Vector3()
   const localTip = fist
     ? new Vector3(0, 0.119, 0.103)
@@ -180,6 +187,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
   const beacon = beaconEffects(glow)
   const arcs = new Set<ReturnType<typeof ribbon>>()
   const whirls = new Set<Actor>()
+  const marks = new WeakMap<TransformNode, Mesh>()
   const fading = new Map<Mesh, number>()
   const accents = new Set<{ actor: Actor; event: Attack; start: number }>()
   const wakes = new Set<{
@@ -192,6 +200,24 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
   }>()
 
   let clock = 0
+
+  function status(root: TransformNode, p: Player, time: number) {
+    const visible = !p.car && !p.ride && !p.ridingLift && !p.climbing
+    const kind = visible && (p.slowMs > 0 ? "slow" : p.stacks === MAX_STACKS ? "frenzy" : p.buff)
+    let mesh = marks.get(root)
+    if (mesh && mesh.name !== kind) {
+      mesh.dispose()
+      marks.delete(root)
+      mesh = undefined
+    }
+    if (!kind) return
+    if (!mesh) {
+      mesh = runeMarks(kind).mesh(kind, glow, root)
+      marks.set(root, mesh)
+    }
+    mesh.rotation.y = time * (kind === "slow" ? -0.93 : kind === "frenzy" ? 4.63 : 1.9) - root.rotation.y
+    mesh.position.y = kind === "slow" ? 0.15 : 0.35 + 0.076 * Math.sin(time * 6)
+  }
   // Each shard uses one velocity shared by its vertices. Short dust flakes and
   // long diamond flashes are animated in the same draw call.
   function burst(position: Vector3, color: number, size: number, count: number, dust = false) {
@@ -237,6 +263,15 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     if (event.attack === "orb") {
       burst(at, 0xb458ff, 2.86, 41)
       burst(at, aqua, 1.65, 23)
+    } else if (event.attack === "storm" || event.attack === "lightning") {
+      burst(at, 0x9d67ff, event.attack === "storm" ? 2.94 : 1.66, 26)
+      burst(at, aqua, 1.32, 14)
+    } else if (event.attack === "sniper") {
+      burst(at, gold, 1.94, 23)
+      burst(at, 0x53abff, 1.16, 12)
+    } else if (event.attack === "frostArrow" || event.attack === "frostFireArrow") {
+      burst(at, 0x246cff, event.attack === "frostFireArrow" ? 2.18 : 1.34, 17)
+      burst(at, aqua, 0.95, 11)
     } else if (event.attack === "beam") burst(at, 0x59f1ff, 1.83, 34)
     else if (event.attack === "bullet") burst(at, event.hit ? 0xff782f : gold, 0.678, 12)
     else if (event.attack === "fireArrow") {
@@ -252,7 +287,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     const spin = event.kind === "spin"
     const cleave = event.kind === "cleave"
     const g = new Geometry()
-    const tint = cleave ? jade : spin ? gold : cuts[event.variant]
+    const tint = event.rate ? 0xff6842 : cleave ? jade : spin ? gold : cuts[event.variant]
     const tilt = cleave
       ? event.variant % 2
         ? -0.124
@@ -282,7 +317,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
         }
       }
     }
-    const life = spin || cleave ? 0.377 : 0.227
+    const life = (spin || cleave ? 0.377 : 0.227) / (event.rate ?? 1)
     const mesh = timed(g, time, life, 0.11).mesh(spin ? "sweep" : "cut edge", glow)
     mesh.position.copyFrom(actor.root.position)
     mesh.position.y += Math.min(
@@ -330,7 +365,16 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
 
   function play(event: Effect, actor?: Actor, start = performance.now() / 1000) {
     clock = start
-    if (event.kind === "throw") actor?.throwBomb(event.charged, start)
+    if (event.kind === "burst") {
+      actor?.burst(event.style, start)
+      const jump = event.style === "jump"
+      const wave = movementWave(jump, start).mesh(jump ? "updraft" : "breakthrough", glow)
+      wave.position.set(event.at.x, event.at.y + (jump ? 0 : 0.89), event.at.z)
+      wave.rotation.set(jump ? Math.PI / 2 : 0, event.yaw, 0)
+      wave.alwaysSelectAsActiveMesh = true
+      fading.set(wave, start + 0.43)
+      burst(wave.position, jump ? aqua : 0xff653f, 1.14, 19)
+    } else if (event.kind === "throw") actor?.throwBomb(event.charged, start)
     else if (event.kind === "bomb") heavy.launch(event, actor, start)
     else if (event.kind === "fuse") heavy.fuse(event)
     else if (!("variant" in event)) ranged.play(event, actor, start)
@@ -338,7 +382,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
       // The pose and all its trails share one start time so interrupted
       // attacks cannot leave effects attached to a new weapon.
       const continuing = event.kind === "whirl" && whirls.has(actor)
-      actor.strike(event.kind, event.yaw, event.variant, start)
+      actor.strike(event.kind, event.yaw, event.variant, start, event.rate)
       if (event.kind === "whirl") whirls.add(actor)
       if (!continuing) arcs.add(ribbon(glow, actor, event, start))
       if (event.kind !== "plunge") accents.add({ actor, event, start })
@@ -348,7 +392,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
           actor,
           mesh: slipstream(glow, actor, air),
           start,
-          duration: strikeTiming(event.kind, event.variant).seconds,
+          duration: strikeDuration(event),
           air,
           dust: start,
         })
@@ -396,7 +440,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
         continue
       }
       const timing = strikeTiming(event.kind, event.variant)
-      if ((time - start) / timing.seconds < (event.kind === "spin" ? 0.512 : timing.contact)) continue
+      if ((time - start) / strikeDuration(event) < (event.kind === "spin" ? 0.512 : timing.contact)) continue
       const punch = event.kind === "punch"
       const broad = heavyStrike(event.kind)
       const source = punch ? actor.hands[event.variant % 2] : broad ? actor.greatsword : actor.blade
@@ -425,6 +469,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
   }
   return {
     beacon,
+    status,
     charge(actor: Actor) {
       if (actor.bomb.isVisible) heavy.charge(actor)
       else ranged.charge(actor)

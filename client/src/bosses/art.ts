@@ -1,4 +1,4 @@
-import { Vector3, Vector4 } from "@babylonjs/core/Maths/math.vector.js"
+import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { Scene } from "@babylonjs/core/scene.js"
@@ -7,6 +7,7 @@ import { smooth } from "../../../shared/geography.js"
 import { Geometry, TAU, type XYZ } from "../rendering/geometry.js"
 import { pixelGrain, pixelProjection, tilePixels } from "../rendering/pixels.js"
 import { common, shader, vertex } from "../rendering/shaders.js"
+import { bindHitFlash, hitTint } from "../rendering/hit-flash.js"
 
 export const sides = [-1, 1] as const
 export type Pose = (boss: Boss, time: number, dt: number, speed: number) => void
@@ -32,11 +33,12 @@ export function bossPaint(scene: Scene) {
   `,
     common +
       pixelProjection +
+      hitTint +
       `
     varying vec3 rest, vPosition, vNormal;
     varying vec4 vColor;
     uniform sampler2D paint;
-    uniform vec4 phase;
+    uniform vec3 phase;
     void main() {
       vec2 plane = surfacePlane(rest);
       vec4 grain = texture2D(paint, plane/${tilePixels}.)-.5;
@@ -56,18 +58,19 @@ export function bossPaint(scene: Scene) {
       col = mix(col,col*vec3(1.12,.51,.53)+vec3(1.,.23,.025)*(.24+rim*.53+ember*.53),phase.x*.87);
       col = mix(col,col*.52+vec3(.32,.86,1.)*(.51+.75*rim+.08*sin(14.*rest.y-5.*time)),phase.y);
       col = mix(col,col*vec3(1.,.92,.63)+vec3(.47,.55,.18)*(ink.r+rim+.42*ember),phase.z);
-      col += vec3(.81,.47,.27)*phase.w;
+      col = tintHit(col, rim);
       gl_FragColor = vec4(mist(col,vPosition),1.);
     }
   `,
   )
   material.setTexture("paint", pixelGrain(scene))
-  const phase = new Vector4()
+  bindHitFlash(material)
+  const phase = new Vector3()
   return {
     material,
-    update(boss: Boss, time: number, flash: number) {
-      phase.set(+boss.enraged, +(boss.kind === "maiden" && boss.immune), +boss.revived, flash)
-      material.setVector4("phase", phase)
+    update(boss: Boss, time: number) {
+      phase.set(+boss.enraged, +(boss.kind === "maiden" && boss.immune), +boss.revived)
+      material.setVector3("phase", phase)
       material.setFloat("time", time)
       if (scene.activeCamera) material.setVector3("cameraPosition", scene.activeCamera.globalPosition)
     },

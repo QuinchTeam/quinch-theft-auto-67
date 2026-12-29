@@ -314,7 +314,7 @@ test("each Bay Flyers chain stays on its canopy shackle and riders follow the ba
   }
 })
 
-test("all five E prompts board and exit their own ride without triggering other attractions", () => {
+test("all five G prompts board and exit their own ride without triggering other attractions", () => {
   const w = new WorldState(),
     sim = new Simulation(w.players, () => assert.fail("Unexpected attack"), undefined, w)
   assert.equal(rideStations.length, 5)
@@ -422,7 +422,7 @@ test("a blocked apron never strands a passenger in midair", () => {
   close(feet(rider), parkDeck)
 })
 
-test("E cancels queued tickets, releases at height and blocks attacks, driving and jumps", () => {
+test("G cancels queued tickets, releases at height and blocks attacks, driving and jumps", () => {
   const w = new WorldState()
   const sim = new Simulation(w.players, () => assert.fail("Riders cannot fire"), undefined, w)
   const rider = guest(w, "A")

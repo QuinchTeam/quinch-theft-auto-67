@@ -45,6 +45,11 @@ export const damage: Record<Attack, number> = {
   bullet: 31,
   orb: 130,
   beam: 340,
+  lightning: 260,
+  storm: 680,
+  sniper: 1200,
+  frostArrow: 190,
+  frostFireArrow: 510,
 }
 
 // No character ID is sent with a sighting. Only the owner's beacon may
@@ -54,7 +59,7 @@ export type BattleEvent =
   | { kind: "beacons"; nearby: BeaconView[] }
   | { kind: "cast"; active: boolean }
   | { kind: "message"; text: string; destroyed?: boolean }
-  | { kind: "hit"; points: number; lethal: boolean; beacon: boolean }
+  | { kind: "hit"; points: number; lethal: boolean; beacon: boolean; critical?: boolean; sky?: boolean }
 
 export type Score = { id: string; name: string; kills: number; deaths: number }
 

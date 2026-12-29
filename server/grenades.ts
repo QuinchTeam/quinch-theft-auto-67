@@ -13,14 +13,16 @@ import {
   type Position,
   type Stance,
 } from "../shared/actions.js"
+import { attackRunes, type AttackRunes } from "../shared/runes.js"
 import { blast, muzzle, opponents, type Battlefield } from "./combat.js"
 import { aimPoint, aimedVelocity, barrier, entry, type CombatTarget } from "./sight.js"
 import type { Player } from "./state.js"
 
-type Windup = { yaw: number; pitch: number; point?: Position; at: number }
+type Windup = { yaw: number; pitch: number; point?: Position; at: number; runes: AttackRunes }
 export type Throw = Windup | { charged: true; eye?: Position; at: number }
 
 export type Grenade = Bomb & {
+  runes: AttackRunes
   launched: number
   age: number
   landed?: { at: Position; outside: Position }
@@ -53,7 +55,7 @@ export function prepareThrow(
 ): Windup {
   const { yaw, pitch } = p
   const point = aimPoint(muzzle(p, stance), yaw, pitch, 46, eye, opponents(owner, field))
-  return { yaw, pitch, point, at: now + BOMB_THROW_MS }
+  return { yaw, pitch, point, at: now + BOMB_THROW_MS, runes: attackRunes(p) }
 }
 
 export function launch(
@@ -79,7 +81,7 @@ export function launch(
     : arc(origin, aim)
   const shot: Bomb = { kind: "bomb", id, owner, charged, origin, velocity }
   field.emit(shot)
-  return { ...shot, age: 0, launched: aim.at }
+  return { ...shot, age: 0, launched: aim.at, runes: charged ? attackRunes(p) : aim.runes }
 }
 
 function detonate(
@@ -91,7 +93,7 @@ function detonate(
   direct?: CombatTarget,
 ) {
   const attack = shot.charged ? "superBomb" : "bomb"
-  const hit = blast(field, shot.owner, attack, at, outside, targets, direct)
+  const hit = blast(field, shot.owner, attack, at, outside, shot.runes, targets, direct)
   field.emit({ kind: "impact", id: shot.id, at, attack, hit, age: shot.age })
   return false
 }

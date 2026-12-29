@@ -9,12 +9,11 @@ import { outfit } from "./appearance/wardrobe.js"
 import { createRig, armLength, legLength } from "./rig.js"
 import type { Player } from "../../../server/state.js"
 import { recallMs } from "../../../shared/battle.js"
+import { activeSuper, bladeRate, channelMs, drawMs } from "../../../shared/runes.js"
 import { defaultCharacter, defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
 import {
   BOMB_CHARGE_MS,
   BOMB_THROW_MS,
-  CHANNEL_MS,
-  DRAW_MS,
   GRAVITY,
   strikeTiming,
   type Strike,
@@ -33,6 +32,8 @@ type PoseState = Pick<
   "character" | "stance" | "sprint" | "jump" | "lift" | "climbing" | "weapon" | "aiming" | "yaw" | "pitch"
 > & {
   skin?: Skin
+  superRune?: Player["superRune"]
+  buff?: Player["buff"]
   greeting?: number
   spinning?: boolean
   stunned?: boolean
@@ -63,7 +64,8 @@ export function createTraveler(
   }
   const [bowHand, swordHand] = rig.sides.map((l) => l.arm.end.node)
   const gear = weapons(material, bowHand, swordHand, rig.torso, rig.hips.node)
-  const { blade, greatsword, bomb, stave, string, nocked, sheath, bag, gun, staff } = gear
+  const { blade, greatsword, bomb, stave, string, sheath, bag, staff } = gear
+  let gun = gear.firearm(false)
   const up = Vector3.Up()
   const down = Vector3.Down()
   const neutral = Quaternion.Identity()
@@ -99,6 +101,7 @@ export function createTraveler(
   let descent = 0,
     settling = false
   let arrival = -1
+  let breakthrough = -1
   const wrists = rig.sides.map(() => new Vector3())
   const elbows = rig.sides.map(() => new Vector3())
   const grip = new Vector3()
@@ -112,6 +115,7 @@ export function createTraveler(
   let sprint = 0,
     lastJump = 0,
     attack: Strike = "cut",
+    attackRate = 1,
     attackStart = -10,
     variant = 0,
     attackYaw = 0,
@@ -146,13 +150,16 @@ export function createTraveler(
     gripRise = 1,
     climbSide = 0,
     climbUp = 0
-  function strike(kind: Strike, yaw: number, index: number, start = performance.now() / 1000) {
+  function strike(kind: Strike, yaw: number, index: number, start = performance.now() / 1000, rate = 1) {
     if (kind === "whirl") {
       if (whirlSince === undefined) sawSpin = false
       whirlSince ??= start
+      // A borrowed Frenzy may expire mid-spin. Preserve the phase at the rate change.
+      if (rate !== attackRate) whirlSince = start - ((start - whirlSince) * attackRate) / rate
     } else whirlSince = undefined
     touchedDown = undefined
     attack = kind
+    attackRate = rate
     attackYaw = yaw
     variant = index
     attackStart = start
@@ -191,10 +198,12 @@ export function createTraveler(
     grip?: number | "reins" | "rail",
   ) {
     changeOutfit(character, skin)
-    blade.isVisible = sheath.isVisible = stave.isVisible = string.isVisible = nocked.isVisible = false
+    blade.isVisible = sheath.isVisible = stave.isVisible = string.isVisible = false
+    gear.nock(false)
     greatsword.isVisible = bomb.isVisible = false
     gun.isVisible = staff.isVisible = bag.isVisible = appearance.sling.isVisible = false
     focus = charge = draw = guard = raise = 0
+    breakthrough = -1
     attackStart = released = -10
     shot = drawingSince = channelSince = undefined
     whirlSince = throwStart = primedSince = undefined
@@ -245,6 +254,8 @@ export function createTraveler(
   ) {
     // Weapons, planted feet and in-flight attacks belong to the rig, not to an outfit.
     changeOutfit(p.character, p.skin)
+    const runes = { superRune: p.superRune ?? "", buff: p.buff ?? "" } as const
+    const power = activeSuper(runes)
     pivot.position.setAll(0)
     root.rotation.x = root.rotation.z = 0
     const { limbs, sling, fit, kneeClearance } = appearance
@@ -341,7 +352,7 @@ export function createTraveler(
     const hasBomb = p.weapon === 6 && !p.climbing
     const awaitingSpin = !sawSpin && whirlSince !== undefined && time - whirlSince < 0.12
     const spinning = hasClaymore && (!!p.spinning || awaitingSpin) && !p.stunned
-    if (spinning && whirlSince === undefined) strike("whirl", p.yaw, 0, time)
+    if (spinning && whirlSince === undefined) strike("whirl", p.yaw, 0, time, bladeRate(runes))
     if (p.spinning) sawSpin = true
     const strikeWeapon = attack === "punch" ? 0 : heavyStrike(attack) ? 5 : 2
     if (
@@ -369,12 +380,15 @@ export function createTraveler(
     }
     if (p.climbing || (shot && equipped === shot.weapon && equipped !== p.weapon)) shot = undefined
     const gunReady = p.weapon === 3 && !p.climbing
+    const sniping = gunReady && power === "sharpshooter"
     const wandReady = p.weapon === 4 && !p.climbing
     const elapsed = shot && p.weapon === shot.weapon ? time - shot.time : 10
-    const flash = 1 - smooth(0.088, gunReady ? 0.23 : shot?.beam ? 0.57 : 0.38, elapsed)
-    const kick = gunReady
-      ? pulse(elapsed, 0, 0.024, 0.037, 0.102)
-      : pulse(elapsed, 0, 0.083, 0.115, shot?.beam ? 0.393 : 0.276)
+    const flash = 1 - smooth(0.088, sniping ? 0.62 : gunReady ? 0.23 : shot?.beam ? 0.57 : 0.38, elapsed)
+    const kick = sniping
+      ? 1.85 * pulse(elapsed, 0, 0.04, 0.077, 0.35)
+      : gunReady
+        ? pulse(elapsed, 0, 0.024, 0.037, 0.102)
+        : pulse(elapsed, 0, 0.083, 0.115, shot?.beam ? 0.393 : 0.276)
     const channeling =
       wandReady && (localDraw === undefined ? p.aiming && elapsed > 0.06 : localDraw !== null)
     channelSince = channeling ? (localDraw ?? channelSince ?? time) : undefined
@@ -399,32 +413,35 @@ export function createTraveler(
     const drawTime = time - (drawingSince ?? time)
     draw = mix(draw, Number(aiming), damp(aiming ? 18 : 12, dt))
     const bowPose = Math.max(draw, release)
-    charge = aiming ? smooth(0, DRAW_MS / 1000, drawTime) : release ? 0 : charge * Math.exp(-14 * dt)
+    charge = aiming ? smooth(0, drawMs(runes) / 1000, drawTime) : release ? 0 : charge * Math.exp(-14 * dt)
     focus = aiming
       ? charge
       : channeling
-        ? smooth(0, CHANNEL_MS / 1000, time - channelSince!)
+        ? smooth(0, channelMs(runes) / 1000, time - channelSince!)
         : priming
           ? Math.min(1, ((time - primedSince!) * 1000) / BOMB_CHARGE_MS)
           : 0
     const pitch = release > 0 ? releasePitch : p.pitch
     const timing = strikeTiming(attack, variant)
-    let t = p.weapon === strikeWeapon ? Math.max(0, Math.min(1, (time - attackStart) / timing.seconds)) : 1
+    const duration = timing.seconds / attackRate
+    let t = p.weapon === strikeWeapon ? Math.max(0, Math.min(1, (time - attackStart) / duration)) : 1
     // A replicated hold outlives any one event. Never rewind the blade on
     // a late packet or drop it between successive turns.
-    if (spinning && whirlSince !== undefined) t = ((time - whirlSince) / timing.seconds) % 1
+    if (spinning && whirlSince !== undefined) t = ((time - whirlSince) / duration) % 1
     if (attack === "plunge" && hasClaymore && attackStart >= 0) {
       if (landed || (!jump && t >= timing.contact)) touchedDown ??= time
       t =
         touchedDown === undefined
           ? Math.min(t, timing.contact)
-          : Math.min(1, timing.contact + (time - touchedDown) / timing.seconds)
+          : Math.min(1, timing.contact + (time - touchedDown) / duration)
     }
     const punch = attack === "punch" && t < 1 ? boxing(variant, t) : null
     const sword = attack !== "punch" && t < 1 ? swordForm(attack, variant, t, sprint, air) : null
     const action = punch ?? sword
     const spin = sword?.sweep ?? 0
-    const dash = attack === "dash" ? (sword?.drive ?? 0) : 0
+    const surge =
+      p.stunned || p.climbing ? 0 : pulse(time - breakthrough, 0, 0.05, 0.145, 0.27) * upright * (1 - swim)
+    const dash = Math.max(attack === "dash" ? (sword?.drive ?? 0) : 0, surge * (1 - air))
     const flying = attack === "airDash" ? (sword?.drive ?? 0) : 0
     const guardUp =
       p.weapon === 0 &&
@@ -527,6 +544,7 @@ export function createTraveler(
           0.476 * lowered +
           0.2 * landing +
           (action?.lean ?? toss?.lean ?? 0) +
+          0.21 * surge +
           0.09 * guard -
           0.23 * recoil -
           0.185 * bowPose * Math.sin(pitch) +
@@ -864,13 +882,19 @@ export function createTraveler(
     blade.isVisible = hasSword && ready
     greatsword.isVisible = hasClaymore && ready
     bomb.isVisible = hasBomb && ready && (throwTime < 1 || throwTime >= 1.4)
+    const firearm = gear.firearm(sniping)
+    if (gun !== firearm) gun.isVisible = false
+    gun = firearm
     gun.isVisible = gunReady && ready
     staff.isVisible = wandReady && ready
+    if (wandReady) staff.scaling.setAll(power === "arcane" ? 1.35 : 1)
     sheath.isVisible = p.weapon === 2
     bag.isVisible = sling.isVisible = p.weapon === 1
     bag.position.z = -0.208 - fit.back
     stave.isVisible = string.isVisible = hasBow && ready
-    nocked.isVisible = hasBow && aiming
+    const twin = hasBow && power === "sharpshooter"
+    gear.nock(aiming, twin)
+    if (hasBow) stave.scaling.set(twin ? 1.17 : 1, twin ? 1.1 : 1, 1)
     const [left, right] = wrists
     if (sheath.isVisible) {
       // Roll the scabbard up onto the back of the hip when going prone.
@@ -1001,7 +1025,7 @@ export function createTraveler(
       }
       if (hasClaymore) braceClaymore(grip, sword)
       else if (toss) aimBomb(grip, toss)
-      else if (gunReady) aimRifle(grip)
+      else if (gunReady) aimRifle(grip, sniping)
       else aimWand(grip)
     }
     for (let i = 0; i < limbs.length; i++) {
@@ -1116,6 +1140,12 @@ export function createTraveler(
     arrive(time: number) {
       arrival = time
     },
+    burst(style: "jump" | "dash", time: number) {
+      // A second takeoff happens without touching the ground. Drive the
+      // knees again without moving the authoritative feet or the camera.
+      if (style === "jump") flightTime = 0
+      else breakthrough = time
+    },
     sit,
     strike,
     loose,
@@ -1127,10 +1157,17 @@ export function createTraveler(
     get whirling() {
       return whirlSince !== undefined && !root.isDisposed()
     },
-    gun,
+    get gun() {
+      return gun
+    },
     staff,
     stave,
-    nocked,
+    get nocked() {
+      return gear.nocked
+    },
+    get twin() {
+      return gear.twin
+    },
     blade,
     greatsword,
     bomb,

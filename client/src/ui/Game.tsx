@@ -10,6 +10,7 @@ import {
   ArrowUpDown,
   CirclePlay,
   Flame,
+  Gem,
   LogOut,
   Map as MapIcon,
   MapPin,
@@ -24,6 +25,7 @@ import { nearFire, WORLD_NAME } from "../../../shared/world.js"
 import { climbTarget } from "../../../shared/climbing.js"
 import { elevation } from "../../../shared/terrain.js"
 import type { BeaconView } from "../../../shared/battle.js"
+import { activeSuper, type RuneBuff } from "../../../shared/runes.js"
 import { boardingCar, carSeats, seatCount, topSpeed } from "../../../shared/driving.js"
 import { lift } from "../../../shared/bgc/blocks.js"
 import { fullPage, stampFor } from "../../../shared/bgc/interiors.js"
@@ -40,6 +42,8 @@ import { BattleHud } from "./BattleHud.js"
 import { BossHud, BossOptions } from "./BossHud.js"
 import { bossKinds, bossSpecs } from "../../../shared/bosses.js"
 import { CharacterMenu } from "./CharacterMenu.js"
+import { RuneDialog } from "./RuneDialog.js"
+import { SniperScope } from "./SniperScope.js"
 import { WeaponWheel } from "./WeaponWheel.js"
 import { preferredSkins, rememberCharacter } from "../preferences/character-preference.js"
 import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
@@ -148,6 +152,8 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const [use, setUse] = useState<ReturnType<typeof prompt>>()
   const riding = use?.key === "ride" && use.aboard
   const [scope, setScope] = useState(false)
+  const [sniperZoom, setSniperZoom] = useState(0)
+  const [power, setPower] = useState<RuneBuff | "">("")
   const [stunned, setStunned] = useState(false)
   const [canDive, setCanDive] = useState(false)
   const [floor, setFloor] = useState(0)
@@ -234,6 +240,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         const { character, skin = defaultSkin } = me
         setSkinsByCharacter((saved) => saved[character] === skin ? saved : { ...saved, [character]: skin })
         setStunned(me.stunned)
+        setPower(activeSuper(me))
       }
       const roster = [...state.players.values()].map((player) => player.name)
       setNames((previous) =>
@@ -316,6 +323,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         setScope,
         setChat,
         setWheel,
+        setSniperZoom,
       )
       onStage()
     }
@@ -546,6 +554,9 @@ export default function Game({ room, account, loading, onStage, onError }: Props
           </div>
         )}
       </aside>
+      {sniperZoom > 0 && (
+        <SniperScope zoom={sniperZoom} onZoom={(level) => controls.current?.setMagnification(level)} />
+      )}
       <BattleHud
         room={room}
         controls={controls}
@@ -553,9 +564,12 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         overlay={overlay}
         drawing={drawing}
         scope={scope}
+        scopedRifle={sniperZoom > 0}
+        power={power}
       />
       <BossHud room={room} />
-      {overlay === "weapons" && wheel && <WeaponWheel controls={controls} state={wheel} />}
+      {overlay === "weapons" && wheel && <WeaponWheel controls={controls} state={wheel} power={power} />}
+      {overlay === "runes" && <RuneDialog room={room} onClose={() => controls.current?.menu(false)} />}
       {!overlay && !stunned && (
         <>
           {scope && use?.key === "lens" && <div className="scope" aria-label="Telescope" />}
@@ -634,6 +648,17 @@ export default function Game({ room, account, loading, onStage, onError }: Props
             >
               <ChevronsUp />
               Sprint
+            </button>
+          )}
+          {!overlay && !stunned && (
+            <button
+              className="touch-runes"
+              aria-label="Runes"
+              aria-haspopup="dialog"
+              onPointerDown={() => controls.current?.menu(true, "runes")}
+            >
+              <Gem />
+              Runes
             </button>
           )}
         </div>
@@ -728,7 +753,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
             <button className="action" tabIndex={-1} onPointerDown={() => controls.current?.use()}>
               {use?.key === "lift" ? <ArrowUpDown /> : <CirclePlay />}
               {scope ? (use?.key === "parade" ? "Leave drone show" : "Leave telescope") : use?.label}{" "}
-              <kbd>E</kbd>
+              <kbd>G</kbd>
             </button>
           )}
           {near && (
@@ -741,7 +766,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
               }}
             >
               <Flame />
-              {lit ? "Put out fire" : "Light fire"} <kbd>E</kbd>
+              {lit ? "Put out fire" : "Light fire"} <kbd>G</kbd>
             </button>
           )}
         </>
@@ -773,6 +798,10 @@ export default function Game({ room, account, loading, onStage, onError }: Props
               <button onClick={() => controls.current?.menu(true, "characters")} aria-keyshortcuts="K">
                 <UserRound />
                 Switch character
+              </button>
+              <button onClick={() => controls.current?.menu(true, "runes")} aria-keyshortcuts="E">
+                <Gem />
+                Runes
               </button>
               <button disabled={!document.fullscreenEnabled} onClick={toggleFullscreen}>
                 {fullscreen ? <Minimize /> : <Maximize />}

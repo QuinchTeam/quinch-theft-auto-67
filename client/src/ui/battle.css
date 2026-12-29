@@ -10,7 +10,51 @@
 }
 .vitals {
   left: 20px;
-  width: clamp(202px, 18vw, 266px);
+  width: clamp(223px, 18vw, 266px);
+}
+.rune-hud { margin-bottom: 7px }
+.rune-summary, .rune-summary button, .rune-picks, .rune-shield, .rune-status, .rune-status span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rune-summary button {
+  color: #ffeaae;
+  pointer-events: auto;
+  text-shadow: inherit;
+  font-size: 11.5px;
+  font-weight: 750;
+}
+.rune-picks { gap: 1px }
+.rune-picks span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--rune) 72%, #061821);
+  background: #0d202ce6;
+}
+.rune-picks span:nth-child(2) { border-color: #ffe4a5; border-radius: 6px }
+.rune-picks svg { width: 16px; height: 16px }
+.rune-shield { margin-left: auto; color: #e1edff; font-size: 13px }
+.rune-shield svg { fill: #b7c3d6b5; height: 14px; width: 14px }
+.rune-status { flex-wrap: wrap; gap: 3px; line-height: 1.2 }
+.rune-status:not(:empty) { margin-bottom: 6px }
+.rune-status span {
+  background: #061a22df;
+  color: var(--rune);
+  font-size: 11px;
+  padding: 3px 5px;
+  border-radius: 4px;
+}
+.rune-status svg { width: 12px; height: 12px; fill: currentColor }
+.rune-status .rune-slow { color: #ffaf96 }
+.touch-runes {
+  grid-area: 1 / 1;
+  font-size: 10px;
+  font-weight: 800;
+  align-content: center;
 }
 .game:has(.weapon-overlay) :is(.vitals, .hurt-flash) { z-index: 11 }
 .hp-value, .spawn-hint, .spawn-actions, .recall-hint, .weapon-chip, .kill-list header,
@@ -67,7 +111,7 @@
   text-shadow: 0 1px 3px #003628, 0 0 3px #003628;
 }
 .heal-label svg { stroke-width: 4 }
-.vitals[data-healing] progress {
+.vitals[data-healing] progress:not(.shield-meter) {
   --fill: #9bff9c;
   box-shadow: 0 0 8px #43ffafcc, 0 1px 3px #001415;
 }
@@ -117,7 +161,26 @@
   border-width: 1px;
   margin: 0 auto 2px;
 }
-.player-names progress.critical, .vitals.critical progress {
+.player-names progress[hidden] { display: none }
+.player-names progress.shield-meter, .vitals progress.shield-meter {
+  --fill: #c5d2dc;
+  height: 6px;
+  border-width: 1px;
+  margin-bottom: 2px;
+  background-color: #233444c9;
+}
+.player-names progress.shield-meter { height: 4px; margin-bottom: 1px }
+@property --loss {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+.game :is(.player-names, .vitals, .boss-meter) progress {
+  background-image: linear-gradient(var(--loss) 0 0);
+  background-repeat: no-repeat;
+  background-size: var(--previous-fill, 0%) 100%;
+}
+.player-names progress.critical, .vitals.critical progress:not(.shield-meter) {
   --fill: #ff7960;
 }
 .critical .hp-value svg {
@@ -126,9 +189,9 @@
 .player-names progress::-webkit-progress-bar, .vitals progress::-webkit-progress-bar {
   background: transparent;
 }
+/* Show the new value on the first frame. Only the lost segment fades. */
 .player-names progress::-webkit-progress-value, .vitals progress::-webkit-progress-value {
   background: var(--fill);
-  transition: width 110ms ease-out;
 }
 .player-names progress::-moz-progress-bar, .vitals progress::-moz-progress-bar {
   background: var(--fill);
@@ -258,13 +321,22 @@
   animation: hit-score 480ms ease-out forwards;
 }
 .hit-points.lethal { color: #ff8968 }
+.hit-points[data-critical] { color: #ffda6d; font-size: 19px }
+.hit-points[data-sky] { color: #8beaff }
+.hit-points small { font-size: 11px; margin-right: 4px; letter-spacing: 0.08em }
+.hit-points svg { width: 14px; height: 14px }
 .hurt-flash { inset: 0; box-shadow: inset 0 0 60px #ff402080; animation: hurt 320ms ease-out forwards }
+.hurt-flash[data-shield] { box-shadow: inset 0 0 52px #73cfff7a }
 @keyframes hit-score {
   from { transform: translateY(2px) scale(1.3) }
   75% { opacity: 1 }
   to { transform: translateY(-15px); opacity: 0 }
 }
 @keyframes hurt { to { opacity: 0 } }
+@media (prefers-reduced-motion: reduce) {
+  .hit-points { animation: hurt 480ms ease-in forwards }
+  .hurt-flash { animation-duration: 1ms; box-shadow: none }
+}
 .aim[data-weapon="3"]::before {
   content: "";
   position: absolute;
@@ -308,7 +380,7 @@
   font-weight: 800;
 }
 [data-charged] .bomb-state { color: #ffce71 }
-.touch-fire { display: none }
+.touch-fire, .touch-rune-actions { display: none }
 .pad[data-stunned] { opacity: 0.5 }
 .touch-sprint {
   grid-area: 1 / 3;
@@ -333,14 +405,29 @@
   .kill-list button svg { display: block }
 }
 @media (max-width: 730px) and (pointer: fine) {
-  .vitals { width: 176px }
-  .weapon-chip kbd { display: block }
+  .vitals { width: 192px }
+  .weapon-chip kbd, .rune-summary kbd { display: block }
 }
 @media (pointer: coarse) {
   .pad { bottom: 83px }
-  .vitals { bottom: 7px }
+  .vitals { bottom: 7px; width: min(171px, 100vw - 165px) }
+  .rune-hud {
+    position: fixed;
+    width: 158px;
+    left: 12px;
+    bottom: 188px;
+    margin: 0;
+  }
+  .rune-summary button { display: none }
+  .rune-status span { font-size: 10px }
+  .rune-picks span { width: 18px; height: 18px }
+  .rune-picks svg { width: 13px; height: 13px }
+  .rune-shield { margin-left: 0 }
+  .hp-value:has(+ .shield-meter) { gap: 3px; padding-bottom: 4px }
+  .hp-value:has(+ .shield-meter) strong { font-size: 14px }
   .weapon-chip, .spawn-hint, .recall-hint, .kill-list button { pointer-events: auto }
-  .weapon-chip { padding: 6px; margin-block: -5px }
+  .hp-value > svg { width: 15px }
+  .weapon-chip { padding: 6px 3px; margin-block: -5px; font-size: 11px }
   .spawn-hint, .recall-hint { padding: 8px 0; gap: 3px }
   .spawn-hint { flex: 1 }
   .spawn-hint:disabled:has(svg) span { display: none }
@@ -363,6 +450,37 @@
     touch-action: none;
   }
   .touch-fire:active { background: #904933df }
+  .touch-rune-actions {
+    display: flex;
+    position: absolute;
+    bottom: 131px;
+    right: 14px;
+    gap: 6px;
+  }
+  .touch-rune-actions button {
+    display: grid;
+    place-items: center;
+    align-content: center;
+    min-width: 46px;
+    height: 44px;
+    border-radius: 12px;
+    background: #092429e6;
+    color: #ffe4a5;
+    border: 1px solid #ffdfa59c;
+    font-size: 10px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    touch-action: none;
+  }
+  .touch-rune-actions button:active, .touch-rune-actions button[aria-pressed="true"] {
+    color: #94ffdd;
+    border-color: currentColor;
+    background: #175658;
+  }
+  .touch-rune-actions button:disabled { opacity: .7 }
+  .game:has(.touch-rune-actions) .kill-list { bottom: 183px }
+  .game:has(.touch-rune-actions) .action.second-action { bottom: 183px }
+  .game:has(.touch-rune-actions):has(.second-action) .kill-list { bottom: 234px }
   .kill-list, .game:has(.dashboard, .floor) .kill-list { bottom: 137px }
   .battle-note { bottom: 38dvh }
 }
@@ -378,8 +496,14 @@
   .pad { bottom: 69px; grid-template: repeat(2, 37px) / repeat(3, 37px) }
   .vitals { bottom: 0 }
   .vitals progress { height: 8px }
+  .vitals progress.shield-meter { height: 5px }
   .game:has(.dashboard) .kill-list { bottom: 116px }
   .chat-active .kill-list { display: none }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .rune-hud { bottom: 11px; left: 195px; width: min(210px, 100vw - 377px) }
+  .rune-status { gap: 2px }
+  .rune-status:not(:empty) { margin-bottom: 3px }
 }
 @media (pointer: coarse) and (max-width: 356px) {
   .pad { grid-template: repeat(2, 40px) / repeat(3, 40px) }
@@ -388,4 +512,6 @@
 }
 @media (pointer: coarse) and (orientation: portrait) {
   .battle-note { bottom: 54dvh; max-width: 80vw }
+  .sniper-scope ~ .kill-list :is(header, ol) { display: none }
+  .sniper-scope ~ .kill-list footer { margin: 0; padding: 0; border: 0 }
 }

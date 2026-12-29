@@ -50,7 +50,7 @@ function twoHands(p: Grip) {
   }
 }
 
-export function aimRifle(p: Grip) {
+export function aimRifle(p: Grip, scoped = false) {
   const {
     wrists: [, right],
     rightTurn,
@@ -69,10 +69,15 @@ export function aimRifle(p: Grip) {
   const y = mix(p.hips + 0.263 - 0.032 * crouch, 0.191 + clearance * 0.32, crawl)
   const back = 0.058 * kick
   const lift = aim * Math.sin(pitch)
+  // Bring the ocular lens to the shooting eye. The prone pose already
+  // shoulders the weapon on its side, keeping the optic clear of the ground.
+  const shoulder = scoped ? aim * (1 - crawl) : 0
   right.set(
-    mix(0.274 + extra, 0.135 + extra * 0.28, aim) + 0.119 * crawl + 0.64 * brace,
-    y + aim * 0.079 + 0.025 * swing * (1 - aim) + 0.225 * lift + 0.021 * kick - 0.76 * brace,
-    mix(0.314 + extra, 0.239 + extra - 0.052 * lift * lift, aim) + 0.48 * crawl - 1.13 * brace - back,
+    mix(0.274 + extra, 0.135 + extra * 0.28, aim) + 0.119 * crawl + 0.64 * brace - 0.032 * shoulder,
+    y + aim * 0.079 + 0.025 * swing * (1 - aim) + 0.225 * lift + 0.021 * kick - 0.76 * brace +
+      (0.151 - 0.074 * crouch) * shoulder,
+    mix(0.314 + extra, 0.239 + extra - 0.052 * lift * lift, aim) + 0.48 * crawl - 1.13 * brace - back +
+      0.087 * shoulder,
   )
   Quaternion.FromEulerAnglesToRef(
     mix(0.246 - 0.172 * crawl + 0.069 * swing, -pitch, aim) - 0.046 * kick,

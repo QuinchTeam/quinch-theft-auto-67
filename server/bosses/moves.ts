@@ -1,5 +1,6 @@
 import type { Position } from "../../shared/actions.js"
 import type { BossKind, BossMove } from "../../shared/bosses.js"
+import { SLOW_FACTOR } from "../../shared/runes.js"
 import { entry } from "../sight.js"
 import { shots } from "./hazards.js"
 import type { Fight } from "./index.js"
@@ -66,7 +67,7 @@ function chase(f: Fight, p: Fighter, ms: number, pursuit: Pursuit) {
   b.yaw = heading(b, p)
   const circle = gap < 1 && (b.kind === "maiden" || b.kind === "phoenix")
   if (!circle && gap < 0.05) return
-  const stride = (pace[b.kind] * speed(f) * ms) / 1000
+  const stride = (pace[b.kind] * speed(f) * ms * (f.time < f.slowedUntil ? SLOW_FACTOR : 1)) / 1000
   const length = circle ? stride : Math.min(gap, stride)
   const yaw = circle ? b.yaw + Math.PI / 2 : b.yaw
   Object.assign(b, pursuit.advance(site, b, yaw, length))

@@ -14,7 +14,7 @@ import type { LoadingStage } from "./ui/WorldLoading.js"
 import { playerNames } from "./ui/player-names.js"
 import { beacons } from "./world/props/beacons.js"
 import type { BeaconView } from "../../shared/battle.js"
-import { orbitFrame, INITIAL_ALPHA, INITIAL_BETA, viewAngles, walkDirection } from "./camera/orbit.js"
+import { orbitFrame, INITIAL_ALPHA, INITIAL_BETA, sightFov, viewAngles, walkDirection } from "./camera/orbit.js"
 import { ranged, type Effect } from "../../shared/actions.js"
 import type { BossEffect } from "../../shared/bosses.js"
 import { createBosses } from "./bosses/index.js"
@@ -27,6 +27,7 @@ import { canopyShade } from "./world/terrain/masks.js"
 import { createHorizon } from "./world/atmosphere/horizon.js"
 import { createLand } from "./world/terrain/ground.js"
 import { painted } from "./rendering/materials/painted.js"
+import { flashHit } from "./rendering/hit-flash.js"
 import { softwareRenderer } from "./rendering/lod.js"
 import { createOcean } from "./world/water/ocean.js"
 import { createFootball } from "./world/moa/football.js"
@@ -225,7 +226,7 @@ export async function mountScene(
     crowd,
   ]
   const avatars = new Map<string, ReturnType<typeof createTraveler>>()
-  const lives = new Map<string, { deaths: number; teleports: number }>()
+  const lives = new Map<string, { deaths: number; teleports: number; hitsTaken: number }>()
   const onRide = new Set<string>()
   const showBeacons = beacons(housing)
   const carFootprint = new Vector4()
@@ -233,6 +234,8 @@ export async function mountScene(
   const drawNames = playerNames(labels, room, camera)
   let localDraw: number | null | undefined
   let backdrop = false
+  let paused = false
+  let sniperZoom = 0
   let submitted = false
   let nextPaint = 0
   await progress("view")
@@ -379,7 +382,7 @@ export async function mountScene(
     }
     const drop = me?.stance === "crawl" ? 0.83 : me?.stance === "crouch" ? 0.38 : 0
     stanceDrop += (drop - stanceDrop) * (1 - Math.exp(-engine.getDeltaTime() / 120))
-    camera.fov = driving ? 0.89 + Math.abs(driving.speed) * 0.0018 : 0.8
+    camera.fov = driving ? 0.89 + Math.abs(driving.speed) * 0.0018 : sightFov(sniperZoom)
     const frame = orbitFrame(player, camera, stanceDrop, reach, engine.getDeltaTime())
     reach = frame.reach
     const { target, boom, pivotY } = frame
@@ -434,7 +437,7 @@ export async function mountScene(
       if (!avatar || last?.deaths !== player.deaths || recalled) {
         if (recalled && avatar) effects.beacon.flash(avatar.root.position, now, false)
         avatar?.root.dispose()
-        lives.set(session, { deaths: player.deaths, teleports: player.teleports })
+        lives.set(session, { deaths: player.deaths, teleports: player.teleports, hitsTaken: player.hitsTaken })
         if (session === room.sessionId) {
           reach = 1
           stanceDrop = 0
@@ -453,9 +456,13 @@ export async function mountScene(
           effects.beacon.flash(avatar.root.position, now, true)
         }
         avatars.set(session, avatar)
+      } else if (last.hitsTaken !== player.hitsTaken) {
+        last.hitsTaken = player.hitsTaken
+        flashHit(avatar.root, now, player.shieldHit)
       }
       const { root } = avatar
       effects.beacon.follow(root, player, now)
+      effects.status(root, player, now)
       if (player.ride && player.rideSeat >= 0) {
         onRide.add(session)
         const pose = ridePose(player.ride, player.rideSeat, parkTime)
@@ -490,7 +497,7 @@ export async function mountScene(
         avatar.sit(now, dt, player, seat.x, seat.z, seat.key === "driver" ? car.steer : undefined)
         continue
       }
-      const hidden = session === room.sessionId && (player.ridingLift || scope)
+      const hidden = session === room.sessionId && (player.ridingLift || scope || sniperZoom > 0)
       root.setEnabled(!hidden)
       const dx = player.x - root.position.x
       const dz = player.z - root.position.z
@@ -558,9 +565,9 @@ export async function mountScene(
     for (const material of receivers) material.setVector4("carFootprint", carFootprint)
     if (sightings) {
       showBeacons(sightings.current, hero, now)
-      effects.beacon.range(sightings.current, hero, me.health)
+      effects.beacon.range(sightings.current, hero, me.health, me.maxHealth)
     }
-    bosses.update(state, hero, now, dt)
+    bosses.update(state, hero, now, dt, sniperZoom > 0)
     showSmokey(hero.x, hero.z, now, hero.y, state.drift)
     showFootball(hero.x, hero.z, state, blend)
     atmosphere(hero.x, hero.y, hero.z, now)
@@ -652,19 +659,29 @@ export async function mountScene(
       watching = value && parade
     },
     scoped: () => scope,
+    sniper(zoom: number) {
+      if (sniperZoom === zoom) return
+      // The wheel adjusts the optic instead of changing the orbit radius.
+      // A menu can interrupt the shot and still own the pointer on release.
+      if (!sniperZoom) camera.detachControl()
+      else if (!zoom && !paused) camera.attachControl(false)
+      sniperZoom = zoom
+    },
     draw(active: boolean) {
       // Start the local pose with the HUD. The server still times and validates the shot.
       localDraw = active ? performance.now() / 1000 : null
     },
     view,
     pause(mode: "chat" | "overlay" | "weapons" | null) {
+      paused = mode !== null
       backdrop = software && mode !== null && mode !== "weapons"
       if (!backdrop) nextPaint = 0
-      if (mode) camera.detachControl()
+      if (mode || sniperZoom) camera.detachControl()
       else camera.attachControl(false)
     },
     direction: (right: number, forward: number) => walkDirection(right, forward, camera.alpha),
     zoom(ratio: number) {
+      if (sniperZoom) return
       camera.radius = Math.max(
         camera.lowerRadiusLimit!,
         Math.min(camera.upperRadiusLimit!, camera.radius * ratio),
@@ -672,7 +689,7 @@ export async function mountScene(
     },
     look(dx: number, dy: number) {
       if (dx || dy) lastLook = performance.now()
-      const speed = scope ? camera.fov / 0.8 : 1
+      const speed = scope ? camera.fov / 0.8 : 1 / (sniperZoom || 1)
       camera.alpha -= (dx * speed) / 300
       camera.beta = Math.max(
         Math.PI / 180,

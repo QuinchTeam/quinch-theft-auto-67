@@ -133,7 +133,7 @@ export function beaconEffects(glow: Material) {
     return mesh
   }
 
-  function range(visible: BeaconView[], hero: Position, health: number) {
+  function range(visible: BeaconView[], hero: Position, health: number, capacity = maxHealth) {
     const home = visible.find((b) => b.mine)
     if (zone && zone.key !== home?.key) {
       zone.mesh?.dispose()
@@ -141,7 +141,7 @@ export function beaconEffects(glow: Material) {
     }
     const show =
       home &&
-      health < maxHealth &&
+      health < capacity &&
       Math.abs(hero.y - home.y) <= healHeight &&
       Math.hypot(hero.x - home.x, hero.z - home.z) < healRadius * 2.5
     if (!zone && show) zone = { key: home.key, mesh: perimeter(home, glow) }

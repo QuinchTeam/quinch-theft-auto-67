@@ -12,6 +12,7 @@ const iron = 0x313e4a,
 // Both models point down local +Z. The wrist is the grip pivot and the
 // same sockets anchor the supporting palm, muzzle flash and spell effects.
 export const muzzle: XYZ = [0, 0.129, 0.75]
+export const sniperMuzzle: XYZ = [0, 0.129, 1.113]
 export const foregrip: XYZ = [0, 0.073, 0.325]
 export const crystalTip = 0.658
 
@@ -131,6 +132,54 @@ export function rifle() {
   f.box(0, 0.143, 0.669, 0.024, 0.064, 0.02, iron, 0)
   f.box(0, 0.169, 0.216, 0.053, 0.035, 0.046, shade, 0)
   band(g, 0.024, 0.205, 0.67, 0.005, shade)
+  return g
+}
+
+// The long rifle shares the AK's wrist and foregrip sockets. Its open stock,
+// flared optic and projecting brake keep the silhouette distinct at a distance.
+export function sniperRifle() {
+  const g = new Geometry()
+  const f = new Frame(g)
+  const blue = 0x338cec,
+    lens = 0x79edff,
+    pearl = 0xb8dae4
+  const tube = (y: number, start: number, end: number, r: number, color: number, tip = r) =>
+    g.tube([0, y, start], [0, y, end], r, tip, color, 10)
+  f.box(0, -0.051, -0.362, 0.087, 0.217, 0.047, shade, 0)
+  f.box(0, 0.082, -0.203, 0.076, 0.048, 0.32, iron, 0)
+  f.box(0, 0.13, -0.242, 0.084, 0.038, 0.178, pearl, 0)
+  g.tube([0, -0.025, -0.348], [0, 0.086, -0.025], 0.026, 0.018, blue)
+  g.tube([0, -0.118, -0.043], [0, 0.091, 0.021], 0.032, 0.039, shade, 8)
+  f.box(0, 0.05, 0.09, 0.092, 0.096, 0.317, iron, 0)
+  f.box(0, -0.071, 0.154, 0.075, 0.13, 0.107, shade, 0)
+  f.box(0, -0.073, 0.154, 0.08, 0.022, 0.115, blue, 0)
+  tube(0.129, -0.095, 0.213, 0.05, silver)
+  g.tube([0.035, 0.129, -0.039], [0.107, 0.079, -0.064], 0.011, 0.009, shade, 7)
+  g.oval([0.107, 0.079, -0.064], [0.02, 0.02, 0.02], brass, 7)
+  f.box(0, 0.064, 0.392, 0.092, 0.093, 0.334, pearl, 0)
+  for (const s of [-1, 1]) {
+    f.box(s * 0.047, 0.068, 0.278, 0.007, 0.022, 0.55, blue, 0)
+    for (let i = 0; i < 8; i++)
+      f.box(s * 0.047, 0.111, 0.263 + i * 0.038, 0.008, 0.023, 0.023, shade, 0)
+  }
+  tube(0.129, 0.515, 1.01, 0.032, iron, 0.019)
+  tube(0.129, 0.545, 0.602, 0.041, shade)
+  tube(0.129, 0.985, sniperMuzzle[2], 0.042, shade)
+  for (const z of [0.603, 0.997, 1.034, 1.071]) tube(0.129, z, z + 0.012, 0.044, blue)
+  // Paired mounting rings, elevation dial and blue-coated lenses at both ends.
+  for (const z of [0.006, 0.172]) {
+    f.box(0, 0.156, z, 0.063, 0.092, 0.04, shade, 0)
+    tube(0.237, z - 0.018, z + 0.018, 0.052, brass)
+  }
+  tube(0.237, -0.161, -0.043, 0.057, shade)
+  tube(0.237, -0.043, 0.211, 0.042, iron)
+  tube(0.237, 0.211, 0.292, 0.043, shade, 0.076)
+  tube(0.237, 0.292, 0.362, 0.077, iron)
+  tube(0.237, 0.331, 0.345, 0.08, blue)
+  tube(0.237, 0.36, 0.363, 0.065, lens, 0)
+  tube(0.237, -0.159, -0.162, 0.046, lens, 0)
+  g.tube([0, 0.27, 0.094], [0, 0.316, 0.094], 0.035, 0.035, shade, 8)
+  g.tube([0, 0.307, 0.094], [0, 0.319, 0.094], 0.036, 0.036, blue, 8)
   return g
 }
 

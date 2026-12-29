@@ -11,9 +11,10 @@ import {
   type Effect,
   type Missile,
 } from "../../../shared/actions.js"
-import { crystalTip, muzzle } from "../characters/ranged.js"
+import { crystalTip, muzzle, sniperMuzzle } from "../characters/ranged.js"
 import { arrow } from "../characters/weapons.js"
 import type { createTraveler } from "../characters/traveler.js"
+import { lightning, sniperTrace } from "./runes.js"
 
 type Actor = ReturnType<typeof createTraveler>
 type Beam = Extract<Effect, { kind: "beam" }>
@@ -36,9 +37,11 @@ const white = 0xfffce0,
   red = 0xea0f20,
   ice = 0xd7ffff,
   blue = 0x21eaff,
+  cobalt = 0x1b60ff,
   iris = 0xa95bff,
   violet = 0x5943eb
 const muzzlePoint = new Vector3(...muzzle)
+const sniperPoint = new Vector3(...sniperMuzzle)
 const ejectPort = new Vector3(0.064, 0.151, 0.142)
 const crystal = new Vector3(0, 0, crystalTip)
 const socket = new Vector3()
@@ -91,10 +94,10 @@ function arc(
   }
 }
 
-function corona(bow: boolean) {
+function corona(bow: boolean, frost: boolean) {
   const g = new Geometry()
-  const outer = bow ? red : iris
-  const inner = bow ? amber : blue
+  const outer = frost ? cobalt : bow ? red : iris
+  const inner = frost ? ice : bow ? amber : blue
   const size = bow ? 0.237 : 0.285
   spokes(g, 12, size * 1.3, inner, bow ? 0.42 : 0.16)
   for (let i = 0; i < 4; i++) {
@@ -110,7 +113,7 @@ function corona(bow: boolean) {
         [Math.cos(a) * 0.084, Math.sin(a) * 0.084, -0.32 - (i % 3) * 0.08],
         0.051,
         0,
-        i % 2 ? vermilion : amber,
+        i % 2 ? (frost ? blue : vermilion) : inner,
         5,
         -0.03,
         -0.88,
@@ -132,8 +135,11 @@ function corona(bow: boolean) {
 
 // Flame tongues climb both bow limbs as the string tightens. Keeping them
 // beside the grip makes a full draw visible from behind the archer's shoulder.
-function limbFire() {
+function limbFire(frost: boolean) {
   const g = new Geometry()
+  const core = frost ? ice : amber
+  const flame = frost ? blue : vermilion
+  const edge = frost ? cobalt : red
   for (const side of [-1, 1]) {
     for (let j = 0; j < 7; j++) {
       const dir = j % 2 ? 1 : -1
@@ -144,9 +150,9 @@ function limbFire() {
         const z = 0.052 - 0.371 * smooth(0.276, 0.81, span) - 0.054 * t
         const x = dir * (0.016 + t * (0.043 + 0.036 * Math.sin(t * TAU + j)))
         const width = Math.sin(t * Math.PI) * 0.054 * dir
-        const k = g.point(x, side * span, z, amber, 0, 1, 0, -0.95)
-        g.point(x + width, side * span, z - 0.023, red, 0, 1, 0, -0.61)
-        g.point(x + width * 1.68, side * span, z - 0.038, vermilion, 0, 1, 0, -0.03)
+        const k = g.point(x, side * span, z, core, 0, 1, 0, -0.95)
+        g.point(x + width, side * span, z - 0.023, edge, 0, 1, 0, -0.61)
+        g.point(x + width * 1.68, side * span, z - 0.038, flame, 0, 1, 0, -0.03)
         if (i) {
           g.quad(k - 3, k - 2, k + 1, k)
           g.quad(k - 2, k - 1, k + 2, k + 1)
@@ -159,7 +165,7 @@ function limbFire() {
         [x + 0.027 * dir, y + side * 0.067, -0.187],
         0.018,
         0,
-        j % 3 ? vermilion : amber,
+        j % 3 ? flame : core,
         4,
       )
     }
@@ -168,7 +174,13 @@ function limbFire() {
 }
 
 function flightHead(shot: Missile, material: Material, glow: Material) {
-  if (shot.kind === "arrow") return arrow(shot.charged).mesh("flying arrow", material)
+  if (shot.kind === "arrow") {
+    const shaft = arrow(shot.charged, shot.blue)
+    // Scale only the shaft. Its child trail uses world distances to stop at cover.
+    if (shot.blue)
+      for (let i = 0; i < shaft.positions.length; i++) shaft.positions[i] *= i % 3 === 2 ? 1.2 : 1.32
+    return shaft.mesh(shot.blue ? "blue-flame arrow" : "flying arrow", material)
+  }
   const g = new Geometry()
   if (shot.kind === "bullet") {
     g.tube([0, 0, -0.238], [0, 0, -0.045], 0.043, 0.05, amber, 7)
@@ -184,7 +196,10 @@ function flightHead(shot: Missile, material: Material, glow: Material) {
 }
 
 function trailLength(shot: Missile) {
-  return shot.kind === "bullet" ? 4.56 : shot.kind === "orb" ? 3.19 : shot.charged ? 6.95 : 2.61
+  if (shot.kind === "bullet") return 4.56
+  if (shot.kind === "orb") return 3.19
+  if (shot.blue) return shot.charged ? 8.47 : 4.78
+  return shot.charged ? 6.95 : 2.61
 }
 
 function streak(shot: Missile) {
@@ -196,15 +211,18 @@ function streak(shot: Missile) {
     return g
   }
   const orb = shot.kind === "orb"
-  const fire = !orb && shot.charged
+  const frost = !orb && shot.blue
+  const fire = !orb && (shot.charged || frost)
   const count = fire ? 7 : orb ? 5 : 3
-  const tail = orb ? iris : fire ? red : amber
+  const tail = frost ? cobalt : orb ? iris : fire ? red : amber
+  const core = frost ? ice : fire ? amber : white
+  const tongue = frost ? blue : vermilion
   g.tube(
     [0, 0, -0.05],
     [0, 0, -length],
     orb ? 0.133 : fire ? 0.081 : 0.041,
     0,
-    orb ? blue : fire ? amber : white,
+    orb ? blue : core,
     7,
     -0.014,
     -0.82,
@@ -227,7 +245,7 @@ function streak(shot: Missile) {
         r * x,
         r * y,
         z,
-        fire ? (j % 2 ? amber : vermilion) : orb ? blue : white,
+        fire ? (j % 2 ? core : tongue) : orb ? blue : white,
         0,
         1,
         0,
@@ -249,7 +267,7 @@ function streak(shot: Missile) {
         [x * 1.12, y * 1.12, z - 0.19],
         0.024,
         0,
-        j % 2 ? tail : orb ? ice : amber,
+        j % 2 ? tail : orb ? ice : core,
         4,
         -0.045,
         -0.97,
@@ -341,8 +359,8 @@ function casing() {
 
 export function createRanged(material: Material, glow: Material, impact: (event: Impact) => boolean) {
   const flights = new Map<string, Flight>()
-  const beams = new Map<Mesh, { shot: Beam; actor?: Actor; start: number }>()
-  const flares = new Map<Actor, { mesh: Mesh; limbs?: Mesh; bow: boolean }>()
+  const beams = new Map<Mesh, { shot: Beam; actor?: Actor; start: number; life: number }>()
+  const flares = new Map<Actor, { heads: Mesh[]; limbs?: Mesh; bow: boolean; frost: boolean }>()
   const brass = new Map<Mesh, { start: number; actor: Actor; offset?: Vector3; velocity: Vector3 }>()
   const flashes = new Map<Mesh, number>()
   const blasts = new Map<Mesh, number>()
@@ -351,14 +369,19 @@ export function createRanged(material: Material, glow: Material, impact: (event:
 
   function charge(actor: Actor) {
     const bow = actor.nocked.isVisible
+    const frost = !!actor.twin
     const prior = flares.get(actor)
-    if (!actor.focus || (!bow && !actor.staff.isVisible) || prior?.bow === bow) return
-    prior?.mesh.dispose()
+    if (!actor.focus || (!bow && !actor.staff.isVisible) || (prior?.bow === bow && prior.frost === frost)) return
+    prior?.heads.forEach((mesh) => mesh.dispose())
     prior?.limbs?.dispose()
-    const mesh = corona(bow).mesh(bow ? "ignition" : "channel", glow, bow ? actor.nocked : actor.staff)
+    const mesh = corona(bow, frost).mesh(bow ? "ignition" : "channel", glow, bow ? actor.nocked : actor.staff)
     mesh.position.z = bow ? -0.097 : crystalTip - 0.065
-    const limbs = bow ? limbFire().mesh("bow flames", glow, actor.stave) : undefined
-    flares.set(actor, { mesh, limbs, bow })
+    const heads = [mesh]
+    if (actor.twin) heads.push(mesh.clone("second ignition", actor.twin))
+    const limbs = bow
+      ? limbFire(frost).mesh(frost ? "blue bow flames" : "bow flames", glow, actor.stave)
+      : undefined
+    flares.set(actor, { heads, limbs, bow, frost })
   }
 
   function play(event: Missile | Beam | Impact, actor: Actor | undefined, start: number) {
@@ -379,16 +402,16 @@ export function createRanged(material: Material, glow: Material, impact: (event:
         : event.velocity
     const yaw = Math.atan2(v.x, v.z),
       pitch = Math.atan2(v.y, Math.hypot(v.x, v.z))
+    const sniper = event.kind === "beam" && event.style === "sniper"
     if (event.kind === "arrow") actor?.loose(event.charged, yaw, pitch, start)
-    else actor?.fire(event.kind, yaw, pitch, start)
-    if (event.kind === "beam") {
-      const mesh = timed(lance(), start, 0.45, 0.48).mesh("piercing beam", glow)
-      beams.set(mesh, { shot: event, actor, start })
-      return
-    }
-    if (event.kind === "bullet" && actor) {
+    else if (event.kind === "beam") {
+      const recoil = sniper ? "bullet" : event.style === "lightning" ? "orb" : "beam"
+      if (event.style !== "sky") actor?.fire(recoil, yaw, pitch, start)
+    } else actor?.fire(event.kind, yaw, pitch, start)
+    if ((event.kind === "bullet" || sniper) && actor) {
       const flash = timed(muzzleFlash(), start, 0.085).mesh("muzzle flare", glow, actor.gun)
-      flash.position.set(...muzzle)
+      flash.position.copyFrom(sniper ? sniperPoint : muzzlePoint)
+      if (sniper) flash.scaling.setAll(1.58)
       flash.rotation.z = start * 37
       flashes.set(flash, start + 0.085)
       const shell = timed(casing(), start, 0.63, 0.63).mesh("spent brass", glow)
@@ -400,13 +423,29 @@ export function createRanged(material: Material, glow: Material, impact: (event:
       )
       brass.set(shell, { start, actor, velocity })
     }
+    if (event.kind === "beam") {
+      const { style } = event
+      const life = sniper ? 0.19 : style === "lightning" ? 0.24 : style === "sky" ? 0.58 : 0.45
+      const geometry = !style
+        ? lance()
+        : style === "sniper"
+          ? sniperTrace()
+          : lightning(style, Math.hypot(v.x, v.y, v.z))
+      const mesh = timed(geometry, start, life, 0.48).mesh(style ?? "piercing beam", glow)
+      beams.set(mesh, { shot: event, actor, start, life })
+      return
+    }
     const mesh = flightHead(event, material, glow)
     mesh.position.copyFromFloats(event.origin.x, event.origin.y, event.origin.z)
     mesh.rotation.y = yaw
     mesh.rotation.x = -pitch
     const trail = streak(event).mesh(event.kind + " trail", glow, mesh)
     // Keep the broadhead exposed in profile, even inside a charged plume.
-    if (event.kind === "arrow") trail.position.z = event.charged ? -0.285 : -0.211
+    if (event.kind === "arrow") {
+      trail.position.z = event.charged ? -0.285 : -0.211
+      // Leave a dark gap between the two bright trails when viewed downrange.
+      if (event.blue) trail.scaling.x = trail.scaling.y = 0.58
+    }
     flights.set(event.id, { shot: event, actor, mesh, start, trail, contacts: [] })
   }
 
@@ -421,15 +460,18 @@ export function createRanged(material: Material, glow: Material, impact: (event:
   }
 
   function update(time: number) {
-    for (const [actor, { mesh, bow, limbs }] of flares) {
-      if (actor.root.isDisposed() || !actor.root.isEnabled() || actor.focus <= 0 || !mesh.parent) {
-        mesh.dispose()
+    for (const [actor, { heads, bow, limbs, frost }] of flares) {
+      if (actor.root.isDisposed() || !actor.root.isEnabled() || actor.focus <= 0 || !heads[0].parent) {
+        heads.forEach((mesh) => mesh.dispose())
         limbs?.dispose()
         flares.delete(actor)
         continue
       }
-      mesh.rotation.z = time * (bow ? 7 : 4)
-      mesh.scaling.setAll((0.23 + 0.77 * actor.focus) * (1.03 + Math.sin(time * 27) * 0.083))
+      const flare = (0.23 + 0.77 * actor.focus) * (1.03 + Math.sin(time * 27) * 0.083)
+      for (const mesh of heads) {
+        mesh.rotation.z = time * (bow ? 7 : 4)
+        mesh.scaling.setAll(frost ? 0.53 * flare : flare)
+      }
       if (limbs) {
         limbs.scaling.set(0.81 + 0.24 * Math.sin(time * 29), 1 + 0.047 * Math.cos(time * 21), 1)
         limbs.scaling.scaleInPlace(smooth(0.18, 1, actor.focus))
@@ -466,19 +508,22 @@ export function createRanged(material: Material, glow: Material, impact: (event:
         mesh.rotation.y = t * 1.07
       }
     }
-    for (const [mesh, { shot, actor, start }] of beams) {
-      const age = time - start
-      if (age >= 0.45) {
+    for (const [mesh, { shot, actor, start, life }] of beams) {
+      const age = (time - start) / life
+      if (age >= 1) {
         mesh.dispose()
         beams.delete(mesh)
         continue
       }
-      if (actor && !actor.root.isDisposed() && actor.staff.isVisible) {
-        Vector3.TransformCoordinatesToRef(crystal, actor.staff.computeWorldMatrix(true), mesh.position)
+      const sniper = shot.style === "sniper"
+      const prop = sniper ? actor?.gun : actor?.staff
+      if (shot.style !== "sky" && prop?.isVisible && !prop.isDisposed()) {
+        const point = sniper ? sniperPoint : crystal
+        Vector3.TransformCoordinatesToRef(point, prop.computeWorldMatrix(true), mesh.position)
       } else mesh.position.set(shot.origin.x, shot.origin.y, shot.origin.z)
       aim.set(shot.end.x, shot.end.y, shot.end.z).subtractInPlace(mesh.position)
-      mesh.rotation.set(-Math.atan2(aim.y, Math.hypot(aim.x, aim.z)), Math.atan2(aim.x, aim.z), age * 9.3)
-      const width = (0.35 + 0.71 * smooth(0, 0.069, age)) * (1 - smooth(0.234, 0.448, age))
+      mesh.rotation.set(-Math.atan2(aim.y, Math.hypot(aim.x, aim.z)), Math.atan2(aim.x, aim.z), age * 4.18)
+      const width = (sniper ? 1 : 0.35 + 0.71 * smooth(0, 0.15, age)) * (1 - smooth(0.52, 1, age))
       mesh.scaling.set(width, width, aim.length())
     }
     for (const [id, flight] of flights) {
@@ -521,7 +566,7 @@ export function createRanged(material: Material, glow: Material, impact: (event:
       // A nearby impact must not leave a full-length trail behind the shooter.
       trail.scaling.z = Math.max(0.001, Math.min(1, (t * speed + trail.position.z) / trailLength(shot)))
       if (shot.kind === "orb") mesh.rotation.z = 7 * elapsed
-      else if (shot.kind === "arrow" && shot.charged) trail.rotation.z = 12 * elapsed
+      else if (shot.kind === "arrow" && (shot.charged || shot.blue)) trail.rotation.z = 12 * elapsed
       if (hit && elapsed >= duration) {
         const wet = contact(hit, time)
         trail.dispose()

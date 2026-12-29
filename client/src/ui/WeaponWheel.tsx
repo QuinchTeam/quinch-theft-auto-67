@@ -1,5 +1,6 @@
 import { useRef, type RefObject, type SyntheticEvent } from "react"
 import { Check, X } from "lucide-react"
+import type { RuneBuff } from "../../../shared/runes.js"
 import type { bindGame } from "../input/bindings.js"
 import { slotAngle, slots, weaponAt, weaponNames, type WheelState } from "../input/weapon-wheel.js"
 import { WeaponIcon } from "./WeaponIcon.js"
@@ -35,10 +36,26 @@ const sector = [
 type Props = {
   controls: RefObject<ReturnType<typeof bindGame> | null>
   state: WheelState
+  power: RuneBuff | ""
 }
 
-export function WeaponWheel({ controls, state: { equipped, selected, held } }: Props) {
+function weaponHints(selected: number, power: Props["power"]) {
+  if (power === "sharpshooter") {
+    if (selected === 1) return ["Two blue arrows", "Hold for piercing fire"]
+    if (selected === 3) return matchMedia("(pointer: coarse)").matches
+      ? ["Tap Scope to aim", "Tap attack to fire"]
+      : ["Right-click to aim", "Left-click to fire"]
+  }
+  if (power === "arcane" && selected === 4) return ["Tap for lightning", "Hold for a larger beam"]
+  if (power === "brute" && (selected === 2 || selected === 5)) return ["Faster swings", "Keep hitting to stack"]
+  return hints[selected]
+}
+
+export function WeaponWheel({ controls, state: { equipped, selected, held }, power }: Props) {
   const ring = useRef<HTMLDivElement>(null)
+  const sniper = power === "sharpshooter"
+  const name = (slot: number) => slot === 3 && sniper ? "Sniper" : weaponNames[slot]
+  const [tap, hold] = weaponHints(selected, power)
   function pick(event: { clientX: number; clientY: number }) {
     const rect = ring.current!.getBoundingClientRect()
     const x = event.clientX - rect.left - rect.width / 2
@@ -121,18 +138,18 @@ export function WeaponWheel({ controls, state: { equipped, selected, held } }: P
               controls.current?.closeWheel(slot)
             }}
           >
-            <WeaponIcon weapon={slot} />
-            <span>{weaponNames[slot]}</span>
+            <WeaponIcon weapon={slot} sniper={sniper} />
+            <span>{name(slot)}</span>
             {slot === equipped && <Check aria-hidden="true" className="worn" />}
           </button>
         ))}
         <div className="weapon-detail" aria-live="polite" aria-atomic="true">
           <span>{selected === equipped ? "Equipped" : "Equip"}</span>
-          <strong>{weaponNames[selected]}</strong>
+          <strong>{name(selected)}</strong>
           <p>
-            {hints[selected][0]}
+            {tap}
             <br />
-            {hints[selected][1]}
+            {hold}
           </p>
         </div>
         <div className="weapon-tips">

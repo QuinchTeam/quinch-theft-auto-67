@@ -1,13 +1,14 @@
 import type { WorldConnection } from "../network/room.js"
 import type { WorldScene } from "../scene.js"
-import { BOMB_THROW_MS, CHANNEL_MS, ranged, type Stance, type Weapon } from "../../../shared/actions.js"
+import { BOMB_THROW_MS, ranged, type Stance, type Weapon } from "../../../shared/actions.js"
+import { activeSuper, channelMs, hasMini } from "../../../shared/runes.js"
 import { boardingCar } from "../../../shared/driving.js"
 import { controlVersion, type SummonSignal } from "../../../shared/battle.js"
 import { nearFire } from "../../../shared/world.js"
 import { prompt } from "./interaction.js"
 import { WheelGesture, type WheelState } from "./weapon-wheel.js"
 
-export type GameOverlay = "menu" | "map" | "characters" | "scores" | "weapons"
+export type GameOverlay = "menu" | "map" | "characters" | "scores" | "weapons" | "runes"
 export type ChatMode = "scroll" | "write" | null
 
 export function bindGame(
@@ -19,6 +20,7 @@ export function bindGame(
   showScope: (active: boolean) => void,
   showChat: (mode: ChatMode) => void,
   showWheel: (state: WheelState) => void = () => {},
+  showSniper: (zoom: number) => void = () => {},
 ) {
   const events = new AbortController()
   const { signal } = events
@@ -30,7 +32,10 @@ export function bindGame(
   let held = false
   let trigger = 0
   let throwingUntil = 0
-  let channel: number | undefined
+  let channelStart: number | undefined
+  let magnification = 2
+  let sniperZoom = 0
+  let pinchStart = 0
   let summoning: number | undefined
   let paused: GameOverlay | null = null
   let chat: ChatMode = null
@@ -53,12 +58,24 @@ export function bindGame(
   window.addEventListener("pointerdown", activity, { signal, capture: true })
   window.addEventListener("wheel", activity, { signal, capture: true, passive: true })
   function onDraw(active: boolean) {
-    window.clearTimeout(channel)
     world.draw(active)
     showDraw(active)
-    // One sustained press casts a single beam. Keep the trigger latched
-    // until the matching release, even after the charge ring disappears.
-    if (active && weapon === 4) channel = window.setTimeout(() => onDraw(false), CHANNEL_MS)
+    channelStart = active && weapon === 4 ? performance.now() : undefined
+  }
+  function sniper(zoom: number) {
+    if (zoom === sniperZoom) return
+    sniperZoom = zoom
+    pinchStart = 0
+    world.sniper(zoom)
+    showSniper(zoom)
+  }
+  function setMagnification(level: number) {
+    if (!sniperZoom) return
+    magnification = level
+    sniper(level)
+  }
+  function adjustScope(closer: boolean) {
+    setMagnification(Math.min(16, Math.max(2, magnification * (closer ? 2 : 0.5))))
   }
   function span() {
     const [a, b] = touches.values()
@@ -100,6 +117,7 @@ export function bindGame(
     }
     if (target) {
       held = false
+      sniper(0)
       onDraw(false)
       if (target.key === "lift" || target.key === "ride") {
         summon("cancel")
@@ -115,6 +133,19 @@ export function bindGame(
   function canAct() {
     const me = local()
     return !!me && !paused && !chat && !seated() && !world.scoped() && !me.climbing && !me.stunned
+  }
+  function hasSniper() {
+    const me = local()
+    return weapon === 3 && !!me && activeSuper(me) === "sharpshooter"
+  }
+  function toggleSniper() {
+    if (canAct() && hasSniper()) sniper(sniperZoom ? 0 : magnification)
+  }
+  function dash() {
+    const me = local()
+    if (!me || !canAct() || !hasMini(me, "brute") || me.dashMs > 0) return
+    sniper(0)
+    send("dash", world.view())
   }
   function fire(down: boolean) {
     if (down === held || (down && (!canAct() || (weapon === 6 && performance.now() < throwingUntil)))) return
@@ -165,6 +196,7 @@ export function bindGame(
     const me = local()
     if (paused || chat || !me || me.stunned || me.ride || me.ridingLift || world.scoped()) return
     held = false
+    sniper(0)
     onDraw(false)
     stance = "stand"
     if (me.car || boardingCar(room.state.cars.values(), me)) {
@@ -190,6 +222,8 @@ export function bindGame(
     const { x, z } = wall
     const brake = !!me.car && (keys.has("b") || pad.has("b"))
     const moving = !!(x || z || held || brake)
+    // A borrowed Deadeye can expire even while standing still in the scope.
+    if (sniperZoom && !hasSniper()) sniper(0)
     if (world.scoped() && moving) scope(false)
     if (force || moving || active)
       send("move", {
@@ -206,6 +240,7 @@ export function bindGame(
   }
   function clear(reason?: "stun" | "weapons" | "respawn") {
     summon("cancel")
+    sniper(0)
     if (world.scoped()) scope(false)
     // The wheel and stun leave the touch pad mounted to receive releases.
     // Dive and brake disappear when choosing a weapon.
@@ -323,7 +358,8 @@ export function bindGame(
         if (wheelMovement(key)) {
           keys.add(key)
           move(true)
-        } else if (key === "escape" || key === "r") closeWheel()
+        } else if (key === "e") menu(true, "runes")
+        else if (key === "escape" || key === "r") closeWheel()
         else if (key === "enter" || key === " ") closeWheel(wheel.state.selected)
         else if (key === "arrowleft" || key === "arrowup" || (key === "tab" && event.shiftKey))
           wheel.cycle(-1)
@@ -356,6 +392,11 @@ export function bindGame(
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return
+      if (key === "e" && !event.repeat) {
+        event.preventDefault()
+        menu(paused !== "runes", "runes")
+        return
+      }
       if (key === "tab" && paused && paused !== "scores") return
       if (key === "tab") event.preventDefault()
       if ((key === "m" || key === "k" || key === "tab") && !event.repeat) {
@@ -380,7 +421,7 @@ export function bindGame(
         event.preventDefault()
         return openWheel(true)
       }
-      if (key === "e") use()
+      if (key === "g") use()
       if (key === "f") climb()
       if (seated() || world.scoped()) return
       if (key === "v" && !local()?.climbing) summon("start")
@@ -417,11 +458,15 @@ export function bindGame(
   window.addEventListener(
     "wheel",
     (event) => {
+      if (sniperZoom && event.deltaY) {
+        event.preventDefault()
+        return adjustScope(event.deltaY < 0)
+      }
       if (!wheel || !event.deltaY) return
       event.preventDefault()
       wheel.cycle(Math.sign(event.deltaY))
     },
-    { signal, passive: false },
+    { signal, passive: false, capture: true },
   )
   canvas.addEventListener(
     "pointerdown",
@@ -451,7 +496,19 @@ export function bindGame(
           closeWheel(event.button === 0 ? wheel.state.selected : null)
         return
       }
-      if (event.button !== 0 || held || touches.size || !canAct()) return
+      if (touches.size || !canAct()) return
+      if (event.button === 2) {
+        event.preventDefault()
+        const breakthrough = hasMini(local()!, "brute")
+        const rifle = hasSniper()
+        if (!rifle && !breakthrough) return
+        void capture()
+        // With both runes, aiming must never spend the dash.
+        if (rifle && !(event.shiftKey && breakthrough)) toggleSniper()
+        else dash()
+        return
+      }
+      if (event.button !== 0 || held) return
       event.preventDefault()
       void capture()
       fire(true)
@@ -465,7 +522,10 @@ export function bindGame(
     },
     { signal, capture: true },
   )
-  canvas.addEventListener("lostpointercapture", (e) => touches.delete(e.pointerId), { signal })
+  canvas.addEventListener("lostpointercapture", (e) => {
+    touches.delete(e.pointerId)
+    pinchStart = 0
+  }, { signal })
   canvas.addEventListener(
     "pointermove",
     (e) => {
@@ -474,8 +534,17 @@ export function bindGame(
       activity()
       const oldSpan = span()
       touches.set(e.pointerId, e)
-      if (touches.size === 1) world.look(e.clientX - previous.clientX, e.clientY - previous.clientY)
-      else if (oldSpan && span()) world.zoom(oldSpan / span())
+      if (touches.size === 1) {
+        pinchStart = 0
+        world.look(e.clientX - previous.clientX, e.clientY - previous.clientY)
+      } else if (sniperZoom && oldSpan) {
+        pinchStart ||= oldSpan
+        const ratio = span() / pinchStart
+        if (ratio > 1.22 || ratio < 0.82) {
+          adjustScope(ratio > 1)
+          pinchStart = span()
+        }
+      } else if (oldSpan && span()) world.zoom(oldSpan / span())
     },
     { signal },
   )
@@ -524,6 +593,13 @@ export function bindGame(
   // the latest held controls once per 50 ms slot, never a backlog of moves.
   let lastSlot = -1
   function sampleControls(time: number) {
+    // One sustained press casts a single beam. Keep the trigger latched
+    // until the matching release, even after the charge ring disappears.
+    // Wild Card can change the cast time after the initial press.
+    if (channelStart !== undefined) {
+      const me = local()
+      if (me && time - channelStart >= channelMs(me)) onDraw(false)
+    }
     const slot = Math.floor(time / 50)
     if (slot !== lastSlot) {
       lastSlot = slot
@@ -536,6 +612,9 @@ export function bindGame(
   return {
     menu,
     fire,
+    dash,
+    toggleSniper,
+    setMagnification,
     windUpBomb() {
       if (weapon !== 6 || !canAct()) return false
       // An extra press in flight before the wind-up acknowledgement was
@@ -571,8 +650,8 @@ export function bindGame(
     },
     dispose() {
       events.abort()
+      sniper(0)
       summon("cancel")
-      window.clearTimeout(channel)
       cancelAnimationFrame(frame)
       if (document.pointerLockElement === canvas) document.exitPointerLock()
     },

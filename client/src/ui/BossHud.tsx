@@ -10,6 +10,7 @@ import {
 } from "../../../shared/bosses.js"
 import type { WorldConnection } from "../network/room.js"
 import { crests, remaining } from "./boss-crests.js"
+import { VitalMeter } from "./VitalMeter.js"
 import "./boss.css"
 
 const moves: Record<BossMove, string> = {
@@ -142,7 +143,7 @@ export const BossHud = memo(function BossHud({ room }: { room: WorldConnection }
         </div>
         {!respawnAt && (
           <div className="boss-meter">
-            <progress value={health} max={maxHealth} aria-label={name + " health"} />
+            <VitalMeter key={kind} value={health} max={maxHealth} label={name + " health"} />
           </div>
         )}
       </div>

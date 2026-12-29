@@ -6,16 +6,25 @@ import type { createCars } from "../vehicles/cars.js"
 import type { WorldConnection } from "../network/room.js"
 import { cameraReach } from "../camera/collision.js"
 import { ranged } from "../../../shared/actions.js"
-import { maxHealth } from "../../../shared/battle.js"
+import { shieldCapacity } from "../../../shared/runes.js"
 import { carSeats, seatCount } from "../../../shared/driving.js"
+import { flashLoss } from "./VitalMeter.js"
 
 type Avatar = ReturnType<typeof createTraveler>
 type Cars = ReturnType<ReturnType<typeof createCars>>
+type Label = {
+  tag: HTMLSpanElement
+  bar?: HTMLProgressElement
+  shield?: HTMLProgressElement
+  hits: number
+  checkAt: number
+  clear: boolean
+}
 
 // Project the rendered pose after animation and camera smoothing. The HUD
 // uses CSS pixels even when the world is rendered at reduced resolution.
 export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera: Camera) {
-  const labels = new Map<string, { tag: HTMLSpanElement; bar?: HTMLProgressElement; checkAt: number; clear: boolean }>()
+  const labels = new Map<string, Label>()
   const viewport = new Viewport(0, 0, 1, 1)
   const anchor = new Vector3()
   const screen = new Vector3()
@@ -39,18 +48,25 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
         tag.textContent = player.name
         tag.dir = "auto"
         let bar: HTMLProgressElement | undefined
+        let shield: HTMLProgressElement | undefined
         if (local) tag.className = "local"
         else {
           bar = document.createElement("progress")
-          bar.max = maxHealth
           bar.setAttribute("aria-label", player.name + " health")
-          tag.prepend(bar)
+          shield = document.createElement("progress")
+          shield.className = "shield-meter"
+          shield.setAttribute("aria-label", player.name + " shield")
+          shield.hidden = true
+          tag.prepend(shield, bar)
         }
         layer.appendChild(tag)
-        label = { tag, bar, checkAt: 0, clear: true }
+        label = { tag, bar, shield, hits: player.hitsTaken, checkAt: 0, clear: true }
         labels.set(id, label)
       }
       const tag = label.tag
+      // Consume hidden hits here so re-entering view can't replay an old loss.
+      const hit = !tag.hidden && label.hits !== player.hitsTaken
+      label.hits = player.hitsTaken
       const car = player.car ? cars.get(player.car) : undefined
       // An equipped ranged weapon always has a center sight. At close
       // zoom the local label could cover it even before drawing.
@@ -81,9 +97,21 @@ export function playerNames(layer: HTMLDivElement, room: WorldConnection, camera
       }
       tag.hidden = !label.clear
       if (!label.clear) continue
-      if (label.bar && label.bar.value !== player.health) {
-        label.bar.value = player.health
-        label.bar.classList.toggle("critical", player.health < maxHealth * 0.25)
+      if (label.bar && label.shield) {
+        const { bar, shield } = label
+        if (bar.value !== player.health || bar.max !== player.maxHealth) {
+          if (hit && !player.shieldHit && bar.value > player.health) flashLoss(bar, bar.value)
+          bar.max = player.maxHealth
+          bar.value = player.health
+          bar.classList.toggle("critical", player.health < player.maxHealth * 0.25)
+        }
+        const capacity = shieldCapacity(player)
+        if (shield.hidden !== !capacity) shield.hidden = !capacity
+        if (capacity && (shield.value !== player.shield || shield.max !== capacity)) {
+          if (hit && shield.value > player.shield) flashLoss(shield, shield.value, true)
+          shield.max = capacity
+          shield.value = player.shield
+        }
       }
       tag.style.opacity = String(Math.min(1, (55 - distance) / 12))
       // Use two columns above the roof. A long name grows outward, away

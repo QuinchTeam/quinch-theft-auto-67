@@ -8,8 +8,9 @@ import { warning } from "../client/src/bosses/telegraphs.js"
 import { pixelGrain } from "../client/src/rendering/pixels.js"
 import { Boss, Hazard, WorldState } from "../server/state.js"
 import { bossKinds, bossSpecs, type BossKind, type BossMove } from "../shared/bosses.js"
+import { SNIPER_RANGE } from "../shared/runes.js"
 
-function setup(t: TestContext, kind: BossKind) {
+function setup(t: TestContext, kind: BossKind, software = false) {
   const engine = new NullEngine()
   t.after(() => engine.dispose())
   const scene = new Scene(engine)
@@ -18,7 +19,7 @@ function setup(t: TestContext, kind: BossKind) {
   const boss = new Boss({ kind, x: spec.x, y: spec.y, z: spec.z, health: spec.maxHealth })
   world.bosses.set(kind, boss)
   const view = new Vector3(boss.x, boss.y, boss.z + 13)
-  const render = createBosses(scene, false)
+  const render = createBosses(scene, software)
   let time = 10
   function update(dt = 1 / 60) {
     render.update(world, view, (time += dt), dt)
@@ -66,6 +67,25 @@ test("distant bosses and their effects allocate nothing, returning releases the 
   assert.equal(scene.meshes.length, 0)
   assert.equal(scene.materials.length, 0)
   assert.ok(grain.getInternalTexture())
+})
+
+test("the sniper reveals distant bosses and minions only while scoped in both render modes", (t) => {
+  for (const software of [false, true]) {
+    const { scene, world, boss, view, render } = setup(t, "phoenix", software)
+    // The near side of the boss can be hit before its center is in range.
+    view.z = boss.z + SNIPER_RANGE + 2
+    world.hazards.set("bird", new Hazard({
+      kind: "minion", boss: "phoenix", x: boss.x, y: boss.y, z: boss.z + 3,
+    }))
+    render.update(world, view, 1, 1 / 60)
+    assert.equal(scene.meshes.length, 0)
+    render.update(world, view, 2, 1 / 60, true)
+    assert.ok(scene.getMeshByName("solar mantle"))
+    assert.ok(scene.getMeshByName("sunbird wing"))
+    render.play({ boss: "phoenix", kind: "hit", at: boss, radius: 3.7 })
+    render.update(world, view, 3, 1 / 60, false)
+    assert.equal(scene.meshes.length + scene.transformNodes.length + scene.materials.length, 0)
+  }
 })
 
 for (const kind of bossKinds) {

@@ -320,7 +320,7 @@ export function paintMetroGuide(c: CanvasRenderingContext2D, page = 0) {
     text(p.name, x + 27, y + 1, 23, paper, false, "left", 244)
   }
   text(
-    page === fullPage ? "Sky Parade · Meridian One · 80F" : "Press E at the eight displays",
+    page === fullPage ? "Sky Parade · Meridian One · 80F" : "Press G at the eight displays",
     176,
     996,
     19,

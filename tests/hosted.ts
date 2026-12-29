@@ -8,6 +8,7 @@ import { Client, type Room } from "@colyseus/sdk"
 import { unstable_dev } from "wrangler"
 import type { WorldState } from "../server/state.js"
 import { damage, type BattleEvent, type BeaconView } from "../shared/battle.js"
+import type { RuneLoadout } from "../shared/runes.js"
 
 async function eventually(check: () => boolean | Promise<boolean>) {
   for (let attempt = 0; attempt < 200; attempt++) {
@@ -50,8 +51,8 @@ export async function checkWorker(databaseUrl: string) {
         const cookie = response.headers.getSetCookie().map((item) => item.split(";")[0]).join("; ")
         return new Client(base, { headers: { Origin: origin, Cookie: cookie } })
       }
-      async function enter(client: Client, onBattle: (event: BattleEvent) => void = () => {}) {
-        const room = await client.join<WorldState>("world")
+      async function enter(client: Client, onBattle: (event: BattleEvent) => void = () => {}, runes?: RuneLoadout) {
+        const room = await client.join<WorldState>("world", { runes })
         room.reconnection.enabled = false
         room.onMessage("battle", onBattle)
         rooms.add(room)
@@ -144,8 +145,11 @@ export async function checkWorker(databaseUrl: string) {
       await eventually(() => two.state.players.size === 1)
       assert.equal(two.state.chat.get(String(two.state.chatSequence))?.kind, "left")
       home = undefined
-      const back = await enter(first, watchHome)
+      const back = await enter(first, watchHome, { mini: "behemoth", superRune: "behemoth", extra: "arcane" })
       const rejoined = () => back.state.players.get(back.sessionId)!
+      assert.equal(rejoined().maxHealth, 2750)
+      assert.equal(rejoined().shield, 725)
+      await eventually(() => two.state.players.get(back.sessionId)?.shield === 725)
       assert.ok(rejoined().z < landingZ - 0.5)
       back.send("sightings")
       await eventually(() => !!home)

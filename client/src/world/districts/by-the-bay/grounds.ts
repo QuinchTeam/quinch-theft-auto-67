@@ -215,7 +215,7 @@ function marquee(f: Frame, title: string, size: number, d: Detail) {
       for (const s of [-1, 1]) {
         bar(f, [s * 1.184, 0.054, -2.127], [0, 0.054, -1.087], 0.066, ivory, 4, light)
         f.box(s * 1.83, 1.33, -0.044, 0.791, 0.959, 0.178, navy, plaster)
-        text(f, "E", s * 1.83, 1.446, -0.185, 0.146, gold)
+        text(f, "G", s * 1.83, 1.446, -0.185, 0.146, gold)
       }
     }
   }

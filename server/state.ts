@@ -2,6 +2,7 @@ import { schema, t, type SchemaType } from "@colyseus/schema"
 import { defaultCharacter, defaultSkin, type Character, type Skin } from "../shared/characters.js"
 import type { ChatKind } from "../shared/social.js"
 import { maxHealth } from "../shared/battle.js"
+import type { Rune, RuneBuff } from "../shared/runes.js"
 import type { RideKey } from "../shared/by-the-bay/rides.js"
 import type { BossKind, BossMove, HazardKind } from "../shared/bosses.js"
 
@@ -9,6 +10,22 @@ export const Player = schema(
   {
     name: t.string(),
     health: t.number().default(maxHealth),
+    maxHealth: t.number().default(maxHealth),
+    shield: t.number().default(0),
+    hitsTaken: t.number().default(0),
+    shieldHit: t.boolean().default(false),
+    mini: t.string<Rune | "">().default(""),
+    superRune: t.string<Rune | "">().default(""),
+    extra: t.string<Rune | "">().default(""),
+    buff: t.string<RuneBuff | "">().default(""),
+    buffMs: t.number().default(0),
+    skyMs: t.number().default(0),
+    sniperMs: t.number().default(0),
+    dashMs: t.number().default(0),
+    slowMs: t.number().default(0),
+    stacks: t.number().default(0),
+    stackMs: t.number().default(0),
+    editMs: t.number().default(0),
     kills: t.number().default(0),
     deaths: t.number().default(0),
     healing: t.boolean().default(false),

@@ -100,10 +100,21 @@ const sprites = [
   </g>,
 ]
 
-export function WeaponIcon({ weapon }: { weapon: Weapon }) {
+const rifle = (
+  <g>
+    <path fill="#26343e" d="M1 21h6v-3h4v-3h5v-2h5v-2h5V9h5v3h-5v2h-4v2h-4v3h-3v4h-3v-3H8v3H5v2H1z" />
+    <path fill="#8fb5c4" d="M2 20h4v-2h4v-3h5v-2h6v3h-5v2h-5v2H7v2H4v2H2zm19-9h4V9h6v1h-5v3h-5z" />
+    <path fill="#b7fcff" d="M8 18h3v-3h4v-2h5v1h-4v2h-4v2H8zm20-9h3v2h-3z" />
+    <path fill="#456879" d="M6 11h4V9h5V6h5v5h-4v2h-5v2H6z" />
+    <path fill="#5edfff" d="M6 11h3v3H6zm10-5h4v4h-4zm-5 3h4v1h-4z" />
+    <path fill="#f7fdd4" d="M17 6h2v2h-2zm-2 9h2v2h-2z" />
+  </g>
+)
+
+export function WeaponIcon({ weapon, sniper }: { weapon: Weapon; sniper?: boolean }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 32 32" shapeRendering="crispEdges">
-      {sprites[weapon]}
+      {sniper && weapon === 3 ? rifle : sprites[weapon]}
     </svg>
   )
 }

@@ -2,7 +2,7 @@ import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import { Geometry, type XYZ } from "../rendering/geometry.js"
 import type { Character } from "../../../shared/characters.js"
-import { rifle, wand } from "./ranged.js"
+import { rifle, sniperRifle, wand } from "./ranged.js"
 import { claymore, grenade } from "./heavy.js"
 
 const steel = 0x8498a4,
@@ -39,28 +39,31 @@ function vane(g: Geometry, angle: number, length: number, color: number, quiver 
   g.quad(k + 4, k + 5, k + 6, k + 7)
 }
 
-export function arrow(charged = false) {
+export function arrow(charged = false, blue = false) {
   const g = new Geometry()
   const length = charged ? chargedLength : arrowLength
+  const shaft = blue ? 0x265cca : charged ? 0xc92c12 : 0xac7246
+  const binding = blue ? 0x6beaff : charged ? 0xff9b27 : brass
+  const feather = blue ? 0x25bfff : russet
   // The tip is the collision point. Longer shafts grow back from the same tip.
-  g.tube([0, 0, -length], [0, 0, -0.106], 0.025, 0.022, charged ? 0xc92c12 : 0xac7246, 8)
-  g.tube([0, 0, -length + 0.007], [0, 0, -length + 0.04], 0.027, 0.027, russet, 8)
+  g.tube([0, 0, -length], [0, 0, -0.106], 0.025, 0.022, shaft, 8)
+  g.tube([0, 0, -length + 0.007], [0, 0, -length + 0.04], 0.027, 0.027, feather, 8)
   for (const z of [-0.263, -0.222, -0.181])
-    g.tube([0, 0, z], [0, 0, z + 0.027], 0.026, 0.027, charged ? 0xff9b27 : brass, 8)
-  g.tube([0, 0, -0.17], [0, 0, 0], 0.037, 0, charged ? 0xffcc67 : steel, 6)
+    g.tube([0, 0, z], [0, 0, z + 0.027], 0.026, 0.027, binding, 8)
+  g.tube([0, 0, -0.17], [0, 0, 0], 0.037, 0, blue ? edge : charged ? 0xffcc67 : steel, 6)
   for (let i = 0; i < 3; i++) {
     const a = (i * 2 * Math.PI) / 3
     const x = Math.cos(a),
       y = Math.sin(a)
     const w = charged ? 0.113 : 0.079
     const tip = g.point(0, 0, 0, edge, -y, x, 0.2)
-    g.point(x * w, y * w, -0.195, charged ? 0xffcb48 : edge, -y, x, 0.2)
-    g.point(x * w * 0.65, y * w * 0.65, -0.153, charged ? 0xfe561a : steel, -y, x, 0.2)
-    g.point(0, 0, -0.077, charged ? 0xe0270b : spine, -y, x, 0.2)
-    g.point(0, 0, -0.14, charged ? 0xff3c05 : spine, -y, x, 0.2)
+    g.point(x * w, y * w, -0.195, blue ? binding : charged ? 0xffcb48 : edge, -y, x, 0.2)
+    g.point(x * w * 0.65, y * w * 0.65, -0.153, blue ? feather : charged ? 0xfe561a : steel, -y, x, 0.2)
+    g.point(0, 0, -0.077, blue ? shaft : charged ? 0xe0270b : spine, -y, x, 0.2)
+    g.point(0, 0, -0.14, blue ? shaft : charged ? 0xff3c05 : spine, -y, x, 0.2)
     g.quad(tip, tip + 1, tip + 2, tip + 3)
     g.indices.push(tip + 2, tip + 3, tip + 4)
-    vane(g, a, length, i === 0 ? 0xf6ede1 : russet)
+    vane(g, a, length, i === 0 ? 0xf6ede1 : feather)
   }
   return g
 }
@@ -401,6 +404,11 @@ export function weapons(
   const bomb = grenade().mesh("hand grenade", material, right)
   bomb.position.set(0, 0.059, 0.078)
   const gun = rifle().mesh("AK-47", material, right)
+  let sniper: typeof gun | undefined
+  function firearm(scoped: boolean) {
+    if (!scoped) return gun
+    return (sniper ??= sniperRifle().mesh("Deadeye sniper rifle", material, right))
+  }
   const staff = wand().mesh("crystal wand", material, right)
   const sheath = scabbard().mesh("hip scabbard", material, pivot)
   const bag = quiver().mesh("back quiver", material, body)
@@ -415,6 +423,15 @@ export function weapons(
   for (const s of [-1, 1]) thread.tube([0, 0.808 * s, 0], [0.024, 0.049, -0.48], 0.004, 0.004, 0xe4d9b8, 5)
   const string = thread.mesh("bowstring", material, stave)
   const nocked = arrow().mesh("nocked arrow", material, stave)
+  let pair: (typeof nocked)[] | undefined
+  function nock(visible: boolean, blue = false) {
+    nocked.isVisible = visible && !blue
+    if (visible && blue && !pair) {
+      const first = arrow(false, true).mesh("nocked ice arrow", material, stave)
+      pair = [first, first.clone("second ice arrow", stave)]
+    }
+    if (pair) for (const shaft of pair) shaft.isVisible = visible && blue
+  }
   let last = -1
   function flex(pull: number) {
     // The limb tips and the string share the same deflection under tension.
@@ -435,7 +452,26 @@ export function weapons(
     const length = pull >= 1 ? chargedLength : arrowLength
     nocked.scaling.z = length / arrowLength
     nocked.position.set(0.024, 0.047, back + length)
+    if (pair?.[0].isVisible) {
+      // The two shafts spring from one nock, then fly side by side on release.
+      const reach = length * 1.2
+      const spread = Math.asin(0.17 / (stave.scaling.x * reach))
+      for (const [i, shaft] of pair.entries()) {
+        const angle = i ? -spread : spread
+        shaft.scaling.set(1.32, 1.32, reach / arrowLength)
+        shaft.rotation.y = angle
+        shaft.position.set(0.024 + Math.sin(angle) * reach, 0.047, back + Math.cos(angle) * reach)
+      }
+    }
     return back
   }
-  return { blade, greatsword, bomb, gun, staff, sheath, stave, string, nocked, bag, flex }
+  return {
+    blade, greatsword, bomb, firearm, staff, sheath, stave, string, bag, flex, nock,
+    get nocked() {
+      return pair?.[0].isVisible ? pair[0] : nocked
+    },
+    get twin() {
+      return pair?.[1].isVisible ? pair[1] : undefined
+    },
+  }
 }

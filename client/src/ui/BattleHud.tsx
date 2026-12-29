@@ -1,10 +1,8 @@
 import { memo, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react"
-import { Crosshair, Diamond, HeartPulse, Orbit, Plus, RadioTower, Trophy, X } from "lucide-react"
+import { ChevronsRight, Crosshair, Diamond, HeartPulse, Orbit, Plus, RadioTower, Scan, Trophy, X, Zap } from "lucide-react"
 import {
   BOMB_CHARGE_MS,
   BOMB_THROW_MS,
-  CHANNEL_MS,
-  DRAW_MS,
   ranged,
   type Effect,
 } from "../../../shared/actions.js"
@@ -18,9 +16,12 @@ import {
   type Score,
 } from "../../../shared/battle.js"
 import { bossZone } from "../../../shared/bosses.js"
+import { channelMs, drawMs, hasMini, type RuneBuff } from "../../../shared/runes.js"
 import type { bindGame, GameOverlay } from "../input/bindings.js"
 import { weaponNames } from "../input/weapon-wheel.js"
 import type { WorldConnection } from "../network/room.js"
+import { RuneHud, runeReadout, sameReadout } from "./RuneHud.js"
+import { VitalMeter } from "./VitalMeter.js"
 
 // Browsers skip click for a second finger while the movement pad is held.
 function secondFinger(event: PointerEvent<HTMLButtonElement>) {
@@ -34,7 +35,11 @@ type Props = {
   overlay: GameOverlay | null
   drawing: boolean
   scope: boolean
+  scopedRifle: boolean
+  power: RuneBuff | ""
 }
+
+type Hit = Extract<BattleEvent, { kind: "hit" }> & { key: number }
 
 function Scores({
   rows,
@@ -135,9 +140,15 @@ export const BattleHud = memo(function BattleHud({
   overlay,
   drawing,
   scope,
+  scopedRifle,
+  power,
 }: Props) {
   const [rows, setRows] = useState<Score[]>([])
   const [hp, setHp] = useState(maxHealth)
+  const [maximum, setMaximum] = useState(maxHealth)
+  const [hitsTaken, setHitsTaken] = useState(0)
+  const [runes, setRunes] = useState<ReturnType<typeof runeReadout>>()
+  const [chargeMs, setChargeMs] = useState(0)
   const [healing, setHealing] = useState(false)
   const [recalling, setRecalling] = useState(0)
   const [weapon, setWeapon] = useState(0)
@@ -149,8 +160,8 @@ export const BattleHud = memo(function BattleHud({
   const [casting, setCasting] = useState(false)
   const [message, setMessage] = useState("")
   const [destroyed, setDestroyed] = useState("")
-  const [hurt, setHurt] = useState(0)
-  const [hit, setHit] = useState<Extract<BattleEvent, { kind: "hit" }> & { key: number }>()
+  const [hurt, setHurt] = useState<{ key: number; shield: boolean }>()
+  const [hits, setHits] = useState<Hit[]>([])
   const serial = useRef(0)
   useEffect(() => {
     if (!drawing || weapon !== 6) return setCharged(false)
@@ -175,7 +186,8 @@ export const BattleHud = memo(function BattleHud({
     controls.current?.fire(false)
   }, [controls, onFoot, overlay, scope])
   useEffect(() => {
-    let health = maxHealth
+    let previousHits = 0
+    let readout: ReturnType<typeof runeReadout> | undefined
     let deaths = 0
     let teleports = 0
     let stunned = false
@@ -188,9 +200,18 @@ export const BattleHud = memo(function BattleHud({
       if (!me) return
       const respawned = me.deaths !== deaths
       const arrived = me.teleports !== teleports
-      if (me.health < health || respawned) setHurt(++serial.current)
-      health = me.health
-      setHp(health)
+      if (me.hitsTaken !== previousHits || respawned)
+        setHurt({ key: ++serial.current, shield: !respawned && me.shieldHit })
+      previousHits = me.hitsTaken
+      setHitsTaken(me.hitsTaken)
+      setHp(me.health)
+      setMaximum(me.maxHealth)
+      const stats = runeReadout(me)
+      if (!readout || !sameReadout(readout, stats)) {
+        readout = stats
+        setRunes(stats)
+      }
+      setChargeMs(me.weapon === 6 ? BOMB_CHARGE_MS : me.weapon === 4 ? channelMs(me) : drawMs(me))
       setHealing(me.healing)
       setRecalling(me.recallMs)
       deaths = me.deaths
@@ -238,10 +259,13 @@ export const BattleHud = memo(function BattleHud({
           if (event.destroyed) setDestroyed(event.text)
           setMessage(event.destroyed ? "" : event.text)
           break
-        case "hit":
-          setHit({ ...event, key: ++serial.current })
+        case "hit": {
+          // Keep both impacts legible when two arrows arrive on the same tick.
+          const hit = { ...event, key: ++serial.current }
+          setHits((old) => [hit, ...old.slice(0, 2)])
           window.clearTimeout(hitTimer)
-          hitTimer = window.setTimeout(() => setHit(undefined), 480)
+          hitTimer = window.setTimeout(() => setHits([]), 480)
+        }
       }
     })
     room.send("sightings")
@@ -254,8 +278,11 @@ export const BattleHud = memo(function BattleHud({
       sightings.current = []
     }
   }, [controls, room, sightings])
-  const aim = !scope && !overlay && onFoot && ranged(weapon)
-  const charge = (weapon === 6 ? BOMB_CHARGE_MS : weapon === 4 ? CHANNEL_MS : DRAW_MS) + "ms"
+  const aim = !scope && !scopedRifle && !overlay && onFoot && ranged(weapon)
+  const charge = chargeMs + "ms"
+  const sniper = weapon === 3 && power === "sharpshooter"
+  const breakthrough = runes && hasMini(runes, "brute")
+  const name = sniper ? "Sniper" : weaponNames[weapon]
   const label =
     weapon === 6
       ? charged
@@ -268,7 +295,7 @@ export const BattleHud = memo(function BattleHud({
           ? "Channeling wand"
           : "Wand sight"
         : weapon === 3
-          ? "AK-47 sight"
+          ? name + " sight"
           : drawing
             ? "Drawing bow"
             : "Bow sight"
@@ -288,41 +315,57 @@ export const BattleHud = memo(function BattleHud({
       {(!overlay || overlay === "scores") && (
         <Scores rows={rows} id={room.sessionId} expanded={overlay === "scores"} controls={controls} />
       )}
-      {hurt > 0 && <div key={hurt} className="hurt-flash" onAnimationEnd={() => setHurt(0)} />}
+      {hurt && (
+        <div key={hurt.key} className="hurt-flash" data-shield={hurt.shield || undefined} onAnimationEnd={() => setHurt(undefined)} />
+      )}
       {(!overlay || overlay === "weapons") && (
         <>
-          {hit && (
-            <div key={hit.key} className={"hit-points" + (hit.lethal ? " lethal" : "")}>
+          {hits.map((hit, index) => (
+            <div
+              key={hit.key}
+              className={"hit-points" + (hit.lethal ? " lethal" : "")}
+              data-critical={hit.critical || undefined}
+              data-sky={hit.sky || undefined}
+              style={{ marginTop: -24 * index }}
+            >
+              {hit.critical && <small>CRIT</small>}
+              {hit.sky && <Zap aria-label="Sky strike" />}
               {hit.beacon && <RadioTower size={12} />} {hit.points}
             </div>
-          )}
+          ))}
           <aside
-            className={"vitals" + (hp < maxHealth / 4 ? " critical" : "")}
+            className={"vitals" + (hp < maximum / 4 ? " critical" : "")}
             aria-label="Player health"
             data-healing={healing || undefined}
           >
+            {!overlay && runes && (
+              <RuneHud view={runes} rifle={weapon === 3} open={() => controls.current?.menu(true, "runes")} />
+            )}
             <div className="hp-value">
               {healing && (
                 <span className="heal-label" role="status">
                   <Plus size={14} /> Healing
                 </span>
               )}
-              <HeartPulse size={18} /> <strong>{hp}</strong> / {maxHealth}
+              <HeartPulse size={18} /> <strong>{hp}</strong> / {maximum}
               {!overlay && onFoot && !scope && (
                 <button
                   className="weapon-chip"
                   aria-label="Weapon wheel"
                   aria-keyshortcuts="R"
                   aria-haspopup="dialog"
-                  title={weaponNames[weapon] + " equipped"}
+                  title={name + " equipped"}
                   onPointerUp={secondFinger}
                   onClick={() => controls.current?.openWheel()}
                 >
-                  <kbd>R</kbd> {weaponNames[weapon]}
+                  <kbd>R</kbd> {name}
                 </button>
               )}
             </div>
-            <progress aria-label="Your health" max={maxHealth} value={hp} />
+            {runes && runes.maxShield > 0 && (
+              <VitalMeter label="Your shield" shield max={runes.maxShield} value={runes.shield} hits={hitsTaken} />
+            )}
+            <VitalMeter label="Your health" max={maximum} value={hp} hits={hitsTaken} />
             {!overlay && onFoot && !scope && (
               <div className="spawn-actions">
                 <button
@@ -364,11 +407,33 @@ export const BattleHud = memo(function BattleHud({
               </div>
             )}
           </aside>
+          {!overlay && onFoot && !scope && (sniper || breakthrough) && (
+            <div className="touch-rune-actions">
+              {sniper && (
+                <button
+                  aria-label="Scope"
+                  aria-pressed={scopedRifle}
+                  onPointerDown={() => controls.current?.toggleSniper()}
+                >
+                  <Scan size={18} /> Scope
+                </button>
+              )}
+              {breakthrough && (
+                <button
+                  aria-label="Dash"
+                  disabled={runes.dash > 0}
+                  onPointerDown={() => controls.current?.dash()}
+                >
+                  <ChevronsRight size={18} /> {runes.dash ? (runes.dash / 10).toFixed(1) + "s" : "Dash"}
+                </button>
+              )}
+            </div>
+          )}
           {!overlay && onFoot && !scope && (
             <button
               className="touch-fire"
               tabIndex={-1}
-              aria-label={"Attack with " + weaponNames[weapon]}
+              aria-label={"Attack with " + name}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
                 controls.current?.fire(true)
