@@ -1,7 +1,7 @@
 import type { Scene } from "@babylonjs/core/scene.js"
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
 import { common, shader, vertex } from "../../../rendering/shaders.js"
 import {
+  atlasTexture,
   pixelGrain,
   pixelOrigin,
   pixelProjection,
@@ -268,14 +268,7 @@ export function manilaMaterial(scene: Scene) {
 }
 export function signs(scene: Scene) {
   const atlas = signAtlas()
-  const texture = RawTexture.CreateRGBATexture(
-    new Uint8Array(atlas.data.buffer),
-    atlas.width,
-    atlas.height,
-    scene,
-    true,
-    false,
-  )
+  const texture = atlasTexture(scene, new Uint8Array(atlas.data.buffer), atlas.width, atlas.height)
   texture.anisotropicFilteringLevel = 4
   texture.name = "Metro Manila / neon"
   return texture

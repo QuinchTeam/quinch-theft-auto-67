@@ -8,6 +8,7 @@ import { beach } from "../shoreline/beach.js"
 import { coastLight } from "../water/optics.js"
 import { geology } from "./geology.js"
 import { grottoLight } from "./grotto.js"
+import { terrainOcclusion } from "./occlusion.js"
 import { paving, streetShader } from "./paving/baguio.js"
 import { haulSurface, spoilMap } from "./paving/smokey-mountain.js"
 import { waterfrontShader } from "./paving/waterfront.js"
@@ -25,6 +26,7 @@ const ground =
   beach +
   geology +
   grottoLight +
+  terrainOcclusion +
   `
 uniform sampler2D pavingMap;
 uniform sampler2D landPixels;
@@ -70,6 +72,7 @@ void main() {
   float patches = noise(pixel * 0.23) + 0.42 * noise(pixel * 1.2) + grain * 0.13;
   float diffuse = dot(normal, sun);
   float light = smoothstep(-.25, 1., diffuse);
+  vec3 blockedSky=fillTone*terrainOcclusion(vRest.xz,vNormal.xz,vPosition.xz-hero.xz);
   vec3 bed = vec3(0.);
   float island = p.x > 0. ? vColor.b : 0.;
   float fresh = smoothstep(2.,16.,shore)*(1.-island);
@@ -80,7 +83,7 @@ void main() {
     // and mountain finishes once the wet beach transition is complete.
     if (paint.y < -.63) {
       bed = dapple(bed,paint,-paint.y,1.-.58*fresh,close);
-      bed = sunlight(bed,light*groundShade(paint))*contact(paint);
+      bed = (sunlight(bed,light*groundShade(paint))-bed*blockedSky)*contact(paint);
       gl_FragColor=vec4(mist(bed,vPosition),1.);
       return;
     }
@@ -256,7 +259,7 @@ void main() {
     col = mix(col,bed,smoothstep(.02,.63,-paint.y));
     col = dapple(col,paint,-paint.y,1.-.58*fresh,close);
   }
-  col = litSurface(col, light * groundShade(paint), paint) * contact(paint);
+  col = (litSurface(col, light * groundShade(paint), paint) - col * blockedSky) * contact(paint);
   col += firelight(paint) * 0.42;
   if (paint.y < -.65) col = grotto(col,paint);
   gl_FragColor = vec4(mist(col, vPosition), 1.);

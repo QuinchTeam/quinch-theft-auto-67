@@ -22,13 +22,13 @@ import { elevation, POND, riverX } from "../shared/terrain.js"
 import { falls } from "../shared/province/water.js"
 import { canResume, canStep } from "../shared/world.js"
 
-test("water budgets cover every rendered level, the coastal grid and both spray profiles", () => {
+test("water budgets cover every level, the reflection, coastal grid and both spray profiles", () => {
   const result = auditWater()
   const tidalTiles = 8 + 4 + falls.length
   assert.equal(result.sites, waterSites.length + tidalTiles + 1)
   assert.equal(
     result.meshes,
-    waterSites.reduce((n, s) => n + (s.jets.length ? 6 : 3), 1 + 2 * (tidalTiles + 1)),
+    waterSites.reduce((n, s) => n + (s.jets.length ? 6 : 3), 2 + 2 * (tidalTiles + 1)),
   )
 })
 

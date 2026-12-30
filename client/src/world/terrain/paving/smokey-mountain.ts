@@ -1,4 +1,4 @@
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
+import { atlasTexture } from "../../../rendering/pixels.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { randomSequence } from "../../../../../shared/random.js"
 import { haulLength, onRoad, summit } from "../../../../../shared/smokey/route.js"
@@ -47,7 +47,7 @@ export function spoilMap(scene: Scene) {
   }
   for (const h of mounds) stamp(h.x, h.z, h.r * 2.05, 2, h.y > 204 ? 96 : 226)
   for (const f of fires) stamp(f.x, f.z, 4.41 * f.size, 3, 245)
-  return RawTexture.CreateRGBATexture(data, size, size, scene, true, false)
+  return atlasTexture(scene, data, size, size)
 }
 
 export const haulSurface = `

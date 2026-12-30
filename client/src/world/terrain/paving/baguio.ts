@@ -1,4 +1,4 @@
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
+import { atlasTexture } from "../../../rendering/pixels.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { baguioLots, baguioMarkings, baguioParks, paintPlots } from "./plots.js"
 import {
@@ -168,14 +168,7 @@ export function paving(scene: Scene) {
   c.translate(-bound.x, -bound.z)
   paintRoads(c, false)
   const pixels = c.getImageData(0, 0, canvas.width, canvas.height).data
-  const texture = RawTexture.CreateRGBATexture(
-    new Uint8Array(pixels.buffer),
-    canvas.width,
-    canvas.height,
-    scene,
-    true,
-    false,
-  )
+  const texture = atlasTexture(scene, new Uint8Array(pixels.buffer), canvas.width, canvas.height)
   texture.anisotropicFilteringLevel = 8
   return texture
 }

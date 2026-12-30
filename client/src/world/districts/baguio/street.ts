@@ -131,7 +131,7 @@ function visibleAtMiddle({ kind }: Fixture) {
   return kind !== "bicycle" && kind !== "rack" && kind !== "easel"
 }
 
-function furnitureModel(f: Frame, o: Fixture, detail: Detail) {
+export function furnitureModel(f: Frame, o: Fixture, detail: Detail) {
   const close = detail === 2,
     c = o.color,
     name = o.label

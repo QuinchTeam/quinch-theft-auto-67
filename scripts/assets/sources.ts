@@ -61,6 +61,7 @@ const surfaces = {
     "world/water/cascades",
     "world/water/reef",
     "world/districts/baguio/breakers",
+    "world/districts/baguio/reflection",
   ],
 }
 
@@ -89,7 +90,7 @@ const independent = {
     "world/props/camp",
     "world/props/beacons",
   ],
-  background: ["world/atmosphere/horizon", "effects/mountain-weather"],
+  background: ["world/atmosphere/horizon", "world/atmosphere/clouds", "effects/mountain-weather"],
   actors: [
     "bosses/art",
     "bosses/effects",

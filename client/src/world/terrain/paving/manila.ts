@@ -1,5 +1,5 @@
 import type { Scene } from "@babylonjs/core/scene.js"
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
+import { atlasTexture } from "../../../rendering/pixels.js"
 import { baySites } from "../../../../../shared/metro/bay.js"
 import { manilaLots, manilaTrees, type Lot } from "../../../../../shared/metro/blocks.js"
 import { canalWidth, canalZ, culvert, floodway } from "../../../../../shared/metro/estero.js"
@@ -313,14 +313,7 @@ export function manilaTexture(scene: Scene) {
   c.translate(-atlas.x, -atlas.z)
   paintManila(c)
   const image = c.getImageData(0, 0, canvas.width, canvas.height)
-  const texture = RawTexture.CreateRGBATexture(
-    new Uint8Array(image.data.buffer),
-    canvas.width,
-    canvas.height,
-    scene,
-    true,
-    false,
-  )
+  const texture = atlasTexture(scene, new Uint8Array(image.data.buffer), canvas.width, canvas.height)
   texture.anisotropicFilteringLevel = 4
   return texture
 }

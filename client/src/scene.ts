@@ -55,6 +55,7 @@ import { streamRegion } from "./world/districts/region.js"
 import { provinceSites } from "./world/districts/province/district.js"
 import { palawanSites, islandResidents } from "./world/districts/palawan/district.js"
 import { createBaguio } from "./world/districts/baguio/district.js"
+import { reflectLake } from "./world/districts/baguio/reflection.js"
 import { createBreakers } from "./world/districts/baguio/breakers.js"
 import { createSmokey } from "./world/districts/smokey-mountain/district.js"
 import { createBGC } from "./world/districts/bgc/district.js"
@@ -168,6 +169,7 @@ export async function mountScene(
   const land = createLand(scene, software)
   const waters = createOcean(scene, software)
   const ocean = waters.material
+  if (!software) reflectLake(ocean)
   const meadow = createMeadow(scene, software)
   const cover = createGroundCover(scene, software)
   const stone = painted(scene, "stone")

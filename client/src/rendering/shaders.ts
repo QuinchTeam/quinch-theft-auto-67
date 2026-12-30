@@ -27,6 +27,8 @@ export function bindEnvironment(material: ShaderMaterial) {
   material.setVector3("haze", light.haze)
   material.setVector3("keyTone", light.keyTone)
   material.setVector3("fillTone", light.fillTone)
+  material.setVector3("shadowGrade", light.shadowGrade)
+  material.setVector3("highlightGrade", light.highlightGrade)
 }
 
 export function shader(
@@ -35,6 +37,7 @@ export function shader(
   vertexSource: string,
   fragmentSource: string,
   attributes: string[] = [],
+  effectOwner: "mesh" | "material" = "mesh",
 ) {
   // GLSL ES 1.00 exposes the pixel and normal derivatives via an extension.
   if (scene.getEngine().version === 1 && scene.getEngine().getCaps().standardDerivatives)
@@ -48,6 +51,7 @@ export function shader(
       uniforms: ["world", "viewProjection", "cameraPosition", "time", "fireLit", "hero", "carFootprint", "wakes"],
       samplers: name === "architecture" ? ["shadeMap", "signMap", "metroSigns"] : ["shadeMap"],
     },
+    effectOwner === "mesh",
   )
   material.backFaceCulling = false
   bindEnvironment(material)
@@ -62,6 +66,16 @@ uniform vec4 waterFog;
 // Daylight, twilight, artificial lights and morning (versus evening).
 uniform vec4 cycle;
 uniform vec3 solar, sun, haze, keyTone, fillTone;
+uniform vec3 shadowGrade, highlightGrade;
+
+// Split-tone the lit paint before the air hides it. Weight each channel by
+// its headroom so ink, white glints and fully saturated pixels stay pinned.
+vec3 grade(vec3 col) {
+  vec3 paint = clamp(col,0.,1.);
+  float value = dot(paint,vec3(.25,.625,.125));
+  vec3 shift = mix(shadowGrade,highlightGrade,smoothstep(.09,.78,value));
+  return col + paint * (1.-paint) * shift;
+}
 
 vec3 horizonHaze(vec3 ray) {
   float facing = dot(ray, solar);
@@ -109,7 +123,7 @@ vec3 mist(vec3 col, vec3 p) {
     fog += (1.-fog)*belt*(1.-exp(-(.018+.013*drift)*max(d-2.,0.)));
   }
   vec3 air = horizonHaze((p-cameraPosition)/max(.001,d));
-  return mix(col,mix(air,highMist(),belt),fog);
+  return mix(grade(col),mix(air,highMist(),belt),fog);
 }
 `
 

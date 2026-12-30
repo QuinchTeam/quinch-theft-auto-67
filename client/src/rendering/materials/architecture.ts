@@ -1,10 +1,13 @@
 import { flight, tile, masonry, wood, glass, light, woven, parolLamp, foliage, blossom } from "../frame.js"
 import type { Scene } from "@babylonjs/core/scene.js"
+import { Constants } from "@babylonjs/core/Engines/constants.js"
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
 import { common, shader, vertex } from "../shaders.js"
 import { surface } from "../lighting.js"
-import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../pixels.js"
+import { pixelGrain, pixelOrigin, pixelProjection, pixelSampling, tilePixels } from "../pixels.js"
 import { bendGardenLeaf, paintGardenLeaf } from "./garden.js"
 import { displayGlass, facadeFragment, facadeVertex } from "./fenestration.js"
+import { courseNormals, courseRelief, courseSize } from "./relief.js"
 import { weathering } from "./weathering.js"
 
 export function architecture(scene: Scene, signColumns: number, signRows: number) {
@@ -58,6 +61,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     common +
       surface +
       pixelProjection +
+      courseRelief +
       paintGardenLeaf +
       weathering +
       facadeFragment +
@@ -94,6 +98,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     } else if (kind==${tile}. || kind==${masonry}.) {
       bool roof = kind==${tile}.;
       vec2 blocks = uv * (roof ? vec2(2.8,3.6) : vec2(1.64,3.15));
+      n = courseNormal(n,vPosition,uv,blocks,roof);
       blocks.x += .5 * mod(floor(blocks.y),2.);
       vec2 line = abs(fract(blocks)-.5);
       float joint = smoothstep(.425,.496,max(line.x,line.y));
@@ -235,5 +240,9 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
   `,
   )
   material.setTexture("gardenPixels", pixelGrain(scene))
+  const normals = RawTexture.CreateRGBATexture(courseNormals(), courseSize, courseSize, scene, true, false, pixelSampling)
+  normals.name = "masonry and tile normals"
+  normals.wrapU = normals.wrapV = Constants.TEXTURE_WRAP_ADDRESSMODE
+  material.setTexture("courseMap", normals)
   return material
 }

@@ -46,21 +46,41 @@ function lampHalos(scene: Scene, lamps: Lamp[]) {
       void main() {
         vec3 eye = cameraPosition - position;
         float d = length(eye);
-        float fade = smoothstep(.7,2.,d) * (1.-smoothstep(54.,92.,d));
+        float across = length(eye.xz);
+        float fade = normal.z > 0.
+          ? smoothstep(2.5,7.,across) * (1.-smoothstep(36.,64.,d))
+          : smoothstep(.7,2.,d) * (1.-smoothstep(54.,92.,d));
         if (fade <= 0. || waterFog.w > .001) {
           gl_Position = vec4(2.,2.,2.,1.);
           return;
         }
         vColor = vec4(color.rgb, cycle.z * fade);
         vNormal = normal;
-        vec3 corner = vec3(normal.xy * color.a,0.) * mat3(view);
-        gl_Position = viewProjection * vec4(position + corner + .19*eye/d,1.);
+        vec3 corner;
+        if (normal.z > 0.) {
+          // Turn the shaft around its vertical axis, keeping its foot on the deck.
+          corner = vec3(eye.z,0.,-eye.x) * (normal.x / across);
+          corner.y = -normal.y * color.a;
+        } else {
+          corner = vec3(normal.xy * color.a,0.) * mat3(view) + .19*eye/d;
+        }
+        gl_Position = viewProjection * vec4(position + corner,1.);
       }
     `,
     common + `
       varying vec4 vColor;
       varying vec3 vNormal;
       void main() {
+        if (vNormal.z > 0.) {
+          // Interpolate distance and half-width separately so the two triangles
+          // agree on the centre of the widening shaft. Fade into the light map.
+          float side = abs(vNormal.x) / vNormal.z;
+          float drop = vNormal.y;
+          float air = (1.-smoothstep(.04,1.,side)) * (1.-smoothstep(.3,1.,drop));
+          float scatter = air / (1.+1.4*drop);
+          gl_FragColor = vec4(vColor.rgb, vColor.a * .14 * floor(16.*scatter+.5)/16.);
+          return;
+        }
         float r = length(vNormal.xy);
         float falloff = max(0.,1.-r);
         float halo = falloff * falloff * (.33 + .44 * falloff * falloff);
@@ -80,6 +100,15 @@ function lampHalos(scene: Scene, lamps: Lamp[]) {
     g.point(x, y, z, color, 1, 1, 0, radius)
     g.point(x, y, z, color, -1, 1, 0, radius)
     g.quad(a, a + 1, a + 2, a + 3)
+    // Low lanterns keep their small radial glow. A tall lamp gets one more
+    // quad in this same depth-tested draw, with its height in the alpha slot.
+    if (height < 5.5) continue
+    const spread = height * .52
+    const b = g.point(x, y, z, color, -.32, 0, .32, height)
+    g.point(x, y, z, color, .32, 0, .32, height)
+    g.point(x, y, z, color, spread, 1, spread, height)
+    g.point(x, y, z, color, -spread, 1, spread, height)
+    g.quad(b, b + 1, b + 2, b + 3)
   }
   const mesh = g.mesh("lamp halos", material)
   mesh.freezeWorldMatrix()

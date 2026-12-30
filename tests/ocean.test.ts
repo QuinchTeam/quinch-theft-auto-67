@@ -4,9 +4,11 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js"
 import { Vector4 } from "@babylonjs/core/Maths/math.vector.js"
 import { Scene } from "@babylonjs/core/scene.js"
 import { waterFog } from "../client/src/rendering/shaders.js"
+import { createHorizon } from "../client/src/world/atmosphere/horizon.js"
 import { terrainGeometry, terrainResolution } from "../client/src/world/terrain/grid.js"
 import { sceneryMaterial } from "../client/src/world/terrain/material.js"
 import { surveyTile } from "../client/src/world/terrain/survey.js"
+import { createOcean, waterMaterial } from "../client/src/world/water/ocean.js"
 import { sampleWaterFog } from "../client/src/world/water/optics.js"
 import { marineSites, reefSize, streamReef } from "../client/src/world/water/reef.js"
 import { createRockSurf } from "../client/src/world/water/surf.js"
@@ -20,6 +22,28 @@ import { maxSwell, surfaceHeight, waveField } from "../shared/waves.js"
 
 const lagoon = { x: resort.x, z: tideLine + 13 }
 const trench = { x: resort.x, z: tideLine + 65 }
+
+test("water reflects the sky's single cloud texture and releases it with its own scene", () => {
+  const engine = new NullEngine()
+  try {
+    const world = new Scene(engine)
+    const ocean = createOcean(world)
+    const [clouds] = createHorizon(world).getActiveTextures()
+    assert.ok(ocean.material.getActiveTextures().includes(clouds))
+    assert.equal(world.textures.filter((t) => t.name === clouds.name).length, 1)
+
+    const other = new Scene(engine)
+    assert.equal(waterMaterial(other).getActiveTextures().length, 1, "paint audits only need the grain tile")
+    const [another] = createHorizon(other).getActiveTextures()
+    assert.notEqual(another, clouds)
+    assert.ok(createOcean(other, true).material.getActiveTextures().includes(another))
+    world.dispose()
+    assert.ok(!clouds.getInternalTexture())
+    assert.ok(another.getInternalTexture())
+  } finally {
+    engine.dispose()
+  }
+})
 
 test("long rollers grow offshore and tangent slopes match the moving surface", () => {
   const { x, z } = trench

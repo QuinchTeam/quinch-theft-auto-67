@@ -6,7 +6,7 @@ Run the renderer locally from the project root after installing dependencies. Th
 
 ```sh
 node --import tsx --test tests/render-performance.test.ts
-pnpm perf:render drive battle distant metro facade sparks camera
+pnpm perf:render drive battle distant metro lake facade sparks camera
 ```
 
 Set `CHROME_PATH` for a system Chrome installation. On Linux, point `DISPLAY` to an active GPU display. Check the renderer string in the JSON output before comparing timing. `PERF_SOFTWARE=1` exercises Chromium's software path at its lower in-game resolution.
@@ -19,6 +19,7 @@ Use the same GPU, browser, viewport and power settings for both versions. Close 
 | --- | --- |
 | `drive` | Advance along Fifth Avenue in BGC by 195 m with a moving camera. |
 | `metro` | Move 195 m through Metro Manila at night from an elevated viewpoint. |
+| `lake` | Swim 12 m across Burnham Lake at dusk, facing the pavilion and its reflection. |
 | `battle` | Ten nearby players. Nine moving opponents produce five lightning beams, four bullets and their impact events every 12 frames. |
 | `distant` | Repeat the same fight 600 m further away. |
 | `facade` | Pan across a real office wall at noon and midnight at 35, 250, 650 and 1,200 m. |
@@ -41,6 +42,18 @@ Chrome reported ANGLE OpenGL ES 3.2 on an NVIDIA GTX 1650. The baseline used the
 | Distant fight | 6.4 → 5.1 | 17.0 → 6.9 | 24.7 → 16.9 | 330 → 193 |
 
 Across 3,600 frames per build, 19 frames exceeded 33.34 ms before and three afterward. The nearby fight added 0.5 ms at the median while reducing the longest frame intervals. The remaining spikes were on the two moving routes. Browser scheduling, shader compilation and device limits can change these numbers.
+
+### Lake reflection and lighting
+
+On a GTX 1650, the same dusk swim took **16.7 ms per frame at the median** and **16.9 ms at p95** both before and after the lighting update. The comparison used the renderer from `371d751` with the same `lake` route, Chrome and viewport. Each column shows the median of three 300-frame runs.
+
+| Burnham Lake at dusk | Before | After |
+| --- | ---: | ---: |
+| Main thread p50 | 6.8 ms | 7.0 ms |
+| Draw calls p50 | 374 | 375 |
+| Triangles p50 | 468,373 | 496,365 |
+
+The [reflection](../client/src/world/districts/baguio/reflection.ts) draws a single mesh at 320 × 192. The [water audit](../scripts/assets/water.ts) limits it to 26,000 triangles. The scene also draws lamp shafts in the existing halo pass. On the `lake` route, check that `lakePasses` reaches 300 on hardware. Software renderers keep the cloud reflection and report zero extra passes.
 
 ### Camera motion and building detail
 

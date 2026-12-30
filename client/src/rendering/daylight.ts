@@ -16,6 +16,8 @@ export class Daylight {
   readonly cycle = new Vector4(1, 0, 0, 0)
   readonly fillTone = new Vector3(0.41, 0.59, 0.76)
   readonly keyTone = new Vector3(1.21, 1.12, 0.88)
+  readonly shadowGrade = Vector3.Zero()
+  readonly highlightGrade = Vector3.Zero()
   private tick = -1
 
   update(tick: number) {
@@ -56,6 +58,19 @@ export class Daylight {
       0.274 * blue + 1.21 * noon + 1.47 * warm,
       0.392 * blue + 1.12 * noon + (0.82 + 0.12 * dawn) * warm,
       0.607 * blue + 0.88 * noon + (0.45 + 0.14 * dawn) * warm,
+    )
+
+    // Give shaded foliage a cool edge in daylight. Open the lower tones
+    // under moonlight so dark clothes and paths stay distinct from black.
+    this.shadowGrade.set(
+      0.15 * blue - 0.19 * noon - 0.045 * twilight,
+      0.24 * blue - 0.045 * noon + 0.036 * twilight,
+      0.18 * blue + 0.13 * noon + 0.20 * twilight,
+    )
+    this.highlightGrade.set(
+      0.16 * blue + 0.095 * noon + 0.16 * twilight,
+      0.065 * blue + 0.04 * noon + 0.065 * twilight,
+      -0.08 * blue - 0.055 * noon - 0.09 * twilight,
     )
   }
 }

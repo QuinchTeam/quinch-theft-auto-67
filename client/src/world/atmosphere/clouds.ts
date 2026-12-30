@@ -1,9 +1,26 @@
+import { Constants } from "@babylonjs/core/Engines/constants.js"
+import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
+import type { Scene } from "@babylonjs/core/scene.js"
 import { randomSequence } from "../../../../shared/random.js"
+import { pixelSampling } from "../../rendering/pixels.js"
 
 // One turn of cloud banks at about three screen pixels per texel.
 // Both axes wrap so the high layers can also be projected overhead.
 export const cloudWidth = 2048
 export const cloudHeight = 256
+
+// The sky and its reflection share one mip chain, whichever is built first.
+const layers = new WeakMap<Scene, RawTexture>()
+export function cloudTexture(scene: Scene) {
+  let texture = layers.get(scene)
+  if (!texture?.getInternalTexture()) {
+    texture = RawTexture.CreateRGBATexture(cloudPixels(), cloudWidth, cloudHeight, scene, true, false, pixelSampling)
+    texture.name = "cloud layers"
+    texture.wrapU = texture.wrapV = Constants.TEXTURE_WRAP_ADDRESSMODE
+    layers.set(scene, texture)
+  }
+  return texture
+}
 
 export function cloudPixels() {
   const random = randomSequence(0x67c10d)

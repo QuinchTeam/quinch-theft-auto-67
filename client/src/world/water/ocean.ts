@@ -1,6 +1,7 @@
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { PLAYER_LIMIT } from "../../../../shared/world.js"
+import { lake } from "../../../../shared/baguio/lake.js"
 import { canalZ, culvert, floodway } from "../../../../shared/metro/estero.js"
 import { manilaBounds } from "../../../../shared/metro/roads.js"
 import { crater } from "../../../../shared/province/water.js"
@@ -14,6 +15,8 @@ import {
   tilePixels,
 } from "../../rendering/pixels.js"
 import { common, shader, vertex, waterFog } from "../../rendering/shaders.js"
+import { cloudTexture } from "../atmosphere/clouds.js"
+import { cityHaze, cloudBearing, cloudProjection } from "../atmosphere/sky.js"
 import { dyes } from "../palettes/pantalan.js"
 import { openSea, waterDetail, waterGeometry, waterSites } from "./catalog.js"
 import { jetGeometry, jetMaterial } from "./jets.js"
@@ -25,10 +28,12 @@ import { swellGLSL, wakeUniforms } from "./waves.js"
 const waterVertex =
   common +
   vertex +
+  cloudBearing +
   swellGLSL +
   `
 varying vec2 vJetDelta;
 void main() {
+  bearing = cameraBearing();
   vec3 p = position;
   vec3 field = surfaceField(p, -color.a, color.r);
   p.y += field.y;
@@ -50,6 +55,8 @@ const dyeColors = dyes
 const waterFragment =
   common +
   surface +
+  cityHaze +
+  cloudProjection +
   coastLight +
   surfGLSL +
   pixelProjection +
@@ -58,6 +65,9 @@ const waterFragment =
   `
 varying vec2 vJetDelta;
 uniform sampler2D waterPixels;
+uniform sampler2D lakeMap;
+uniform float lakeReflection;
+uniform mat4 viewProjection;
 uniform vec4 propWash[${PLAYER_LIMIT}];
 
 // Use the resting world grid for depth, shadow, reflection, wakes, caustics
@@ -316,13 +326,42 @@ void main() {
   // Low sun warms the mirrored sky and leaves dark troughs between crests.
   float mirror = (.23+.62*fresnel+.12*wind)*(1.-.79*inland)*(1.-.58*sediment)*(1.-drop);
   water = mix(water,horizon,cycle.y*mirror*(.67+.26*ray.y));
+  // Keep the broad cloud silhouettes readable through the smaller ripples.
+  // Use the same bank, wind and light as the sky, without a second scene pass.
+  if (finish == 0. && !paddy && d < 260. && waterFog.w <= .0001) {
+    vec3 skyRay = mix(vec3(-view.x,view.y,-view.z),ray,.26);
+    float band = cumulusBand(skyRay.y);
+    if (band > 0.) {
+      vec2 bank = texture2D(cloudMap,cumulusField(cloudBank(skyRay)),1.).rg;
+      vec3 base, top;
+      cloudPalette(smoothstep(-.34,1.,dot(skyRay,solar)),citySmoke(),base,top);
+      float clear = (1.-clamp(froth+drop+shadeAtFeet,0.,1.)) * (1.-smoothstep(.04,.64,sediment));
+      float weight = band * clear * (.16+.32*fresnel) * (1.-.52*inland) * (1.-smoothstep(104.,260.,d));
+      // The green channel already includes coverage in the coarser mips.
+      water += ((base-water)*bank.r + (top-base)*bank.g) * weight;
+    }
+  }
+  // The mirrored shoreline uses the same camera projection as the lake.
+  // Break the silhouette into short horizontal strokes along the ripples.
+  if (lakeReflection > 0. && abs(at.y-${lake.level}.) < .3 && finish == 0. && waterFog.w <= .0001) {
+    vec4 clip = viewProjection * vec4(at,1.);
+    vec2 uv = .5 + .5 * clip.xy / clip.w;
+    uv += vec2(.008 * crossWind,.044 * wind + .013 * riffle) * (.36+.64*near);
+    vec4 image = texture2D(lakeMap,uv);
+    vec2 frame = smoothstep(vec2(0.),vec2(.023),min(uv,1.-uv));
+    float clear = 1.-clamp(froth+shadeAtFeet,0.,1.);
+    float amount = lakeReflection * clear * image.a * frame.x * frame.y;
+    water = mix(water,image.rgb*vec3(.82,.95,.99),amount*(.25+.53*fresnel));
+    glint *= 1.-amount;
+    mirror *= 1.-amount;
+  }
   vec3 gleam = mix(vec3(1.,.985,.808),vec3(1.,.642,.197),cycle.y);
   if (facing < 0.) gleam=vec3(.577,.782,1.);
   float pathLight = smoothstep(.945,.999,alignment)*shine*mirror;
   water += gleam * (glint*.81 + pathLight*(.18+.43*cycle.y+.21*wind)) * (1.-.69*sediment);
   water += vec3(1.,.985,.808) * flash * .78 * ambientTint();
   water += lamplight(at) * (.19+.27*fresnel+.08*wind);
-  water = floor(water * 47. + .5) / 47.;
+  water = floor(grade(water) * 47. + .5) / 47.;
   water = mix(water, horizon, .86 * smoothstep(132., 1100., d));
   // The line of sight through a shallow lagoon is much longer at grazing
   // angles. Extinction also increases gradually with sediment and depth.
@@ -355,6 +394,9 @@ export function waterMaterial(scene: Scene) {
 
 export function createOcean(scene: Scene, software = false) {
   const material = waterMaterial(scene)
+  material.setTexture("cloudMap", cloudTexture(scene))
+  material.setTexture("lakeMap", pixelGrain(scene))
+  material.setFloat("lakeReflection", 0)
   const jets = jetMaterial(scene)
   const spray = createSplashes(scene, material, software)
   const surf = createRockSurf(spray.contacts)

@@ -7,6 +7,8 @@ import { columns, rows } from "./kit.js"
 import { lettering } from "./signs.js"
 
 export function bayMaterial(scene: Scene) {
+  // Each mall batch uses the same vertex layout. Keep both shader programs
+  // alive when the last cluster streams out during asynchronous compilation.
   const material = shader(
     scene,
     "Bay City",
@@ -179,6 +181,8 @@ export function bayMaterial(scene: Scene) {
       gl_FragColor=vec4(mist(color,vPosition),1.);
     }
   `,
+    [],
+    "material",
   )
   material.setTexture("paintSheet", pixelGrain(scene))
   let atlas: ReturnType<typeof lettering> | undefined
@@ -221,6 +225,8 @@ export function bayMaterial(scene: Scene) {
       gl_FragColor=vec4(mist(pane,vPosition),min(.87,.12+.11*stripe+.42*fresnel+.42*farPlane));
     }
   `,
+    [],
+    "material",
   )
   glazing.alpha = 0.99
   return { material, glazing, flush }

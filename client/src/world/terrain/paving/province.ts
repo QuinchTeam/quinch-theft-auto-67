@@ -1,4 +1,4 @@
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
+import { atlasTexture } from "../../../rendering/pixels.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { trails } from "../../../../../shared/geography.js"
 import { crops, isRice, paddies } from "../../../../../shared/province/crops.js"
@@ -193,14 +193,7 @@ export function provinceTexture(scene: Scene, software = false) {
   paintFields(c)
   paintProvince(c)
   const data = c.getImageData(0, 0, canvas.width, canvas.height)
-  const tex = RawTexture.CreateRGBATexture(
-    new Uint8Array(data.data.buffer),
-    canvas.width,
-    canvas.height,
-    scene,
-    true,
-    false,
-  )
+  const tex = atlasTexture(scene, new Uint8Array(data.data.buffer), canvas.width, canvas.height)
   tex.anisotropicFilteringLevel = 8
   return tex
 }

@@ -5,6 +5,7 @@ import type { WorldConnection } from "../../client/src/network/room.js"
 import { mountScene } from "../../client/src/scene.js"
 import { Player, WorldState } from "../../server/state.js"
 import type { Effect } from "../../shared/actions.js"
+import { lake } from "../../shared/baguio/lake.js"
 import { cityY, fifth } from "../../shared/bgc/roads.js"
 import { ticksPerDay } from "../../shared/time.js"
 import { elevation } from "../../shared/terrain.js"
@@ -29,12 +30,16 @@ function report(values: number[]) {
 async function measure(run: string) {
   if (run === "facade") return facade()
   if (run === "sparks") return sparks()
-  if (!["drive", "battle", "distant", "metro", "camera"].includes(run)) throw new Error("Unknown scene " + run)
+  if (!["drive", "battle", "distant", "metro", "lake", "camera"].includes(run)) throw new Error("Unknown scene " + run)
   const metro = run === "metro"
   const crowd = run === "battle" || run === "distant"
-  const state = new WorldState({ dayTick: metro ? 0 : ticksPerDay / 2, fireLit: true })
+  const state = new WorldState({ dayTick: metro ? 0 : run === "lake" ? 18100 : ticksPerDay / 2, fireLit: true })
   const me = traveler(0, metro ? -598 : fifth, metro ? 1130 : 1000)
   if (metro) me.lift = 64 - elevation(me.x, me.z)
+  if (run === "lake") {
+    me.x = lake.x + 2
+    me.z = lake.z + 19
+  }
   state.players.set("0", me)
   if (crowd) {
     for (let i = 1; i < PLAYER_LIMIT; i++) {
@@ -65,6 +70,7 @@ async function measure(run: string) {
     const startup = Math.round(performance.now() - first)
     const scene = EngineStore.LastCreatedScene!
     const engine = scene.getEngine() as Engine
+    if (run === "lake") controls.look(116, -32)
     if (run === "camera") {
       const radius = () => (scene.activeCamera as ArcRotateCamera).radius
       const step = () => new Promise<void>((resolve) => scene.onAfterRenderObservable.addOnce(() => resolve()))
@@ -93,13 +99,17 @@ async function measure(run: string) {
     }
     const frames: number[] = [], cpu: number[] = [], draws: number[] = [], triangles: number[] = []
     const warm = 120, samples = 300
-    let frame = -warm, start = 0, prior = 0
+    let frame = -warm, start = 0, prior = 0, lakePasses = 0
     await new Promise<void>((resolve) => {
       engine.onBeginFrameObservable.add(() => {
         prior = start
         start = performance.now()
         engine._drawCalls.fetchNewFrame()
         if (frame < 0) return
+        if (frame === 0 && run === "lake") {
+          const target = scene.customRenderTargets.find((target) => target.name === "Burnham Lake")
+          target?.onAfterRenderObservable.add(() => lakePasses++)
+        }
         state.seaTime = frame / 60
         if (crowd) {
           for (const [id, player] of state.players) {
@@ -116,7 +126,8 @@ async function measure(run: string) {
             play({ kind: "impact", attack: +id % 2 ? "lightning" : "bullet",
               id: key, at: end, hit: true, age: +id % 2 ? 0 : 34 / 165 })
           }
-        } else me.z += 0.65
+        } else if (run === "lake") me.x += .04
+        else me.z += 0.65
         controls.look((crowd ? 0.6 : 2.5) * Math.cos(frame / 38), 0.7 * Math.sin(frame / 26))
       })
       engine.onEndFrameObservable.add(() => {
@@ -134,6 +145,7 @@ async function measure(run: string) {
       frameMs: report(frames), submitMs: report(cpu), draws: report(draws), triangles: report(triangles),
       over33ms: frames.filter((ms) => ms > 33.34).length,
       over50ms: frames.filter((ms) => ms > 50).length,
+      lakePasses: run === "lake" ? lakePasses : undefined,
       meshes: scene.meshes.length,
     }
   } finally {

@@ -1,4 +1,5 @@
 import { furniture, sessionLamp } from "../../../../shared/baguio/furniture.js"
+import { landmarks } from "../../../../shared/baguio/grade.js"
 import { streetItems } from "../../../../shared/bgc/streetscape.js"
 import { baySites } from "../../../../shared/metro/bay.js"
 import { eastEnd, hasRail, linkLevel, panelLength, riverLinks, sideWidth, westEnd } from "../../../../shared/metro/crossings.js"
@@ -17,6 +18,9 @@ import { elevation } from "../../../../shared/terrain.js"
 import { waterfrontSites } from "../../../../shared/waterfront/sites.js"
 
 export type Lamp = { x: number; z: number; floor: number; height: number; color: number }
+
+// The pavilion draws its lanterns and lights the deck from the same anchors.
+export const pavilionLamp = { post: 5.3, reach: 0.51, height: 5.21, color: 0xff9860 }
 
 // Place light at the bulb, including the cantilever over the carriageway.
 // Surveyed deck levels keep lamps on bridges and piers above the water.
@@ -46,6 +50,11 @@ export function streetLights() {
   for (const p of furniture)
     if (p.kind === "lamp")
       for (const s of sessionLamp(p) ? [-1, 1] : [1]) add(worldPoint(p, s * 1.38, 0), p.y, 5.92, 0xffcd89)
+  const { pavilion } = landmarks
+  const { post, reach, height, color } = pavilionLamp
+  for (const x of [-post, post])
+    for (const z of [-post, post])
+      add({ x: pavilion.x + x, z: pavilion.z + z - reach }, pavilion.y, height, color)
   for (const row of lines)
     for (const p of row) if (p.lamp) add(worldPoint(p, 0, -3.69), p.y, 7.34)
   for (const side of [-1, 1]) {

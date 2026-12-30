@@ -9,6 +9,8 @@ import { createVillage } from "../client/src/world/districts/pantalan/district.j
 import { houseGeometry } from "../client/src/world/buildings/pantalan/houses.js"
 import { landmarks } from "../client/src/world/districts/pantalan/landmarks.js"
 import { Geometry } from "../client/src/rendering/geometry.js"
+import { courseNormals, courseSize } from "../client/src/rendering/materials/relief.js"
+import { bayMaterial } from "../client/src/world/moa/material.js"
 import { hagdan, riverWalk } from "../client/src/world/infrastructure/walkways.js"
 import { directory } from "../client/src/world/props/signs/directory.js"
 import { shopSigns, signColumns, signRows } from "../client/src/world/props/signs/atlas.js"
@@ -17,6 +19,49 @@ import { places } from "../shared/places.js"
 import { buildings, elevation } from "../shared/terrain.js"
 import { roads } from "../shared/streets.js"
 import { walks, worldPoint } from "../shared/village.js"
+
+test("brick bevels and clay rolls follow the staggered paint and average to a flat mip", () => {
+  const pixels = courseNormals()
+  const half = courseSize / 2
+  const at = (x: number, y: number) => (y * courseSize + x) * 4
+  assert.equal(pixels.length, courseSize * courseSize * 4)
+  assert.ok(pixels[at(0, 3)] < 128 && pixels[at(courseSize - 1, 3)] > 128)
+  assert.equal(pixels[at(4, 3)], 128, "the broad brick face stays flat")
+  assert.ok(pixels[at(4, 3) + 2] < 128, "the roof curves across the same face")
+  for (let y = 0; y < half; y++) {
+    for (let x = 0; x < courseSize; x++) {
+      const a = at(x, y), b = at((x + half) % courseSize, y + half)
+      assert.deepEqual(pixels.subarray(a, a + 4), pixels.subarray(b, b + 4))
+    }
+  }
+  for (let channel = 0; channel < 4; channel++) {
+    let sum = 0
+    for (let i = channel; i < pixels.length; i += 4) sum += pixels[i] - 128
+    assert.equal(sum, 0, "distant surfaces have no directional bias")
+  }
+})
+
+test("the mall keeps its wall and glass shaders across a complete cluster unload", (t) => {
+  const engine = new NullEngine()
+  t.after(() => engine.dispose())
+  const scene = new Scene(engine)
+  const { material, glazing } = bayMaterial(scene)
+  const g = new Geometry()
+  g.oval([0, 0, 0], [1, 1, 1], 0xffffff)
+  for (const paint of [material, glazing]) {
+    // The null renderer has no texture upload to complete.
+    for (const texture of paint.getActiveTextures()) t.mock.method(texture, "isReady", () => true)
+    const first = g.mesh("first cluster", paint)
+    assert.ok(first.isReady(true))
+    const program = paint.getEffect()
+    assert.ok(program)
+    first.dispose()
+    engine.endFrame()
+    const next = g.mesh("replacement cluster", paint)
+    assert.ok(next.isReady(true))
+    assert.equal(paint.getEffect(), program)
+  }
+})
 
 test("Pantalan landmarks are built once on approach, outside the camp startup path", () => {
   const engine = new NullEngine()

@@ -9,6 +9,17 @@ export const tilePixels = 128
 export const pixelsPerMetre = tilePixels / 4
 export const pixelSampling = Constants.TEXTURE_NEAREST_NEAREST_MIPLINEAR
 
+// District paint follows surveyed bounds, so many atlases have irregular
+// dimensions. WebGL 1 samples them as black with a mipmapped min filter.
+export function atlasTexture(scene: Scene, pixels: Uint8Array, width: number, height: number) {
+  const powerOfTwo = (width & (width - 1)) === 0 && (height & (height - 1)) === 0
+  const mips = !scene.getEngine().needPOTTextures || powerOfTwo
+  const sampling = mips ? Constants.TEXTURE_TRILINEAR_SAMPLINGMODE : Constants.TEXTURE_BILINEAR_SAMPLINGMODE
+  const texture = RawTexture.CreateRGBATexture(pixels, width, height, scene, mips, false, sampling)
+  texture.wrapU = texture.wrapV = Constants.TEXTURE_CLAMP_ADDRESSMODE
+  return texture
+}
+
 export function surfaceTile(scene: Scene, name: string, rgba: Uint8Array) {
   if (rgba.length !== tilePixels * tilePixels * 4) {
     throw new Error(`${name} needs a ${tilePixels} × ${tilePixels} RGBA tile`)

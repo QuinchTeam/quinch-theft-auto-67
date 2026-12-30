@@ -3,6 +3,7 @@ import { landmarks } from "../../../../../shared/baguio/grade.js"
 import { lake, lakeShore } from "../../../../../shared/baguio/water.js"
 import { Frame, concrete, foliage, light, planks, tile, woven } from "../../../rendering/frame.js"
 import { roomPane } from "../../buildings/baguio/windows.js"
+import { pavilionLamp } from "../../infrastructure/lamps.js"
 import { waterGardens } from "../../vegetation/flowers/water-lilies.js"
 import { leaf, stem } from "../../vegetation/foliage.js"
 import { Geometry, TAU, type XYZ } from "../../../rendering/geometry.js"
@@ -158,18 +159,19 @@ function pavilion(g: Geometry, detail: Detail) {
   f.box(0, 8.48, 0, 5, 1.63, 5, 0x973730)
   column(f, 0, 12.8, 0, 1.88, 0.164, brass)
   f.oval([0, 14.65, 0], [0.38, 0.53, 0.38], brass, 10)
+  const { post, reach, height, color } = pavilionLamp
   for (const side of [-1, 1])
     for (const end of [-1, 1]) {
-      const x = side * 5.3,
-        z = end * 5.3
+      const x = side * post,
+        z = end * post
       column(f, x, 0, z, 6.51, 0.32, 0x9c3426)
       column(f, x, 0, z, 0.82, 0.48, 0x8f8372)
       column(f, x, 5.7, z, 0.57, 0.49, brass)
       f.beam([x, 4.05, z], [side * 2.96, 6.27, z], 0.16, 0x963629)
       f.beam([x, 4.05, z], [x, 6.27, end * 2.96], 0.16, 0x963629)
       if (detail) {
-        f.beam([x, 6.24, z], [x, 5.4, z], 0.033, brass)
-        f.oval([x, 5.21, z - 0.51], [0.44, 0.65, 0.44], 0xff9860, 8, light)
+        f.beam([x, 6.24, z - reach], [x, height, z - reach], 0.033, brass)
+        f.oval([x, height, z - reach], [0.44, 0.65, 0.44], color, 8, light)
       }
     }
   f.box(0, 6.19, 0, 11.54, 0.17, 11.54, 0x603625, planks)

@@ -1,14 +1,11 @@
 import type { Scene } from "@babylonjs/core/scene.js"
-import { Constants } from "@babylonjs/core/Engines/constants.js"
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
 import { randomSequence } from "../../../../shared/terrain.js"
 import { swimBoundary } from "../../../../shared/geography.js"
 import { Geometry, TAU } from "../../rendering/geometry.js"
 import { common, shader, vertex, landscapeVertex } from "../../rendering/shaders.js"
 import { surface } from "../../rendering/lighting.js"
-import { pixelSampling } from "../../rendering/pixels.js"
-import { cloudHeight, cloudPixels, cloudWidth } from "./clouds.js"
-import { cityHaze, skyFragment } from "./sky.js"
+import { cloudTexture } from "./clouds.js"
+import { cityHaze, cloudBearing, skyFragment } from "./sky.js"
 
 // Even the near corners of the painted islands must stay offshore. Measure
 // the full angular footprint so a long headland can't pierce either flank.
@@ -30,21 +27,17 @@ export function createHorizon(scene: Scene) {
     "daylight",
     common +
       vertex +
+      cloudBearing +
       `
-  varying vec3 bearing;
   void main() {
     vPosition = position;
-    vec2 forward = normalize(vec2(viewProjection[0].w,viewProjection[2].w));
-    bearing = vec3(forward,atan(forward.x,forward.y));
+    bearing = cameraBearing();
     gl_Position = viewProjection * vec4(cameraPosition + position, 1.);
   }
   `,
     common + skyFragment,
   )
-  const clouds = RawTexture.CreateRGBATexture(cloudPixels(), cloudWidth, cloudHeight, scene, true, false, pixelSampling)
-  clouds.name = "cloud layers"
-  clouds.wrapU = clouds.wrapV = Constants.TEXTURE_WRAP_ADDRESSMODE
-  sky.setTexture("cloudMap", clouds)
+  sky.setTexture("cloudMap", cloudTexture(scene))
   const dome = new Geometry()
   dome.oval([0, 0, 0], [5400, 5400, 5400], 0xffffff, 24)
   dome.mesh("sky", sky).alwaysSelectAsActiveMesh = true

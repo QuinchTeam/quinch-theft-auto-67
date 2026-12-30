@@ -1,4 +1,4 @@
-import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
+import { atlasTexture } from "../../../rendering/pixels.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import {
   avenues,
@@ -197,14 +197,7 @@ export function metroTexture(scene: Scene) {
   c.translate(0, -464)
   paintMetro(c)
   const data = c.getImageData(0, 0, canvas.width, canvas.height)
-  const tex = RawTexture.CreateRGBATexture(
-    new Uint8Array(data.data.buffer),
-    canvas.width,
-    canvas.height,
-    scene,
-    true,
-    false,
-  )
+  const tex = atlasTexture(scene, new Uint8Array(data.data.buffer), canvas.width, canvas.height)
   tex.anisotropicFilteringLevel = 8
   return tex
 }

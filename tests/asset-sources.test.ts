@@ -1,8 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { Constants } from "@babylonjs/core/Engines/constants.js"
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js"
 import { Scene } from "@babylonjs/core/scene.js"
-import { surfaceTile, tilePixels } from "../client/src/rendering/pixels.js"
+import { atlasTexture, surfaceTile, tilePixels } from "../client/src/rendering/pixels.js"
 import { assetDependencies, auditSources, checkPublicFiles, checkSources } from "../scripts/assets/sources.js"
 
 test("renderers own their imported helpers and every public asset is registered", () => {
@@ -76,6 +77,28 @@ test("a new renderer needs an explicit registration even inside an existing feat
     assert.throws(() => assetDependencies(file, source), /Register renderer world\/rocks\/boulder/)
   assert.deepEqual(assetDependencies(file, 'import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"'), [])
   assert.deepEqual(assetDependencies(file, "export function draw(g) { g.point(0, 0, 0, 0) }"), [])
+})
+
+test("district atlases keep their exact dimensions and use mipmaps where supported", (t) => {
+  const engine = new NullEngine()
+  t.after(() => engine.dispose())
+  const scene = new Scene(engine)
+  for (const needPOTTextures of [true, false]) {
+    Object.defineProperty(engine, "needPOTTextures", { value: needPOTTextures, configurable: true })
+    for (const [width, height] of [[8, 4], [8, 6], [7, 4]]) {
+      const atlas = atlasTexture(scene, new Uint8Array(width * height * 4), width, height)
+      const mips = !needPOTTextures || (width === 8 && height === 4)
+      assert.equal(atlas.getSize().width, width)
+      assert.equal(atlas.getSize().height, height)
+      assert.equal(atlas.getInternalTexture()?.generateMipMaps, mips)
+      assert.equal(atlas.wrapU, Constants.TEXTURE_CLAMP_ADDRESSMODE)
+      assert.equal(atlas.wrapV, Constants.TEXTURE_CLAMP_ADDRESSMODE)
+      assert.equal(
+        atlas.samplingMode,
+        mips ? Constants.TEXTURE_TRILINEAR_SAMPLINGMODE : Constants.TEXTURE_BILINEAR_SAMPLINGMODE,
+      )
+    }
+  }
 })
 
 test("shared surface tiles reject incomplete or oversized RGBA data before upload", () => {

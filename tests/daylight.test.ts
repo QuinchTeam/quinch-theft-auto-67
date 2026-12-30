@@ -27,6 +27,26 @@ test("the clock shows the right meridiem through sunrise, noon, sunset and midni
   assert.equal(time(23_999), "11:59 PM")
 })
 
+test("the grade leaves the portrait studio neutral and eases between day and night", () => {
+  const light = new Daylight()
+  const { shadowGrade, highlightGrade } = light
+  assert.equal(shadowGrade.length() + highlightGrade.length(), 0)
+  light.update(12_000)
+  assert.ok(shadowGrade.x < 0 && shadowGrade.z > 0, "cool daylight shade")
+  assert.ok(highlightGrade.x > 0 && highlightGrade.z < 0, "warm glints")
+  light.update(0)
+  assert.ok(shadowGrade.asArray().every((v) => v > 0), "night detail stays visible")
+  const previous = [shadowGrade.clone(), highlightGrade.clone()]
+  for (let tick = 1; tick <= ticksPerDay; tick++) {
+    light.update(tick % ticksPerDay)
+    for (const [i, grade] of [shadowGrade, highlightGrade].entries()) {
+      assert.ok(grade.asArray().every((v) => Math.abs(v) <= .25))
+      assert.ok(previous[i].subtract(grade).length() < .002, "no flash at a clock boundary")
+      previous[i].copyFrom(grade)
+    }
+  }
+})
+
 test("the sun rises east and sets west, with opposite twilight colors and no flash at midnight", () => {
   const light = new Daylight()
   light.update(6_000)

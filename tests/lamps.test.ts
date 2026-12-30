@@ -44,6 +44,33 @@ test("a moving light map keeps overlapping streets stable and clears vacated pix
   assert.ok(pixels.every((v) => !v))
 })
 
+test("tall lamps share the halo draw and their shafts end at the surveyed deck", (t) => {
+  const engine = new NullEngine()
+  t.after(() => engine.dispose())
+  const scene = new Scene(engine)
+  localLights(scene, [])
+  const halos = scene.getMeshByName("lamp halos")!
+  assert.equal(scene.meshes.length, 1)
+  assert.equal(halos.subMeshes.length, 1)
+  const positions = halos.getVerticesData("position")!
+  const corners = halos.getVerticesData("normal")!
+  const colors = halos.getVerticesData("color")!
+  let vertex = 0
+  for (const lamp of streetLights()) {
+    assert.equal(corners[vertex * 3 + 2], 0, "every bulb keeps its halo")
+    vertex += 4
+    if (lamp.height < 5.5) continue
+    for (let i = 0; i < 4; i++, vertex++) {
+      const width = corners[vertex * 3 + 2]
+      assert.ok(width > 0 && Math.abs(corners[vertex * 3]) === width)
+      const y = positions[vertex * 3 + 1] - corners[vertex * 3 + 1] * colors[vertex * 4 + 3]
+      assert.ok(Math.abs(y - (lamp.floor + (i < 2 ? lamp.height : 0))) < .001)
+    }
+  }
+  assert.equal(halos.getTotalVertices(), vertex)
+  assert.equal(halos.getTotalIndices(), vertex / 4 * 6)
+})
+
 test("the night pass reuses one local map and limits headlight beams to the nearest grounded drivers", (t) => {
   const engine = new NullEngine()
   t.after(() => engine.dispose())
@@ -69,7 +96,7 @@ test("the night pass reuses one local map and limits headlight beams to the near
   assert.equal(halos.isVisible, false)
   illuminate(hero, cars, 1)
   assert.equal(uploads.mock.callCount(), 1)
-  assert.ok(halos.isVisible && halos.getTotalVertices() === streetLights().length * 4)
+  assert.ok(halos.isVisible)
   assert.equal(beams.length, headlampPairs * 8)
   assert.deepEqual([beams[0], beams[8], beams[16]], [6, 12, 28])
   assert.ok(beams[4] > .99 && Math.abs(beams[5]) < .001)

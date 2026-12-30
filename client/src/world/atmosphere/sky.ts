@@ -19,10 +19,45 @@ vec3 cityHaze(vec3 col, float h, float smoke) {
 }
 `
 
-export const skyFragment = cityHaze + `
-varying vec3 vPosition;
+export const cloudBearing = `
+varying vec3 bearing;
+vec3 cameraBearing() {
+  vec2 forward = normalize(vec2(viewProjection[0].w,viewProjection[2].w));
+  return vec3(forward,atan(forward.x,forward.y));
+}
+`
+
+export const cloudProjection = `
 varying vec3 bearing;
 uniform sampler2D cloudMap;
+
+vec2 cloudBank(vec3 ray) {
+  // Measure longitude from the camera heading. atan's discontinuity then
+  // stays behind the camera, away from visible pixels and mip gradients.
+  vec2 view = ray.xz + cameraPosition.xz*.00009;
+  float angle = atan(dot(view,vec2(bearing.y,-bearing.x)),dot(view,bearing.xy)) + bearing.z;
+  return vec2(angle / 6.28318531, ray.y * 1.28);
+}
+vec2 cumulusField(vec2 bank) {
+  return bank + vec2(time*.000415,0.);
+}
+float cumulusBand(float h) {
+  return smoothstep(.024,.108,h) * (1.-smoothstep(.61,.75,h));
+}
+void cloudPalette(float warm, float smoke, out vec3 base, out vec3 top) {
+  base = mix(vec3(.068,.089,.195),vec3(.50,.717,.897),cycle.x);
+  top = mix(vec3(.202,.286,.472),vec3(1.,.998,.929),cycle.x);
+  vec3 shade = mix(vec3(.246,.19,.456),vec3(.622,.255,.373),warm);
+  vec3 rim = mix(vec3(.923,.53,.69),vec3(1.,.749,.33),warm);
+  base = mix(base,shade,cycle.y);
+  top = mix(top,rim,cycle.y);
+  base = mix(base,vec3(.18,.174,.339),smoke*cycle.x*.66);
+  top = mix(top,vec3(.857,.625,.543),smoke*cycle.x*.45);
+}
+`
+
+export const skyFragment = cityHaze + cloudProjection + `
+varying vec3 vPosition;
 
 // One jittered point per occupied cell. Stereographic projection keeps
 // stars round even when looking straight up and has no longitude seam.
@@ -67,14 +102,8 @@ vec3 celestial(vec3 col, vec3 ray, float facing) {
 vec3 clouds(vec3 col, vec3 ray, float facing, float smoke) {
   float h = ray.y;
   float warm = smoothstep(-.34,1.,facing);
-  vec3 base = mix(vec3(.068,.089,.195),vec3(.50,.717,.897),cycle.x);
-  vec3 top = mix(vec3(.202,.286,.472),vec3(1.,.998,.929),cycle.x);
-  vec3 shade = mix(vec3(.246,.19,.456),vec3(.622,.255,.373),warm);
-  vec3 rim = mix(vec3(.923,.53,.69),vec3(1.,.749,.33),warm);
-  base = mix(base,shade,cycle.y);
-  top = mix(top,rim,cycle.y);
-  base = mix(base,vec3(.18,.174,.339),smoke*cycle.x*.66);
-  top = mix(top,vec3(.857,.625,.543),smoke*cycle.x*.45);
+  vec3 base, top;
+  cloudPalette(warm,smoke,base,top);
 
   // Two distant layers cross the zenith on higher, slower planes.
   vec2 sheet = ray.xz / (.48+h);
@@ -85,12 +114,8 @@ vec3 clouds(vec3 col, vec3 ray, float facing, float smoke) {
   col = mix(col,top,min(.79,veil));
   if (h > .76) return col;
 
-  // Measure longitude from the camera heading. atan's discontinuity then
-  // stays behind the camera, away from visible pixels and mip gradients.
-  vec2 view = ray.xz + cameraPosition.xz*.00009;
-  float angle = atan(dot(view,vec2(bearing.y,-bearing.x)),dot(view,bearing.xy)) + bearing.z;
-  vec2 bank = vec2(angle / 6.28318531, h * 1.28);
-  vec2 field = bank + vec2(time*.000415,0.);
+  vec2 bank = cloudBank(ray);
+  vec2 field = cumulusField(bank);
   vec2 cumulus = texture2D(cloudMap,field).rg;
   // A flatter bank behind the towers makes narrow stratus layers.
   vec2 stratus = texture2D(cloudMap,bank*vec2(1.,3.5)+vec2(.36+time*.000195,0.)).rg;
@@ -105,7 +130,7 @@ vec3 clouds(vec3 col, vec3 ray, float facing, float smoke) {
   paint = mix(paint,top,edge*.83);
   paint += vec3(.34,.19,.04) * cycle.y * warm * (edge+.7*light);
   paint += vec3(.28,.36,.62) * pow(max(0.,-facing),37.) * (.1+.48*edge);
-  float cover = cumulus.r * smoothstep(.024,.108,h) * (1.-smoothstep(.61,.75,h));
+  float cover = cumulus.r * cumulusBand(h);
   return mix(col,paint,cover*(.976-.39*pow(abs(facing),110.)));
 }
 

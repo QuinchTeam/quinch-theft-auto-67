@@ -8,6 +8,7 @@ import { tinago, hotSpring, crater, taal, falls } from "../../shared/province/wa
 import { linkCenter, riverLinks } from "../../shared/metro/crossings.js"
 import { canalZ, culvert, floodway } from "../../shared/metro/estero.js"
 import { lodRanges } from "../../client/src/rendering/lod.js"
+import { reflectedShore } from "../../client/src/world/districts/baguio/reflection.js"
 import { terrainGeometry, terrainResolution } from "../../client/src/world/terrain/grid.js"
 import { dyes } from "../../client/src/world/palettes/pantalan.js"
 import {
@@ -123,7 +124,13 @@ export function auditWater() {
   assert.equal(dyePools.length, dyes.length, "Missing dyed surface")
   let meshes = waterSites.reduce((total, site) => total + auditWaterSite(site), 0)
   checkMesh("open sea", openSea, 8, "projection")
-  meshes++
+  checkMesh("Burnham Lake reflection", () => {
+    const build = reflectedShore()
+    let step = build.next()
+    while (!step.done) step = build.next()
+    return step.value
+  }, 26_000, "projection")
+  meshes += 2
   const tiles = [
     ["coast", 0, inland(0, 1) + 1],
     ["pond", POND.x, POND.z],
