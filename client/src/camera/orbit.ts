@@ -46,6 +46,21 @@ export function followOrbit(radius: number, beta: number) {
   }
 }
 
+// Let the float settle near the upper third of the frame. Account for the
+// height of the bank and for a short cast across a stream. The eye moves on
+// an arc as we tilt, so include the radius when solving the sight triangle.
+export function floatBeta(
+  player: Position,
+  float: { floatX: number; floatY: number; floatZ: number },
+  { radius, fov }: { radius: number; fov: number },
+) {
+  const span = Math.hypot(float.floatX - player.x, float.floatZ - player.z)
+  const height = Math.min(2.25, radius * 0.34) + player.y - float.floatY
+  const angle = Math.atan(0.36 * Math.tan(fov / 2))
+  const arc = Math.asin(Math.min(1, radius * Math.sin(angle) / Math.max(1, Math.hypot(span, height))))
+  return Math.max(0.36, Math.min(1.39, Math.PI / 2 - angle - Math.atan2(height, span) - arc))
+}
+
 // Rendering and button edges use the same geometry. A mouse turn can arrive
 // between frames, when Babylon's last rendered eye still faces the old way.
 export function orbitFrame(
@@ -55,6 +70,7 @@ export function orbitFrame(
   previousReach: number,
   elapsedMs: number,
   dive = 0,
+  shoulder = 0,
 ) {
   const orbit = followOrbit(radius, beta)
   const floor = Math.max(
@@ -67,9 +83,9 @@ export function orbitFrame(
   const pivotY = (floor + 1.45) * (1 - immersed) + (player.y + 1.14) * immersed
   const x = Math.cos(alpha),
     z = Math.sin(alpha)
-  const dx = x * orbit.distance,
+  const dx = x * orbit.distance - z * shoulder,
     dy = (orbit.height - 1.45) * (1 - immersed) + radius * Math.cos(beta),
-    dz = z * orbit.distance
+    dz = z * orbit.distance + x * shoulder
   // Retract immediately at a wall, then ease back out to the user's zoom.
   const limit = cameraReach(player.x, pivotY, player.z, dx, dy, dz, dive > 0)
   const reach = Math.min(limit, 1 - (1 - previousReach) * Math.exp(-elapsedMs / 115))

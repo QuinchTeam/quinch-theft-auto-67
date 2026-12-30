@@ -9,12 +9,15 @@ import { islandShore, nearIslands } from "./palawan/coast.js"
 // Enlarge the original coastline tenfold on both axes. Keep the swimmer's range in metres.
 export const WORLD_SCALE = 10
 export const CAMP_HEIGHT = 24
-export const SWIM_LIMIT = 170
+export const SWIM_LIMIT = 450
 export const ORIGINAL_RADIUS = 128 * WORLD_SCALE
 export const LAND_RADIUS = 256 * WORLD_SCALE
 // LAND_RADIUS bounds the square terrain mesh. Diagonal capes reach
 // farther from the origin, with open ocean beyond the mesh on each axis.
-export const WORLD_SIZE = 3300
+export const WORLD_SIZE = 3500
+// A further 640 m tile column carries wave geometry and the diveable seabed
+// past the eastern headland. The other three sides fit the original grid.
+export const SEA_EAST = LAND_RADIUS + 640
 export const TOWER = { x: -162, z: 225, radius: 4.3, height: 48 }
 export const POND = { x: -333, z: 72, rx: 94, rz: 68 }
 export const MILL = { x: -521, z: -281, radius: 4.8, height: 15 }
@@ -118,7 +121,7 @@ function seaRadius(angle: number, coast: number) {
   const radius = coast + SWIM_LIMIT
   if (angle < 1.62 || angle > Math.PI) return radius
   const channel = smooth(1.62, 1.90, angle) * (1 - smooth(2.88, Math.PI, angle))
-  const edge = Math.min(2504 / Math.sin(angle), -2260 / Math.cos(angle), 3190)
+  const edge = Math.min(2750 / Math.sin(angle), -2480 / Math.cos(angle), 3400)
   return radius + channel * Math.max(0, edge - radius)
 }
 

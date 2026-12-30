@@ -6,7 +6,7 @@ export type Rune = (typeof runeKeys)[number]
 export type RuneLoadout = { mini: Rune | ""; superRune: Rune | ""; extra: Rune | "" }
 export const emptyRunes: RuneLoadout = { mini: "", superRune: "", extra: "" }
 export type RuneBuff = Exclude<Rune, "jester"> | "jackpot"
-type Attunement = Pick<RuneLoadout, "superRune"> & { buff: RuneBuff | "" }
+type Attunement = Pick<RuneLoadout, "superRune"> & { buff: RuneBuff | ""; foodBuff?: string }
 
 export const SKY_MS = 60_000
 export const DASH_MS = 4000
@@ -97,7 +97,8 @@ export function healthCapacity(p: Attunement) {
 export function moveMultiplier(p: Attunement & RuneLoadout & { slowMs: number; stacks: number }) {
   const power = activeSuper(p)
   const boost = power === "jackpot" ? 1.4 : power === "brute" && p.stacks >= MAX_STACKS ? 1.25 : 1
-  return boost * (hasMini(p, "sharpshooter") ? 1.35 : 1) * (p.slowMs > 0 ? SLOW_FACTOR : 1)
+  return boost * (hasMini(p, "sharpshooter") ? 1.35 : 1) * (p.slowMs > 0 ? SLOW_FACTOR : 1) *
+    (p.foodBuff === "speed" ? 1.25 : 1)
 }
 
 export function channelMs(p: Attunement) {
@@ -115,6 +116,7 @@ export function bladeRate(p: Attunement) {
 // A projectile keeps the attacker's powers from launch, even if a temporary
 // super expires or a different path is equipped before impact.
 export function attackRunes(p: Attunement & RuneLoadout & { stacks: number }) {
-  return { power: activeSuper(p), canCrit: hasMini(p, "jester"), stacks: p.stacks }
+  return { power: activeSuper(p), canCrit: hasMini(p, "jester"), stacks: p.stacks,
+    ...(p.foodBuff === "strength" && { strength: true }) }
 }
 export type AttackRunes = ReturnType<typeof attackRunes>

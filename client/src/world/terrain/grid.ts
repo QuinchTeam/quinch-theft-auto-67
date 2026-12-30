@@ -1,5 +1,6 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import { elevation, inland, LAND_RADIUS } from "../../../../shared/terrain.js"
+import { SEA_EAST } from "../../../../shared/geography.js"
 import { waveShelter } from "../../../../shared/waves.js"
 import { watercourse } from "../../../../shared/province/water.js"
 import { WORLD_NAME } from "../../../../shared/world.js"
@@ -117,7 +118,7 @@ export function terrainTiles(px: number, pz: number) {
     }
     for (const a of [0, size / 2]) for (const b of [0, size / 2]) divide(x + a, z + b, size / 2)
   }
-  for (let x = -LAND_RADIUS; x < LAND_RADIUS; x += largest)
+  for (let x = -LAND_RADIUS; x < SEA_EAST; x += largest)
     for (let z = -LAND_RADIUS; z < LAND_RADIUS; z += largest) divide(x, z, largest)
   for (const t of tiles) {
     const { x, z, size } = t

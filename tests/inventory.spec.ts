@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test"
+import { readPreferences } from "../server/preferences.js"
+import { newInventory } from "../shared/economy.js"
 import { orbitRadius } from "../shared/preferences.js"
 import { leave, visit } from "./visitors.js"
 
@@ -74,6 +76,76 @@ test("one inventory frame keeps drafts across tabs and discards them on close", 
     await page.keyboard.press("Escape")
     await expect(page.getByRole("dialog")).toHaveCount(0)
     await expect(page.locator(".weapon-chip")).toContainText("Sword")
+  })
+})
+
+test("gear stays permanent while the hotbar swaps, clears and saves shortcuts", async ({ page, request }) => {
+  const inventory = {
+    ...newInventory(),
+    coins: 1350,
+    stacks: [
+      { item: "raw:marlin", count: 64 },
+      { item: "raw:marlin", count: 1 },
+      { item: "cooked:carp", count: 3 },
+    ],
+    discovered: ["carp", "marlin"],
+  }
+  const initial = { ...start, preferences: readPreferences({ inventory }) }
+  await visit(page, request, initial, async (saved) => {
+    // Refuse extra 3D contexts after the world has loaded, as on low-memory phones.
+    await page.evaluate(() => {
+      const canvas = HTMLCanvasElement.prototype
+      canvas.getContext = new Proxy(canvas.getContext, {
+        apply(getContext, target, args) {
+          if (args[0].includes("webgl")) return null
+          return Reflect.apply(getContext, target, args)
+        },
+      })
+    })
+    await page.keyboard.press("i")
+    const home = page.getByRole("dialog", { name: "Inventory" })
+    await expect(home.locator(".inventory-portrait > .pixel-icon")).toBeVisible()
+    await tab(page, "Character").click()
+    await expect(button(page, "Rotate")).toBeHidden()
+    await expect(button(page, "Camie")).toBeEnabled()
+    await tab(page, "Inventory").click()
+    const pack = home.getByRole("list", { name: "Item slots" })
+    await expect(home.locator(".wallet")).toHaveText("1,350")
+    await expect(tab(page, "Consumables")).toHaveAttribute("aria-selected", "true")
+    await expect(pack.getByRole("button")).toHaveCount(3)
+    await button(page, "Raw Blue marlin, 64").click()
+    await page.keyboard.press("5")
+    await expect(button(page, "Slot 5, Raw Blue marlin, 65 in pack")).toContainText("64+")
+    await button(page, "Cooked Common carp, 3").click()
+    await button(page, "Slot 6, Empty").click()
+    await expect(button(page, "Slot 6, Cooked Common carp, 3 in pack")).toBeVisible()
+    await tab(page, "Permanent").click()
+    await expect(pack.getByRole("button")).toHaveCount(8)
+    await button(page, "Fishing Rod").click()
+    await button(page, "Slot 2, Sword").click()
+    await expect(button(page, "Slot 1, Sword")).toBeVisible()
+    await button(page, "Clear 2").click()
+    await expect(button(page, "Slot 2, Empty")).toBeVisible()
+    await expect(button(page, "Fishing Rod")).toBeVisible()
+    await page.keyboard.press("3")
+    await expect(button(page, "Slot 3, Fishing Rod")).toBeVisible()
+    await button(page, "Fish encyclopedia").click()
+    const journal = page.getByRole("region", { name: "Fish encyclopedia" })
+    await expect(journal.getByRole("button", { name: /^Locked fish/ })).toHaveCount(28)
+    await expect(journal.getByText("Deep ocean")).toBeVisible()
+    await expect(journal.getByText(/Breaker/)).toBeVisible()
+    await expect(journal.getByText("Burnham Lake")).toHaveCount(0)
+    await button(page, "Common carp 01").click()
+    await expect(journal.getByText("Burnham Lake")).toBeVisible()
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("5")
+    await expect(page.locator(".action-cue")).toContainText("Raw Blue marlin")
+    await page.keyboard.press("1")
+    await expect(page.locator(".weapon-chip")).toContainText("Sword")
+    await leave(page)
+    await expect.poll(async () => (await saved()).preferences).toMatchObject({
+      inventory: { ...inventory, slots: ["weapon:2", "", "rod", "weapon:0", "raw:marlin", "cooked:carp"] },
+    })
   })
 })
 
@@ -204,6 +276,13 @@ test("touch HUD reaches inventory and supports map pinch in both orientations", 
     const session = await page.context().newCDPSession(page)
     for (const [width, height] of [[390, 844], [844, 390]]) {
       await page.setViewportSize({ width, height })
+      const hotbar = page.getByRole("group", { name: "Hotbar" })
+      await expect(hotbar.getByRole("button")).toHaveCount(6)
+      await expect(hotbar).toBeInViewport({ ratio: 1 })
+      const pad = (await page.locator(".pad").boundingBox())!
+      const wallet = (await page.locator(".traveler-balance").boundingBox())!
+      if (height > width) expect(wallet.y).toBeGreaterThanOrEqual(pad.y + pad.height)
+      else expect(wallet.x).toBeGreaterThanOrEqual(pad.x + pad.width)
       await button(page, "Open inventory").tap()
       await checkFrame(page)
       await button(page, "Close map").tap()

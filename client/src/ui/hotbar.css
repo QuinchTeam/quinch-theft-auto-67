@@ -1,0 +1,117 @@
+.game {
+  --hotbar-edge: max(14px, env(safe-area-inset-bottom));
+  --hotbar-size: clamp(45px, 4.6vw, 58px);
+  --hotbar-top: calc(var(--hotbar-edge) + var(--hotbar-size) + 10px);
+}
+.wallet {
+  display: inline-flex;
+  gap: .35em;
+  align-items: center;
+  font: 700 1.16em/1 var(--pixel);
+  color: var(--amber);
+  white-space: nowrap;
+}
+.coin { width: 1.17em; height: 1.17em; filter: drop-shadow(0 1px #533120) }
+.hotbar {
+  position: absolute;
+  left: 50%;
+  bottom: var(--hotbar-edge);
+  transform: translateX(-50%);
+  pointer-events: none;
+  padding: 4px;
+  background: #081622e6;
+  border: 1px solid #b6d6dc66;
+  box-shadow: 0 3px 9px #08121e66;
+  clip-path: var(--step);
+}
+.quick-slots {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 3px;
+  min-width: 0;
+}
+.hotbar .quick-slots { grid-template-columns: repeat(6, var(--hotbar-size)) }
+.quick-slots button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: #1a3146;
+  border: 2px solid #50687a;
+  box-shadow: inset 0 -3px #071a2f77, inset 0 2px #7796a32b;
+  color: #dff9ff;
+  pointer-events: auto;
+}
+.hotbar .quick-slots button { height: var(--hotbar-size) }
+.quick-slots button:disabled { opacity: .68; pointer-events: none }
+.quick-slots button:hover:enabled { background: #29556c; border-color: var(--mint) }
+.quick-slots button[aria-pressed="true"] {
+  color: #fff0b5;
+  background: #493132;
+  border-color: var(--amber);
+  box-shadow: inset 0 -3px #c0743f, inset 0 2px #ffe69855;
+}
+.game:not(.paused) .hotbar button:enabled { cursor: pointer }
+.quick-slots button > span, .stack-amount {
+  position: absolute;
+  z-index: 1;
+  font: 750 13px/1 var(--pixel);
+  color: inherit;
+  text-shadow: 0 1px #051321, 1px 0 #051321, -1px 0 #051321, 0 -1px #051321;
+  pointer-events: none;
+}
+.quick-slots button > span { left: 3px; top: 1px }
+.stack-amount { right: 3px; bottom: 2px; font-size: 15px; color: #fff6da }
+.quick-slots button svg, .item-slots button svg {
+  display: block;
+  position: absolute;
+  width: 76%;
+  height: 76%;
+  top: 12%;
+  left: 12%;
+  filter: drop-shadow(0 2px #0613217a);
+}
+.quick-slots button .fish-icon, .item-slots button .fish-icon { width: 96%; left: 2% }
+@media (pointer: fine) {
+  .game:has(.hotbar) .action { bottom: calc(var(--hotbar-top) + 8px) }
+  .game:has(.hotbar) .action.second-action { bottom: calc(var(--hotbar-top) + 59px) }
+  .game:has(.hotbar):has(.action) :is(.battle-note, .loadout-notice) {
+    bottom: calc(var(--hotbar-top) + 65px);
+  }
+}
+@media (max-width: 840px), (max-height: 540px), (pointer: coarse) {
+  .game { --hotbar-size: clamp(36px, 5.4vw, 44px); --hotbar-edge: max(6px, env(safe-area-inset-bottom)) }
+  .hotbar .quick-slots button > span { font-size: 11px; left: 2px }
+  .hotbar .stack-amount { font-size: 12px; right: 1px; bottom: 1px }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .game:has(.hotbar) .rune-hud { left: 181px; bottom: calc(var(--hotbar-top) + 7px); width: min(185px, 100vw - 377px) }
+  .game:has(.hotbar) .traveler-balance { position: fixed; left: 181px; bottom: calc(var(--hotbar-top) + 66px) }
+  .game:has(.hotbar) .action { max-width: calc(50vw - 3 * var(--hotbar-size) - 35px) }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 625px) {
+  .game { --hotbar-size: 32px }
+  .game:has(.hotbar) .vitals { width: 150px }
+}
+@media (max-width: 675px) and (pointer: fine), (pointer: coarse) and (orientation: portrait) {
+  .game { --hotbar-size: clamp(37px, 11.4vw, 44px) }
+  .game:has(.hotbar) .vitals { bottom: calc(var(--hotbar-top) + 9px) }
+  .game:has(.hotbar) .kill-list { bottom: calc(var(--hotbar-top) + 12px) }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .game:has(.hotbar) .pad { bottom: calc(var(--hotbar-top) + 116px) }
+  .game:has(.hotbar) .touch-jump { bottom: calc(var(--hotbar-top) + 85px) }
+  .game:has(.hotbar) .touch-fire { bottom: calc(var(--hotbar-top) + 82px) }
+  .game:has(.hotbar) .touch-rune-actions { bottom: calc(var(--hotbar-top) + 136px) }
+  .game:has(.hotbar) .rune-hud { left: 12px; bottom: calc(var(--hotbar-top) + 220px) }
+  .game:has(.hotbar) .action { bottom: calc(var(--hotbar-top) + 28px); max-width: calc(100vw - 200px) }
+  .game:has(.hotbar) .action.second-action { bottom: calc(var(--hotbar-top) + 138px) }
+  .game:has(.hotbar) .kill-list,
+  .game:has(.hotbar):has(.dashboard, .floor) .kill-list { bottom: calc(var(--hotbar-top) + 140px) }
+  .game:has(.hotbar):has(.touch-rune-actions, .second-action) .kill-list { bottom: calc(var(--hotbar-top) + 190px) }
+  .game:has(.hotbar):has(.touch-rune-actions) .action.second-action { bottom: calc(var(--hotbar-top) + 185px) }
+  .game:has(.hotbar):has(.touch-rune-actions):has(.second-action) .kill-list { bottom: calc(var(--hotbar-top) + 236px) }
+}

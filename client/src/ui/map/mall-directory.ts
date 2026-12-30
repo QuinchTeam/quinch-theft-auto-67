@@ -4,6 +4,7 @@ import { arcadeStalls } from "../../../../shared/moa/arcade.js"
 import { terminalStops } from "../../../../shared/moa/terminal.js"
 import { mallX, mallZ, estateEdge, atMall, plaza } from "../../../../shared/moa/site.js"
 import { shops, type Shop } from "../../../../shared/moa/retail.js"
+import { mallCasino, stationApproach } from "../../../../shared/stations.js"
 import type { Point } from "../../../../shared/world.js"
 
 export const mallView = { x: 2074, z: mallZ, radius: 442 }
@@ -45,6 +46,7 @@ export const mallSites: MallStop[] = [
   stop("SM Game Park", 218, -164, 3),
   stop("Bowling", 186, -198, 3),
   stop("Arcade", 247, -195, 3),
+  { name: mallCasino.name, floor: mallCasino.floor, ...stationApproach(mallCasino) },
   ...auditoriums.map(({ number, u, side, front, format, floor }) =>
     stop(
       format === "imax" ? "IMAX" : format === "club" ? "Director’s Club " + (number - 6) : "Cinema " + number,

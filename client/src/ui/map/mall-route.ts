@@ -1,6 +1,7 @@
 import { mallSolids, flights, pieces } from "../../../../shared/moa/layout.js"
 import { byTheBaySolids } from "../../../../shared/by-the-bay/sites.js"
 import { atMall, levelY, mallX, mallZ, estateEdge } from "../../../../shared/moa/site.js"
+import { mallCasino, stationSolids } from "../../../../shared/stations.js"
 import type { Point } from "../../../../shared/world.js"
 import { mallEntry, type MallStop } from "./mall-directory.js"
 
@@ -43,7 +44,8 @@ function survey() {
     const floor = s.y < 3 ? 0 : Math.round((s.y - levelY(1)) / 8) + 1
     rect(floor, s.x - mallX, s.z - mallZ, s.width / 2, s.depth / 2, 1)
   }
-  for (const s of [...mallSolids, ...byTheBaySolids]) {
+  const cabinets = stationSolids.filter((s) => s.x === mallCasino.x && s.z === mallCasino.z)
+  for (const s of [...mallSolids, ...byTheBaySolids, ...cabinets]) {
     const c = Math.abs(s.cos),
       d = Math.abs(s.sin)
     const rx = (c * s.width + d * s.depth) / 2,

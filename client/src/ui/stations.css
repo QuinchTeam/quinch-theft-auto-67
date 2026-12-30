@@ -1,0 +1,215 @@
+.station-dialog {
+  width: min(735px, 100dvw - 24px);
+  max-height: calc(100dvh - 22px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(10px, 2dvh, 17px);
+  padding: clamp(17px, 3vw, 26px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) var(--ink);
+}
+.station-heading, .station-primary, .catch-stock button, .fish-rate, .fish-amount {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.station-heading { gap: 15px; flex-shrink: 0 }
+.station-heading h2 {
+  font: 650 clamp(22px, 3.4vw, 33px)/1.02 var(--pixel);
+  margin: 0 auto 0 0;
+  overflow-wrap: anywhere;
+}
+.station-heading .wallet { font-size: clamp(18px, 3vw, 24px) }
+.station-heading .inventory-close { flex-basis: 38px; min-height: 38px }
+.station-lede {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.station-notice {
+  color: var(--mint);
+  font-size: 14px;
+  font-weight: 750;
+  min-height: 1.35em;
+  text-align: center;
+}
+.station-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  background: #0a1a2a;
+  border: 2px solid var(--line);
+  padding: clamp(20px, 6dvh, 58px) 20px;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.station-empty > svg { width: 76px; height: 76px }
+.station-empty strong { color: var(--paper); font: 650 24px/1.1 var(--pixel) }
+.fish-counter {
+  display: grid;
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  gap: 14px;
+  min-height: min(335px, 60dvh);
+}
+.catch-stock {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: min(390px, 58dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) var(--ink);
+  overscroll-behavior: contain;
+  padding: 3px;
+}
+.catch-stock button, .fish-amount button, .arcade button:not(.inventory-close, .station-primary) {
+  background: #1b3449;
+  border: 1px solid #48657b;
+  box-shadow: var(--button-shade);
+  font-weight: 750;
+}
+.catch-stock button {
+  min-height: 65px;
+  padding: 7px 12px 7px 6px;
+  text-align: left;
+  font-size: 14px;
+}
+.catch-stock button > svg { width: 53px; height: 42px }
+.catch-stock button small {
+  display: block;
+  text-transform: capitalize;
+  color: var(--muted);
+  font-size: 11px;
+  margin-top: 3px;
+  letter-spacing: .04em;
+}
+.catch-stock button[data-rarity="rare"] small { color: #91caff }
+.catch-stock button[data-rarity="legendary"] small { color: var(--amber) }
+.catch-stock button b { margin-left: auto; font: 650 18px/1 var(--pixel) }
+.catch-stock button[aria-pressed="true"] { color: var(--mint); border-color: var(--mint); background: #184549 }
+.station-dialog button:not(:disabled):hover { filter: brightness(1.17) }
+.station-dialog button:not(:disabled):active { transform: translateY(1px) }
+.station-order {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  gap: clamp(10px, 2dvh, 15px);
+  background: #091a2a;
+  border: 2px solid #446279;
+  padding: clamp(12px, 2vw, 19px);
+  font-size: 14px;
+  font-weight: 650;
+}
+.fish-grill, .fish-crate {
+  isolation: isolate;
+  position: relative;
+  height: clamp(83px, 17dvh, 128px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid #645967;
+  background: repeating-linear-gradient(90deg, #243848 0 4px, transparent 4px 13px),
+    radial-gradient(ellipse at bottom, #ffbd4b, #d54e22 34%, #561f27 74%);
+}
+.fish-crate {
+  border: 5px solid #976744;
+  box-shadow: inset 0 5px #634433, inset 0 -4px #e4a46b;
+  background:
+    linear-gradient(#2215283b, #21152727),
+    repeating-linear-gradient(90deg, #bc8150 0 28px, #a86e47 28px 31px, #684438 31px 34px);
+}
+.fish-grill .fish-icon, .fish-crate .fish-icon {
+  position: absolute;
+  width: 85%;
+  height: 97%;
+  filter: drop-shadow(0 5px #18192366);
+}
+.fish-grill[data-cooking]::after {
+  content: "";
+  position: absolute;
+  top: 15%;
+  left: 50%;
+  width: 4px;
+  height: 6px;
+  background: #ffedd3;
+  box-shadow: 4px -6px #ffedd3, 0 -12px #ffedd3, -25px 4px #fff9ec, -29px -2px #fff9ec,
+    -25px -8px #fff9ec, 24px 5px #ffe1ba, 28px -1px #ffe1ba, 24px -7px #ffe1ba;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fish-grill[data-cooking]::after { animation: grill-steam 1.05s steps(7) infinite }
+  .fish-grill[data-cooking] { animation: grill-heat 680ms ease-in-out infinite alternate }
+  @keyframes grill-steam {
+    from { transform: translateY(10px); opacity: 0 }
+    30%, 65% { opacity: .85 }
+    to { transform: translateY(-6px); opacity: 0 }
+  }
+  @keyframes grill-heat { to { box-shadow: inset 0 -10px 24px #ff7834a6 } }
+}
+.station-order h3 { margin: 0; font: 650 clamp(19px, 2.5vw, 25px)/1.05 var(--pixel) }
+.fish-rate, .fish-amount { justify-content: center }
+.fish-rate, .fish-heal b { color: var(--mint) }
+.fish-heal { color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 12px; justify-content: center }
+.fish-bonus { color: var(--muted); font-size: 13px }
+.fish-bonus strong { display: block; color: var(--amber) }
+.fish-amount button { padding: 6px 9px; min-width: 37px; font: 650 19px/1.1 var(--pixel) }
+.fish-amount button:disabled { opacity: .45 }
+.fish-amount output { min-width: 36px; font: 650 22px/1 var(--pixel) }
+.station-primary {
+  margin-top: auto;
+  position: relative;
+  justify-content: center;
+  padding: 10px 15px;
+  min-height: 48px;
+  background: var(--amber);
+  color: #291c24;
+  border: 1px solid #ffdf9f;
+  box-shadow: var(--highlight);
+  font: 700 clamp(17px, 2.3vw, 21px)/1.1 var(--pixel);
+}
+.station-primary:disabled { color: #d9e9eb; background: #344e61; box-shadow: var(--button-shade); border-color: var(--line) }
+.station-primary progress {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 5px;
+  border: 0;
+  accent-color: var(--mint);
+}
+.station-primary progress::-webkit-progress-bar { background: #182c3d }
+.station-primary progress::-webkit-progress-value { background: var(--mint) }
+@media (max-width: 600px) {
+  .station-heading { gap: 8px }
+  .station-heading h2 { font-size: 20px }
+  .station-heading .inventory-close { min-height: 34px; flex-basis: 34px }
+  .station-lede, .station-notice { font-size: 13px }
+  .fish-counter { grid-template-columns: minmax(0, 1fr); gap: 9px; min-height: auto }
+  .catch-stock { max-height: min(24dvh, 195px); min-height: 59px }
+  .catch-stock button { min-height: 53px; font-size: 13px; padding-block: 5px }
+  .catch-stock button > svg { height: 33px; width: 47px }
+  .catch-stock button small { margin-top: 0 }
+  .fish-grill, .fish-crate { height: min(13dvh, 95px) }
+  .station-order { gap: 10px }
+}
+@media (max-height: 520px) {
+  .station-dialog { padding: 15px 19px; gap: 7px }
+  .station-heading h2 { font-size: 22px }
+  .station-heading .inventory-close { min-height: 31px; flex-basis: 32px }
+  .station-lede, .station-notice { font-size: 12px }
+  .fish-counter { min-height: auto }
+  .station-order { padding: 9px; gap: 6px; font-size: 12px }
+  .station-order h3 { font-size: 19px }
+  .fish-grill, .fish-crate { height: 58px }
+  .fish-bonus { font-size: 11px }
+  .fish-amount button { padding: 4px 7px; min-width: 32px }
+  .station-primary { padding: 7px 12px; min-height: 37px }
+}
+@media (max-width: 600px) and (max-height: 650px) {
+  .station-dialog { gap: 8px }
+  .catch-stock { max-height: min(21dvh, 120px) }
+  .station-order { gap: 8px }
+}

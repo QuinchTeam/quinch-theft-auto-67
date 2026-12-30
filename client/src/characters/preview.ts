@@ -13,7 +13,13 @@ import { damp, mix, pulse } from "../animation/motion.js"
 export function characterPreview() {
   const canvas = document.createElement("canvas")
   canvas.setAttribute("aria-hidden", "true")
-  const engine = new Engine(canvas, true, { alpha: true, loseContextOnDispose: true })
+  // The world can keep rendering even when the browser refuses a second context.
+  let engine: Engine
+  try {
+    engine = new Engine(canvas, true, { alpha: true, loseContextOnDispose: true })
+  } catch {
+    return null
+  }
   // Four live portraits share the renderer with the island behind the menu.
   // Keep anti-aliasing but skip the extra supersampling on software WebGL.
   const supersampling = softwareRenderer.test(engine.getGlInfo().renderer) ? 1 : 2

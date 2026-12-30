@@ -13,7 +13,7 @@ import { baleteLimbs, baleteOrigin, rootRadii } from "../../../../shared/balete.
 import { lake, lakeBed } from "../../../../shared/baguio/lake.js"
 import { skyline } from "../../../../shared/bgc/roads.js"
 import { grandPool } from "../../../../shared/bgc/condo.js"
-import { LAND_RADIUS } from "../../../../shared/geography.js"
+import { LAND_RADIUS, SEA_EAST } from "../../../../shared/geography.js"
 import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
 import { districtDetail, lodRanges, type Detail } from "../../rendering/lod.js"
 import { pixelsPerMetre } from "../../rendering/pixels.js"
@@ -128,8 +128,8 @@ export function openSea() {
   for (const r of [LAND_RADIUS, 3600])
     for (const [x, z] of [
       [-r, -r],
-      [r, -r],
-      [r, r],
+      [r === LAND_RADIUS ? SEA_EAST : r, -r],
+      [r === LAND_RADIUS ? SEA_EAST : r, r],
       [-r, r],
     ])
       outer.point(x, 0, z, 0, 0, 1, 0, -15)

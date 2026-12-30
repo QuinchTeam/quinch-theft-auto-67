@@ -1,12 +1,15 @@
-import { memo, useEffect, useRef, type RefObject } from "react"
+import { memo, useEffect, useRef, useState, type RefObject } from "react"
 import type { Weapon } from "../../../shared/actions.js"
 import { defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
+import type { EconomyAction, Inventory } from "../../../shared/economy.js"
 import { activeSuper, runes } from "../../../shared/runes.js"
 import { characterPreview } from "../characters/preview.js"
 import type { InventoryTab } from "../input/bindings.js"
 import { weaponNames } from "../input/weapon-wheel.js"
 import type { WorldConnection } from "../network/room.js"
 import { stampCount } from "./map/bgc-map.js"
+import { FishJournal } from "./FishJournal.js"
+import { InventoryPack } from "./InventoryPack.js"
 import { PixelIcon } from "./PixelIcon.js"
 import { RuneGlyph } from "./RuneGlyph.js"
 import { WeaponIcon } from "./WeaponIcon.js"
@@ -18,6 +21,9 @@ type Props = {
   preview: RefObject<ReturnType<typeof characterPreview> | null>
   open: (page: InventoryTab) => void
   stamps: number
+  inventory: Inventory
+  selected: string
+  onAction: (action: EconomyAction) => void
 }
 
 // A fixed pixel skyline behind the single live character camera.
@@ -55,47 +61,49 @@ const Harbor = memo(function Harbor() {
   )
 })
 
-const capacity = 36
-const slots = Array.from({ length: capacity }, (_, index) =>
-  <li key={index} aria-label={"Empty slot " + (index + 1)} />,
-)
-
-export function InventoryHome({ room, character, skins, preview, open, stamps }: Props) {
+function Portrait({ character, skins, preview, open }: Pick<Props, "character" | "skins" | "preview" | "open">) {
   const stage = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLButtonElement>(null)
-  const me = room.state.players.get(room.sessionId)
-  const weapon = (me?.weapon ?? 0) as Weapon
-  const sniper = me && weapon === 3 && activeSuper(me) === "sharpshooter"
-  const equipped = [me?.mini, me?.superRune, me?.extra]
   useEffect(() => {
     const renderer = (preview.current ??= characterPreview())
+    if (!renderer) return
     renderer.open(stage.current!, [card.current!], character)
     renderer.dress(skins)
     return () => renderer.close()
   }, [character, preview, skins])
 
   return (
+    <div ref={stage} className="inventory-stage">
+      <button ref={card} className="inventory-portrait" onClick={() => open("characters")} aria-label={"Switch character, " + character}>
+        <Harbor />
+        <PixelIcon name="characters" />
+        <span className="character-name">
+          <strong>{character}</strong>
+          <span>{skins[character] === defaultSkin ? "Default outfit" : skins[character]}</span>
+        </span>
+      </button>
+    </div>
+  )
+}
+
+export function InventoryHome({ room, character, skins, preview, open, stamps, inventory, selected, onAction }: Props) {
+  const [book, setBook] = useState(false)
+  const me = room.state.players.get(room.sessionId)
+  const weapon = (me?.weapon ?? 0) as Weapon
+  const sniper = !!me && activeSuper(me) === "sharpshooter"
+  const equipped = [me?.mini, me?.superRune, me?.extra]
+  if (book) return <FishJournal discovered={inventory.discovered} close={() => setBook(false)} />
+  return (
     <div className="inventory-home">
-      <div ref={stage} className="inventory-stage">
-        <button ref={card} className="inventory-portrait" onClick={() => open("characters")} aria-label={"Switch character, " + character}>
-          <Harbor />
-          <span className="character-name">
-            <strong>{character}</strong>
-            <span>{skins[character] === defaultSkin ? "Default outfit" : skins[character]}</span>
-          </span>
-        </button>
-      </div>
+      <Portrait character={character} skins={skins} preview={preview} open={open} />
       <div className="pack">
-        <header>
-          <h2>Items</h2>
-          <span className="item-count" aria-label={"0 of " + capacity + " slots filled"}>0 <span>/ {capacity}</span></span>
-        </header>
-        <ol aria-label="Item slots" className="item-slots">{slots}</ol>
-        <p className="inventory-empty"><PixelIcon name="chest" /> Your pack is empty</p>
+        <InventoryPack
+          inventory={inventory} selected={selected} sniper={sniper} onAction={onAction} openBook={() => setBook(true)}
+        />
         <div className="loadout">
           <button onClick={() => open("armory")}>
             <WeaponIcon weapon={weapon} sniper={sniper} />
-            <span><small>Weapon</small>{sniper ? "Sniper" : weaponNames[weapon]}</span>
+            <span><small>Weapon</small>{sniper && weapon === 3 ? "Sniper" : weaponNames[weapon]}</span>
           </button>
           <button onClick={() => open("runes")}>
             <span><small>Runes</small>{equipped.filter(Boolean).length} / 3</span>

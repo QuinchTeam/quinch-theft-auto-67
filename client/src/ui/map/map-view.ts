@@ -7,7 +7,7 @@ import { mallDoors, mallView, shopAt } from "./mall-directory.js"
 import { mapDestinations, type MapDestination } from "./map-destinations.js"
 import { tinagoFalls } from "./province-map.js"
 
-export const islandMap = { x: 346, z: -30, radius: 2410 }
+export const islandMap = { x: 346, z: -30, radius: 2700 }
 export const islandRaster = { samples: 810, pixels: 2688, preview: 896 }
 export const overview = { x: islandMap.x, z: islandMap.z, zoom: 1 }
 export const maxZoom = 64

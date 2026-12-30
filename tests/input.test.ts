@@ -21,6 +21,7 @@ function game(t: TestContext) {
     stance?: Stance
     eye?: object
     phase?: string
+    item?: string
   }
   const inputs: Packet[] = []
   const room = {
@@ -88,6 +89,8 @@ function game(t: TestContext) {
     },
     () => {},
     () => micToggles++,
+    undefined,
+    { slot: (i) => ["rod", "weapon:2", "weapon:3", "weapon:0", "raw:carp", ""][i], canVisit: () => true },
   )
   t.after(() => {
     controls.dispose()
@@ -123,6 +126,67 @@ function game(t: TestContext) {
   }
 }
 
+test("six number slots equip the current item, stop firing, and leave menu and chat typing alone", (t) => {
+  const { key, inputs, player, controls, overlay, frame, drawing } = game(t)
+  key("1")
+  assert.deepEqual(inputs.at(-1), { action: "select", item: "rod", life: 1 })
+  controls.fire(true)
+  player.held = "rod"
+  controls.fire(false)
+  assert.deepEqual(inputs.slice(-2).map((m) => [m.action, m.item]), [["down", "rod"], ["up", "rod"]])
+  key("3")
+  player.held = ""
+  controls.fire(true)
+  assert.equal(inputs.at(-1)?.weapon, 3)
+  key("5")
+  assert.equal(drawing(), false)
+  player.held = "raw:carp"
+  controls.fire(false)
+  assert.equal(inputs.at(-1)?.item, "raw:carp")
+  controls.fire(true)
+  frame(100)
+  assert.ok(inputs.at(-1)?.trigger)
+  controls.fire(false)
+  const length = inputs.length
+  key("6")
+  assert.equal(inputs.length, length)
+  key("h")
+  assert.equal(overlay(), "station")
+  key("3")
+  assert.equal(inputs.at(-1)?.action, "stop")
+  key("h")
+  assert.equal(overlay(), null)
+  controls.writeChat()
+  key("1")
+  key("h")
+  assert.equal(overlay(), null)
+  assert.equal(inputs.at(-1)?.action, "stop")
+})
+
+test("boat drivers and passengers can reel with the rod without enabling gunfire aboard", (t) => {
+  const { key, player, state, controls, inputs } = game(t)
+  player.car = "boat"
+  const vessel = new Car()
+  vessel.kind = "kayak"
+  vessel.driver = "other"
+  state.cars.set(player.car, vessel)
+  key("3")
+  controls.fire(true)
+  assert.equal(inputs.length, 0)
+  key("1")
+  for (const driver of ["other", "me"]) {
+    vessel.driver = driver
+    controls.fire(true)
+    player.held = "rod"
+    controls.fire(false)
+    assert.deepEqual(inputs.slice(-2).map((m) => m.item), ["rod", "rod"])
+  }
+  vessel.kind = "car"
+  const length = inputs.length
+  controls.fire(true)
+  assert.equal(inputs.length, length)
+})
+
 test("T toggles the microphone once during play and never while typing or using browser shortcuts", (t) => {
   const { key, controls, player, micToggles } = game(t)
   key("T")
@@ -147,7 +211,7 @@ test("the wheel uses the same north-first sectors for a click and a locked flick
       assert.equal(weaponAt(Math.sin(angle), -Math.cos(angle)), slot)
     }
   const { key, lock, wheel, overlay, inputs, looks } = game(t)
-  for (const old of ["`", "1", "2", "3", "4", "5", "6"]) key(old)
+  for (const unbound of ["`", "0", "7", "8", "9"]) key(unbound)
   assert.equal(inputs.length, 0)
   lock()
   key("R", "down")

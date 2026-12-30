@@ -16,6 +16,9 @@ import {
   type Score,
 } from "../../../shared/battle.js"
 import { bossZone } from "../../../shared/bosses.js"
+import { isBoat } from "../../../shared/driving.js"
+import { buffInfo } from "../../../shared/economy.js"
+import { ItemIcon, itemName, Wallet } from "./ItemIcon.js"
 import { channelMs, drawMs, hasMini, type RuneBuff } from "../../../shared/runes.js"
 import type { bindGame, GameOverlay } from "../input/bindings.js"
 import { secondFinger } from "../input/second-finger.js"
@@ -35,6 +38,7 @@ type Props = {
   scope: boolean
   scopedRifle: boolean
   power: RuneBuff | ""
+  coins: number
 }
 
 type Hit = Extract<BattleEvent, { kind: "hit" }> & { key: number }
@@ -150,6 +154,7 @@ export const BattleHud = memo(function BattleHud({
   scope,
   scopedRifle,
   power,
+  coins,
 }: Props) {
   const [rows, setRows] = useState<Score[]>([])
   const [hp, setHp] = useState(maxHealth)
@@ -160,6 +165,9 @@ export const BattleHud = memo(function BattleHud({
   const [healing, setHealing] = useState(false)
   const [recalling, setRecalling] = useState(0)
   const [weapon, setWeapon] = useState(0)
+  const [heldItem, setHeldItem] = useState("")
+  const [boatRod, setBoatRod] = useState(false)
+  const [foodEffect, setFoodEffect] = useState("")
   const [throwing, setThrowing] = useState(false)
   const [charged, setCharged] = useState(false)
   const [onFoot, setOnFoot] = useState(true)
@@ -234,6 +242,10 @@ export const BattleHud = memo(function BattleHud({
       seated = aboard
       stunned = me.stunned
       setWeapon(me.weapon)
+      setHeldItem(me.held)
+      const vessel = me.car && room.state.cars.get(me.car)
+      setBoatRod(!!vessel && isBoat(vessel) && me.held === "rod" && !me.stunned)
+      setFoodEffect(me.foodBuff ? buffInfo[me.foodBuff].name + " · " + Math.ceil(me.foodBuffMs / 1000) + "s" : "")
       setInZone(!!bossZone(me))
       setOnFoot(!aboard && !me.climbing && !stunned)
       if (respawned || arrived || stunned || me.weapon !== 6) setThrowing(false)
@@ -296,7 +308,7 @@ export const BattleHud = memo(function BattleHud({
   const charge = chargeMs + "ms"
   const sniper = weapon === 3 && power === "sharpshooter"
   const breakthrough = runes && hasMini(runes, "brute")
-  const name = sniper ? "Sniper" : weaponNames[weapon]
+  const name = heldItem ? itemName(heldItem) : sniper ? "Sniper" : weaponNames[weapon]
   const label =
     weapon === 6
       ? charged
@@ -355,6 +367,10 @@ export const BattleHud = memo(function BattleHud({
             {!overlay && runes && (
               <RuneHud view={runes} rifle={weapon === 3} open={() => controls.current?.menu(true, "runes")} />
             )}
+            <div className="traveler-balance">
+              <Wallet coins={coins} />
+              {foodEffect && <span>{foodEffect}</span>}
+            </div>
             <div className="hp-value">
               {healing && (
                 <span className="heal-label" role="status">
@@ -372,7 +388,7 @@ export const BattleHud = memo(function BattleHud({
                   onPointerUp={secondFinger}
                   onClick={() => controls.current?.openWheel()}
                 >
-                  <kbd>R</kbd> {name}
+                  <kbd>R</kbd> {heldItem === "rod" ? "Rod" : heldItem ? "Fish" : name}
                 </button>
               )}
             </div>
@@ -443,18 +459,18 @@ export const BattleHud = memo(function BattleHud({
               )}
             </div>
           )}
-          {!overlay && onFoot && !scope && (
+          {!overlay && (onFoot || boatRod) && !scope && (
             <button
               className="touch-fire"
               tabIndex={-1}
-              aria-label={"Attack with " + name}
+              aria-label={heldItem === "rod" ? "Cast or reel" : heldItem ? "Hold to eat " + name : "Attack with " + name}
               onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId)
                 controls.current?.fire(true)
               }}
               onLostPointerCapture={() => controls.current?.fire(false)}
             >
-              <Crosshair size={23} />
+              {heldItem ? <ItemIcon item={heldItem} /> : <Crosshair size={23} />}
             </button>
           )}
           {!overlay && (casting || recalling > 0 || destroyed || message) && (

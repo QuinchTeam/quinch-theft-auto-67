@@ -11,6 +11,7 @@ import { areaBeds, bedGains, type Area, type Cue } from "./catalog.js"
 import { playAction } from "./combat.js"
 import { contact, type Contact } from "./contacts.js"
 import { EncounterSounds } from "./encounter.js"
+import { FishingSounds } from "./fishing.js"
 import { Mixer } from "./mixer.js"
 import type { Mix } from "./settings.js"
 import { PlayerSounds } from "./status.js"
@@ -42,6 +43,7 @@ export function gameAudio(room: WorldConnection, mixer: Mixer) {
   const district = new District()
   const status = new PlayerSounds(play)
   const encounter = new EncounterSounds(play)
+  const fishing = new FishingSounds(mixer)
   const transport = new TransportSounds(mixer)
   const world = new WorldSounds(mixer)
   const id = room.sessionId
@@ -93,6 +95,7 @@ export function gameAudio(room: WorldConnection, mixer: Mixer) {
       const underwater = me.dive > 0.38
       mixer.environment(speaking, underwater)
       status.update(me, floor, now)
+      fishing.update(me, now)
       transport.update(me, state, now)
       const boss = encounter.update(state, id, me, now)
       if (boss) {

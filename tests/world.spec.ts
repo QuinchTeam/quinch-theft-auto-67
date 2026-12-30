@@ -322,6 +322,7 @@ test("the island map marks four boss zones and a player can attack the Windmill 
     await page.keyboard.press("m")
     const pin = page.getByLabel("Pin an island destination")
     await expect(pin.locator("optgroup[label='World bosses'] option")).toHaveCount(4)
+    await expect(pin.locator('option[value="Windmill Ogre"]')).toContainText("250 Quinch Coins")
     await pin.selectOption("Maiden of Burnham")
     await page.keyboard.press("Escape")
     await expect(page.locator(".pinned")).toContainText("Maiden of Burnham")

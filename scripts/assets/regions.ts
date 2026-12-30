@@ -3,6 +3,7 @@ import type { Detail } from "../../client/src/rendering/lod.js"
 import { estateGeometry } from "../../client/src/world/districts/bgc/estates.js"
 import { provinceSites } from "../../client/src/world/districts/province/district.js"
 import { palawanSites } from "../../client/src/world/districts/palawan/district.js"
+import { stationSites } from "../../client/src/world/districts/stations.js"
 import type { RegionalSite } from "../../client/src/world/sites.js"
 import { tileGeometry, waterfrontTiles } from "../../client/src/world/districts/waterfront/district.js"
 import { estates } from "../../shared/bgc/estates.js"
@@ -12,6 +13,7 @@ import { checkMesh } from "./mesh.js"
 const budgets = {
   Province: { near: 15_000, middle: 4_600, far: 800 },
   Palawan: { near: 18_000, middle: 6_000, far: 1_700 },
+  Stations: { near: 1_600, middle: 300, far: 0 },
   Waterfront: { near: 14_000, middle: 8_500, far: 1_600 },
   "Skyline Hills": { near: 20_000, middle: 7_400, far: 1_900 },
 }
@@ -65,6 +67,7 @@ export function auditRegions() {
   return [
     auditGroup("Province", provinceSites),
     auditGroup("Palawan", palawanSites),
+    auditGroup("Stations", stationSites),
     auditGroup("Waterfront", waterfrontTiles.map(waterfrontSite)),
     auditGroup(
       "Skyline Hills",

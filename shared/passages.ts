@@ -25,6 +25,7 @@ import { seaStacks, stackSolids } from "./palawan/karst.js"
 import { jettySolids } from "./palawan/landing.js"
 import { resortSolids } from "./palawan/resort.js"
 import { passSolids } from "./palawan/kayangan.js"
+import { stationSolids } from "./stations.js"
 
 export type Platform = Rectangle & { y: number }
 export type Structure = Solid & { place: Place }
@@ -111,6 +112,7 @@ for (const body of fishingSolids) register(body)
 for (const body of adornmentSolids) register(body)
 for (const body of utilitySolids) register(body)
 for (const body of basaltSolids) register(body)
+for (const body of stationSolids) register(body)
 for (const b of carabaos) register({ ...b, bottom: -Infinity, y: b.y + 1.45 })
 
 exterior("veranda", 0, -4.3, veranda.width, veranda.depth, 4.32, 4.02)

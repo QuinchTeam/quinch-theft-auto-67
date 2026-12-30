@@ -21,7 +21,8 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 
 ## Playing together
 
-- Press **I** or tap [**Inventory**](docs/screenshots/mobile-inventory.webp) for 36 empty item slots, your character, runes, weapon wheel and map. Select a tab or use **I**, **K**, **E**, **R** or **M**. Closing the menu discards unapplied changes. **Esc** during play opens the [game menu](docs/screenshots/game-menu.webp).
+- Press **I** or tap [**Inventory**](docs/screenshots/mobile-inventory.webp) for consumables, permanent gear and the fish encyclopedia. Choose an item and press **1–6** to assign it. During play, press the number or click the slot to equip it. **K**, **E**, **R** and **M** open your character, runes, weapon wheel and map. **Esc** opens the [game menu](docs/screenshots/game-menu.webp).
+- Try [fishing](docs/fishing.md) with the rod in slot **1**. Face the water, left-click to cast and click again when the float dips. Hold left-click with a fish in hand to eat it. Press **H** at a fire or stove to cook, at a fishery to sell raw fish, or at a casino to play Lucky 777 and baccarat with Quinch Coins.
 - Open the [map](docs/map.md) with **M** or tap the minimap. Select a region or zoom with the wheel, a pinch or **+** and **−**. Drag or use the arrow keys to pan. Select a destination to pin it. **Home** on the map restores the island view.
 - Your [account settings](docs/persistence.md) include equipment, skins, runes, High Street stamps, game audio, camera distance, scope magnification and your named map pin. On your first visit after the update, use the browser where you last played to import any older settings.
 - The minimap shows [island time](docs/daylight.md) in AM and PM. Everyone shares one 20-minute day. Look east at **6 AM** for sunrise and west at **6 PM** for sunset.
@@ -29,7 +30,7 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - Press **R** to open the [weapon wheel](docs/weapons.md). Choose fists, bow, sword, AK-47, wand, Claymore or Bomb while moving with **WASD** and sprinting with **Shift**. Hold **R**, flick toward a weapon and release to switch quickly.
 - Press **E** to choose [runes](docs/runes.md). Pick a mini rune, its matching super, then a mini from another path. Your character stops while you choose. Use **G** for the campfire, elevators, rides and viewing stations.
 - Right-click to dash with **Breakthrough** or toggle the **Deadeye** sniper scope. With both equipped, **Shift + right-click** dashes while using the sniper. Left-click attacks.
-- Pin one of the [four world bosses](docs/bosses.md) on **M**. Enter the red ring to join a fight. Everyone shares each boss’s health and ten-minute respawn timer.
+- Pin one of the [four world bosses](docs/bosses.md) on **M**. Enter the red ring to join a fight. Everyone shares each boss’s health and ten-minute respawn timer. The final blow pays **175–400 Quinch Coins**.
 - Your base health is **750 HP** and you recover **0.5 HP per second** before rune bonuses. Press **Tab** for the full [leaderboard and combat rules](docs/battle.md).
 - Hold **V** for three seconds to set a [spawn beacon](docs/battle.md#set-a-spawn-point). It heals you at **250 HP per second** within six metres. Press **B** on foot to return. Avoid damage for **1.5 seconds** to complete the teleport.
 - Press **Enter** to chat with everyone on the island. Press it again to send, or leave the field empty to close. **Esc** cancels a draft. Hold **Alt** to release the pointer and scroll the top-right feed. On touchscreens, tap **Chat**.
@@ -59,7 +60,7 @@ Run `pnpm trees` for placement counts, triangle counts and texture sizes. The [t
 ## Screenshots
 
 <p align="center">
-  <a href="docs/screenshots/inventory.webp"><img src="docs/screenshots/inventory.webp" alt="Inventory with Shabu, 36 empty slots, equipped sniper, runes and stamp count" width="49%"></a>
+  <a href="docs/screenshots/inventory.webp"><img src="docs/screenshots/inventory.webp" alt="Inventory with Shabu, Quinch Coins, fish and a six-slot hotbar" width="49%"></a>
   <a href="docs/map.md"><img src="docs/screenshots/island-map.webp" alt="Island overview with seven selectable regions" width="49%"></a>
   <br>
   <a href="docs/daylight.md"><img src="docs/screenshots/west-coast-sunset.webp" alt="Orange and violet clouds over the west coast at 5:33 PM" width="49%"></a>

@@ -2,6 +2,8 @@
 
 Open **M** and choose **Find the nearest speedboat** or **Find the nearest kayak**. Close the map and follow the pin. A floating key marks an empty boat. The pin clears when you board.
 
+Both drivers and passengers can [fish](fishing.md) from a stopped boat. Let the hull come to rest and release the steering controls. Equip the rod, aim over the water and cast. Moving the boat pulls in your line. The expanded chart extends well past the coast into deep ocean.
+
 | Boat | Seats | Top speed | Where to find one |
 | --- | --- | --- | --- |
 | Speedboat | Driver and three passengers | 90 km/h | Blue keys along mainland and Palawan shores, including Pantalan Pier, Baguio Landing and Pangulasian Pier |

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 
 import { Check, Mars, Play, RotateCw, ScanFace, UserRound, Venus } from "lucide-react"
 import { characters, skins, type Character, type Skin } from "../../../shared/characters.js"
 import { characterPreview } from "../characters/preview.js"
+import { PixelIcon } from "./PixelIcon.js"
 import "./character-menu.css"
 
 type Props = {
@@ -86,6 +87,7 @@ export function CharacterMenu({
   const cards = useRef<(HTMLButtonElement | null)[]>([])
   useEffect(() => {
     const stage = (preview.current ??= characterPreview())
+    if (!stage) return
     stage.open(
       container.current!,
       cards.current.map((card) => card!),
@@ -138,6 +140,7 @@ export function CharacterMenu({
                 onClick={() => onChoose(name, outfits[name])}
               >
                 <Mountains />
+                <PixelIcon name="characters" />
                 {(current || changed) && (
                   <span className="current-character">
                     {current ? <Check /> : <Play />} {current ? "Current" : "Play"}

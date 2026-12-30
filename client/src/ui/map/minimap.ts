@@ -20,7 +20,7 @@ import { paintBosses, pickBoss } from "./boss-map.js"
 import { byTheBay, floorNames, mallDestinations, mallEntry, mallLevel } from "./mall-directory.js"
 import { mallOverlay } from "./mall-overlay.js"
 import { manilaPins } from "./manila-map.js"
-import { accessStops, placesByName, vehiclePins } from "./map-destinations.js"
+import { accessStops, placesByName, stationStops, vehiclePins } from "./map-destinations.js"
 import { mapBrush, mapTerrain } from "./map-terrain.js"
 import { islandMap, showsMall } from "./map-view.js"
 import { sailingPins, shorePins } from "./palawan-map.js"
@@ -37,6 +37,14 @@ const ink = "#123634",
 const localRadius = 116
 const centre = islandMap
 const extent = islandMap.radius
+const serviceIcons = {
+  fishery: { tint: "#89f8e5", path: "M-11-6L-5-2Q3-11 12 0Q3 11-5 2L-11 6ZM5-2V1H8V-2Z" },
+  casino: { tint: "#ffcded", path: "M-8-10H8V-6L0 10H-5L3-6H-8Z" },
+  fire: { tint: "#ffb972", path: "M0-11L6-4V-7L10-1V5L5 10H2L4 5L0 0L-4 5L-2 10H-5L-10 5V-3L-6 0Z" },
+}
+const services = new Map(stationStops.map((point) => [
+  point.name, { point, name: point.name, ...serviceIcons[point.kind] },
+]))
 const sites = [
   {
     point: { x: 0, z: 0 },
@@ -177,7 +185,7 @@ export function pickIsland(u: number, v: number) {
 }
 
 const icons = new Map<string, Path2D>()
-function symbol(ctx: CanvasRenderingContext2D, site: { name: string; path: string }, x: number, y: number) {
+function symbol(ctx: CanvasRenderingContext2D, site: { name: string; path: string; tint?: string }, x: number, y: number) {
   ctx.save()
   ctx.translate(x, y)
   ctx.lineJoin = "round"
@@ -188,7 +196,7 @@ function symbol(ctx: CanvasRenderingContext2D, site: { name: string; path: strin
   ctx.strokeStyle = paper
   ctx.lineWidth = 2.5
   ctx.stroke()
-  ctx.fillStyle = site.name === "Camp" ? "#ffae4a" : paper
+  ctx.fillStyle = site.tint ?? (site.name === "Camp" ? "#ffae4a" : paper)
   if (!icons.has(site.path)) icons.set(site.path, new Path2D(site.path))
   ctx.fill(icons.get(site.path)!, "evenodd")
   ctx.restore()
@@ -221,6 +229,11 @@ function drawChart(
   c.stroke()
   for (const { destination, x, y } of chart.markers) {
     if (destination.kind === "boss") continue
+    const service = services.get(destination.name)
+    if (service) {
+      symbol(c, service, 2 * x, 2 * y)
+      continue
+    }
     const size = destination.kind === "landmark" ? 7 : 5
     c.fillStyle = "#091923"
     c.fillRect(2 * x - size - 2, 2 * y - size - 2, size * 2 + 4, size * 2 + 4)
@@ -355,6 +368,11 @@ export function createMap(
       for (const site of nearbySites) {
         const x = px(site.point.x),
           y = py(site.point.z)
+        if (x > -16 && y > -16 && x < width + 16 && y < height + 16) symbol(ctx, site, x, y)
+      }
+      for (const site of services.values()) {
+        if (site.point.floor !== undefined && site.point.floor !== here) continue
+        const x = px(site.point.x), y = py(site.point.z)
         if (x > -16 && y > -16 && x < width + 16 && y < height + 16) symbol(ctx, site, x, y)
       }
     }

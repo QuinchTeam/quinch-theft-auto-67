@@ -8,6 +8,7 @@ import { createDatabase } from "../server/database.js"
 import { readPreferences } from "../server/preferences.js"
 import { createStore } from "../server/store.js"
 import { PLAYER_LIMIT } from "../shared/world-info.js"
+import { newInventory } from "../shared/economy.js"
 import { checkWorker } from "./hosted.js"
 
 test("Prisma stores the world on an empty PostgreSQL server without Supabase", async (t) => {
@@ -128,7 +129,13 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
       assert.equal(await store.loadFire(), false)
 
       const third = randomUUID()
-      const copied = readPreferences({ weapon: 6, character: "Deniel", destination: "Pantalan Pier" })
+      const copied = readPreferences({
+        weapon: 6, character: "Deniel", destination: "Pantalan Pier",
+        inventory: {
+          ...newInventory(), coins: 213, discovered: ["carp", "marlin"], stacks: [{ item: "raw:carp", count: 64 }],
+          slots: ["rod", "weapon:3", "weapon:2", "weapon:0", "", "raw:carp"],
+        },
+      })
       await store.saveTravelers([{ userId: third, position: next, preferences: copied }])
       await assert.rejects(db.traveler.update({ where: { userId: third }, data: { preferences: [] } }))
       execFileSync("docker", ["exec", id, "createdb", "-U", "postgres", "destination"])

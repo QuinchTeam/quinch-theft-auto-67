@@ -9,6 +9,7 @@ import { bossSpecs, bossZone, type BossKind } from "../shared/bosses.js"
 import { isBoat } from "../shared/driving.js"
 import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
+import { Economy } from "./economy.js"
 import { equipRunes } from "./runes.js"
 import { restorePreferences, updateControls, updateLoadout, type JoinOptions, type StoredPreferences } from "./preferences.js"
 import { Battle } from "./battle.js"
@@ -53,6 +54,7 @@ export function worldRoom(
         timers[kind] = until
         persistTimers?.({ ...timers })
         const player = this.state.players.get(id)
+        this.sessions.get(id)?.economy?.reward(kind)
         if (player) post(this.state, player.name, "boss", bossSpecs[kind].name)
       },
     })
@@ -60,6 +62,7 @@ export function worldRoom(
       this.state,
       (id, event) => this.clients.find((c) => c.sessionId === id)?.send("battle", event),
       (session, point, reason) => {
+        this.sessions.get(session)?.economy?.cancel()
         if (reason === "recall") this.simulation.recall(session)
         else this.simulation.respawn(session)
         // A hit can resolve in the input handler between simulation ticks.
@@ -103,6 +106,16 @@ export function worldRoom(
         const data = message as Record<string, unknown>
         if (data.life !== controlVersion(player)) return
         this.loading.delete(sessionId)
+        const session = this.sessions.get(sessionId)
+        if (session?.economy?.input(data, this.clock.elapsedTime)) {
+          if (player.activity) this.battle.summon(sessionId, "cancel", this.clock.elapsedTime)
+          if (data.action === "select" || data.action === "cook") {
+            this.simulation.input(sessionId, { action: "cancelAttack" })
+            this.changePreferences(sessionId, (saved) => updateLoadout(saved, player))
+          }
+          if (data.action !== "up") session.active(this.clock.elapsedTime)
+          return
+        }
         if (data.action === "summon") this.battle.summon(sessionId, data.phase, this.clock.elapsedTime)
         else if (data.action === "recall") this.battle.recall(sessionId, this.clock.elapsedTime)
         else {
@@ -164,6 +177,7 @@ export function worldRoom(
           return client.send("battle", { kind: "message", text })
         }
         this.simulation.input(sessionId, { action: "stop" })
+        this.sessions.get(sessionId)?.economy?.cancel()
         this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
         const { mini, superRune, extra } = player
         this.changePreferences(sessionId, (saved) => updateLoadout(saved, player))
@@ -197,6 +211,7 @@ export function worldRoom(
         this.encounters.step(Math.min(ms, 100), now)
         for (const [session, p] of this.state.players) {
           const presence = this.sessions.get(session)
+          presence?.economy?.step(this.clock.elapsedTime)
           // Riding as a passenger and bobbing at anchor are both passive.
           const vehicle = p.car ? this.state.cars.get(p.car) : undefined
           const moving = vehicle
@@ -274,6 +289,11 @@ export function worldRoom(
         equipRunes(player, runes)
         session.observe(player, this.clock.elapsedTime)
         session.save = { position: { x: player.x, z: player.z, floorY: feet(player) }, beacon, preferences }
+        session.economy = new Economy(player, this.state, preferences.inventory, (event) => {
+          const { inventory } = event
+          if (inventory) this.changePreferences(client.sessionId, (saved) => ({ ...saved, inventory }))
+          client.send("economy", event)
+        })
         if (stored !== preferences) this.changed.set(id, session.save)
         // Colyseus queues this private response behind the initial state. Audio,
         // personal pins and other characters' outfits never enter the broadcast.

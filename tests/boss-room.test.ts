@@ -9,6 +9,8 @@ import { worldRoom, type BossTimers } from "../server/room.js"
 import type { WorldState } from "../server/state.js"
 import type { BattleEvent } from "../shared/battle.js"
 import { bossCooldownMs, bossSpecs, type BossEffect } from "../shared/bosses.js"
+import { bossRewards, type EconomyUpdate } from "../shared/economy.js"
+import type { TravelerSave } from "../server/store.js"
 
 async function until(check: () => boolean) {
   for (let i = 0; i < 250; i++) {
@@ -27,6 +29,7 @@ test("real sockets share aggro, damage, victory and the respawn deadline across 
   })
   const { x, z, maxHealth } = bossSpecs.ogre
   const writes: BossTimers[] = []
+  const accounts = new Map<string, TravelerSave>()
   const World = worldRoom(
     {
       async loadFire() {
@@ -34,9 +37,11 @@ test("real sockets share aggro, damage, victory and the respawn deadline across 
       },
       async saveFire() {},
       async loadTraveler(id) {
-        return { position: { x: x + (id === "Tala" ? 8 : 0), z: z - 8, floorY: null } }
+        return accounts.get(id) ?? { position: { x: x + (id === "Tala" ? 8 : 0), z: z - 8, floorY: null } }
       },
-      async saveTravelers() {},
+      async saveTravelers(rows) {
+        for (const { userId, ...save } of rows) accounts.set(userId, save)
+      },
     },
     async (_, headers) => {
       const name = headers.get("x-test-name")!
@@ -56,12 +61,14 @@ test("real sockets share aggro, damage, victory and the respawn deadline across 
       const room = await client.join<WorldState>("world")
       const events: BattleEvent[] = []
       const effects: BossEffect[] = []
+      const economy: EconomyUpdate[] = []
       room.reconnection.enabled = false
       room.onMessage("battle", (event) => events.push(event))
       room.onMessage("boss", (event) => effects.push(event))
+      room.onMessage("economy", (event) => economy.push(event))
       room.onMessage("effect", () => {})
       await until(() => Boolean(room.state?.players?.has(room.sessionId) && room.state?.bosses?.size === 4))
-      return { room, events, effects, boss: () => room.state.bosses.get("ogre")! }
+      return { room, events, effects, economy, boss: () => room.state.bosses.get("ogre")! }
     }
     const seat = await matchMaker.createRoom("world", {})
     const world = matchMaker.getLocalRoomById(seat.roomId)
@@ -90,6 +97,8 @@ test("real sockets share aggro, damage, victory and the respawn deadline across 
     fire(2)
     await until(() => a.boss().move === "dead" && b.boss().move === "dead")
     assert.equal(writes.length, 1)
+    assert.deepEqual(a.economy.map((event) => event.inventory?.coins), [bossRewards.ogre])
+    assert.deepEqual(b.economy, [])
     const untilMs = writes[0].ogre!
     assert.ok(untilMs > start + bossCooldownMs - 500 && untilMs <= Date.now() + bossCooldownMs)
     for (const { room, effects, boss } of [a, b]) {
@@ -105,6 +114,8 @@ test("real sockets share aggro, damage, victory and the respawn deadline across 
     await a.room.leave()
     await b.room.leave()
     await until(() => !matchMaker.getLocalRoomById(seat.roomId))
+    assert.equal(accounts.get("Alon")?.preferences?.inventory?.coins, bossRewards.ogre)
+    assert.equal(accounts.get("Tala")?.preferences?.inventory?.coins ?? 0, 0)
     await matchMaker.createRoom("world", {})
     const c = await join("Bagong")
     assert.equal(c.boss().move, "dead")

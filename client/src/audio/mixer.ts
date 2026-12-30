@@ -1,5 +1,7 @@
 import { samples, type Cue } from "./catalog.js"
 import { SoundBuffers } from "./buffers.js"
+import { biteRate, biteSamples } from "./fishing.js"
+import type { Rarity } from "../../../shared/fish.js"
 import type { Bus, Mix } from "./settings.js"
 
 type Sound = { source: AudioBufferSourceNode; gain: GainNode; panner?: StereoPannerNode }
@@ -51,6 +53,8 @@ export class Mixer {
   private readonly filter: BiquadFilterNode
   private readonly layers = new Map<string, Layer>()
   private readonly active = new Set<Shot>()
+  private readonly biteBuffers = new Map<Rarity, AudioBuffer>()
+  private biteSource?: AudioBufferSourceNode
   private readonly takes = new Map<Cue, number>()
   private readonly recent = new Map<string, number>()
   private readonly lifetime = new AbortController()
@@ -104,6 +108,7 @@ export class Mixer {
     this.master.gain.cancelScheduledValues(this.ctx.currentTime)
     this.master.gain.value = 0
     for (const shot of this.active) shot.source.stop()
+    this.biteSource?.stop()
     if (this.ctx.state === "running") {
       // Mute and unmute can both arrive before the audio thread suspends.
       void this.ctx.suspend().then(() => {
@@ -145,6 +150,28 @@ export class Mixer {
   warm(...cues: Cue[]) {
     if (!this.ready || !this.mix.effects) return
     for (const cue of cues) void this.buffers.load("fx." + samples[cue][0])
+  }
+
+  bite(rarity: Rarity) {
+    if (!this.ready || !this.mix.effects) return
+    let buffer = this.biteBuffers.get(rarity)
+    if (!buffer) {
+      const samples = biteSamples(rarity)
+      buffer = this.ctx.createBuffer(1, samples.length, biteRate)
+      buffer.copyToChannel(samples, 0)
+      this.biteBuffers.set(rarity, buffer)
+    }
+    this.biteSource?.stop()
+    const source = this.ctx.createBufferSource()
+    this.biteSource = source
+    source.buffer = buffer
+    source.connect(this.buses.effects)
+    source.onended = () => {
+      source.disconnect()
+      if (this.biteSource === source) this.biteSource = undefined
+    }
+    this.duckUntil = this.ctx.currentTime + 0.52
+    source.start()
   }
 
   play: Play = (cue, level = 1, at, range, speed = 1) => {

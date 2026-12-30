@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react"
 import { characters, type Character, type Skin } from "../../../shared/characters.js"
+import type { EconomyAction, Inventory } from "../../../shared/economy.js"
 import { emptyRunes, readRunes, type RuneBuff, type RuneLoadout } from "../../../shared/runes.js"
 import { characterPreview } from "../characters/preview.js"
 import { inventoryKeys, type GameOverlay, type InventoryTab, type bindGame } from "../input/bindings.js"
@@ -31,6 +32,9 @@ type Props = {
   onSelect: () => void
   power: RuneBuff | ""
   stamps: number
+  inventory: Inventory
+  selected: string
+  onAction: (action: EconomyAction) => void
   children: ReactNode
 }
 
@@ -42,7 +46,7 @@ export function InventoryMenu({ overlay, ...props }: Props) {
     preview.current?.dispose()
     preview.current = null
   }, [])
-  if (!overlay || overlay === "menu" || overlay === "scores" || overlay === "weapons") return null
+  if (!overlay || overlay === "menu" || overlay === "scores" || overlay === "weapons" || overlay === "station") return null
   return <InventorySession {...props} tab={overlay} preview={preview} />
 }
 
@@ -52,7 +56,7 @@ function sameBuild(a: RuneLoadout, b: RuneLoadout) {
 
 // Keep unfinished choices across tabs. Closing the inventory discards drafts.
 function InventorySession({
-  tab, room, controls, character, skins, onChoose, onSelect, power, stamps, preview, children,
+  tab, room, controls, character, skins, onChoose, onSelect, power, stamps, preview, children, inventory, selected, onAction,
 }: Omit<Props, "overlay"> & { tab: InventoryTab; preview: Preview }) {
   // A player can reopen Inventory before their previous selection reaches
   // the next room patch. Only explicit edits override confirmed choices.
@@ -149,7 +153,10 @@ function InventorySession({
         key={tab}
       >
         {tab === "inventory" && (
-          <InventoryHome room={room} character={character} skins={skins} preview={preview} open={open} stamps={stamps} />
+          <InventoryHome
+            room={room} character={character} skins={skins} preview={preview} open={open} stamps={stamps}
+            inventory={inventory} selected={selected} onAction={onAction}
+          />
         )}
         {tab === "characters" && (
           <CharacterMenu

@@ -18,8 +18,11 @@ void main() {
   vec4 p = finalWorld * vec4(position, 1.);
   vRest = p.xyz - ${pixelOrigin};
   float breeze = sin(p.x * 1.35 + p.z * 0.9 - 2.8 * time) + 0.5 * cos(p.y * 2.2 - time * 4.);
-  p.x += color.a * 0.085 * breeze;
-  p.z += color.a * 0.044 * sin(p.z * 2.5 - time * 3.5);
+  // Positive weights bend in the breeze. Negative weights mark steady
+  // luminous paint, such as the stem of a fishing float after dark.
+  float wind = max(0., color.a);
+  p.x += wind * 0.085 * breeze;
+  p.z += wind * 0.044 * sin(p.z * 2.5 - time * 3.5);
   vPosition = p.xyz;
   vColor = color;
   vNormal = normalize(mat3(finalWorld) * normal);
@@ -79,6 +82,7 @@ export function painted(scene: Scene, kind: "character" | "stone", local = false
       col += vec3(.079,.119,.19)*rim*cycle.z;
       col += lamplight(vPosition)*(vColor.rgb+.04)*.76;
       col += firelight(vPosition) * (.25+.16*cycle.z);
+      col = mix(col,max(col,vColor.rgb),clamp(-vColor.a,0.,1.)*cycle.z);
       col = tintHit(col, rim);
     `
         : `

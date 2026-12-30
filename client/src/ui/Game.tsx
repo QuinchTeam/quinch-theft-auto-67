@@ -38,6 +38,7 @@ import type { GameAudio } from "../audio/index.js"
 import { saveMix, type Mix } from "../audio/settings.js"
 import { PauseMenu } from "./PauseMenu.js"
 import { InventoryMenu } from "./InventoryMenu.js"
+import { EconomyHud, useInventory } from "./EconomyHud.js"
 import { PixelIcon } from "./PixelIcon.js"
 import { LoadoutNotice } from "./LoadoutNotice.js"
 import type { PlayerPreferences, PreferencePatch } from "../../../shared/preferences.js"
@@ -127,6 +128,8 @@ export default function Game({ room, account, preferences, savePreferences, load
   const worldMap = useRef<WorldMapHandle | null>(null)
   const mapPosition = useRef<MapPosition | null>(null)
   const controls = useRef<ReturnType<typeof bindGame> | null>(null)
+  const pack = useInventory(room, preferences.inventory, controls)
+  const { bindings, resetStation } = pack
   const voice = useRef<ReturnType<typeof connectVoice> | null>(null)
   const audio = useRef<GameAudio | null>(null)
   const [mix, setMix] = useState(preferences.mix)
@@ -328,6 +331,7 @@ export default function Game({ room, account, preferences, savePreferences, load
         world,
         (page) => {
           audio.current?.play(page ? "ui.open" : "ui.close", 0.31)
+          if (page === "station") resetStation()
           setOverlay(page)
         },
         setDrawing,
@@ -340,6 +344,7 @@ export default function Game({ room, account, preferences, savePreferences, load
         setSniperZoom,
         toggleMic,
         { magnification: preferences.magnification, change: (magnification) => savePreferences({ magnification }) },
+        bindings,
       )
       onStage()
       // Audio downloads and decoder startup must never gate the first frame.
@@ -371,7 +376,7 @@ export default function Game({ room, account, preferences, savePreferences, load
       controls.current = null
       lifetime.abort()
     }
-  }, [room, onStage, onError, toggleMic, preferences, savePreferences])
+  }, [room, onStage, onError, toggleMic, preferences, savePreferences, bindings, resetStation])
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -479,8 +484,13 @@ export default function Game({ room, account, preferences, savePreferences, load
         scope={scope}
         scopedRifle={sniperZoom > 0}
         power={power}
+        coins={pack.inventory.coins}
       />
       <BossHud room={room} />
+      <EconomyHud
+        room={room} pack={pack} controls={controls} overlay={overlay} audio={audio}
+        hidden={scope || !!sniperZoom || stunned || chat === "write"} sniper={power === "sharpshooter"}
+      />
       {overlay === "weapons" && wheel && <WeaponWheel controls={controls} state={wheel} power={power} />}
       <InventoryMenu
         room={room}
@@ -490,6 +500,9 @@ export default function Game({ room, account, preferences, savePreferences, load
         skins={skinsByCharacter}
         onChoose={chooseCharacter}
         onSelect={() => audio.current?.play("rune.choose", 0.39)}
+        inventory={pack.inventory}
+        selected={pack.selected}
+        onAction={pack.onAction}
         power={power}
         stamps={stamps}
       >
@@ -497,7 +510,7 @@ export default function Game({ room, account, preferences, savePreferences, load
           <WorldMap ref={worldMap} lastPosition={mapPosition} room={room} destination={destination} onPin={pin} stamps={stamps} />
         )}
       </InventoryMenu>
-      <LoadoutNotice room={room} hidden={!!overlay || !!earned || stunned} />
+      <LoadoutNotice room={room} hidden={!!overlay || !!earned || !!pack.toast || stunned} />
       {!overlay && !stunned && (
         <>
           {scope && use?.key === "lens" && <div className="scope" aria-label="Telescope" />}

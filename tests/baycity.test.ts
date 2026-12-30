@@ -107,7 +107,10 @@ test("the old shore and real-precision swim saves resume in playable space", () 
     assert.ok(Math.hypot(p.x - old.x, p.z - old.z) <= 2)
     assert.ok(canStep(p.x, p.z, footing(p.x, p.z, undefined, p.floorY ?? undefined)))
   }
-  const limit = { x: -1864.72216796875, z: -598.9352416992188, floorY: -15 }
+  const formerLimit = { x: -1864.72216796875, z: -598.9352416992188, floorY: -15 }
+  assert.deepEqual(restorePosition(formerLimit), formerLimit)
+  const edge = swimBoundary(-1.89)
+  const limit = { x: Math.fround(edge.x), z: Math.fround(edge.z), floorY: -15 }
   assert.ok(!insideWorld(limit.x, limit.z))
   const p = restorePosition(limit)
   assert.ok(p && insideWorld(p.x, p.z) && Math.hypot(p.x - limit.x, p.z - limit.z) < 0.011)

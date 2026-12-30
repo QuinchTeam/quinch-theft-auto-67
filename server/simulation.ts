@@ -323,7 +323,7 @@ export class Simulation {
         } else c.airJumped = false
         const sprint = c.sprint && c.stance === "stand" && !!(c.direction.x || c.direction.z)
         c.sprintLeap = sprint
-        c.vy = sprint ? 8.35 : 7.5
+        c.vy = (sprint ? 8.35 : 7.5) * (p.foodBuff === "leap" ? Math.sqrt(1.5) : 1)
         if (sprint) {
           const pace = speedFactor("stand", true) * moveMultiplier(p) * 1.06
           c.velocity.x = c.direction.x * pace
@@ -626,6 +626,7 @@ export class Simulation {
     const pace =
       speedFactor(submerged ? "stand" : c.stance, c.sprint) *
       moveMultiplier(p) *
+      (p.activity === "eating" ? 0.35 : 1) *
       (p.weapon === 3 && p.aiming ? BULLET_PACE : 1) *
       (c.stance === "stand" && !c.sprint
         ? 0.6 + 0.4 * Math.min(1, Math.max(0, c.movingTime - 0.34) / 0.64)

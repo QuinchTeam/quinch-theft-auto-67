@@ -19,6 +19,8 @@ import {
   type Strike,
 } from "../../../shared/actions.js"
 import { bladeTip, weapons } from "./weapons.js"
+import { createTackle } from "./tackle.js"
+import { fishing, foodGrip, rodGrip, seatBearing, type ItemPose } from "../animation/fishing.js"
 import { damp, facing, mix, pulse, Spring, stepCycle, turn } from "../animation/motion.js"
 import { boxing, swordForm } from "../animation/combat-motion.js"
 import { aimBomb, aimRifle, aimWand, braceClaymore } from "../animation/ranged-motion.js"
@@ -32,7 +34,7 @@ import { SwimStroke, type SwimContact } from "../animation/swimming.js"
 type PoseState = Pick<
   Player,
   "character" | "stance" | "sprint" | "jump" | "lift" | "climbing" | "weapon" | "aiming" | "yaw" | "pitch"
-> & {
+> & ItemPose & {
   skin?: Skin
   superRune?: Player["superRune"]
   buff?: Player["buff"]
@@ -67,6 +69,7 @@ export function createTraveler(
   }
   const [bowHand, swordHand] = rig.sides.map((l) => l.arm.end.node)
   const gear = weapons(material, bowHand, swordHand, rig.torso, rig.hips.node)
+  const tackle = createTackle(material, swordHand, root)
   const { blade, greatsword, bomb, stave, string, sheath, bag, staff } = gear
   let gun = gear.firearm(false)
   const up = Vector3.Up()
@@ -199,13 +202,17 @@ export function createTraveler(
   function sit(
     time: number,
     dt: number,
-    { character, skin }: Pick<Player, "character" | "skin">,
+    p: Pick<Player, "character" | "skin"> & ItemPose,
     x: number,
     z: number,
     grip?: number | "reins" | "rail" | PaddleStroke,
     lift = 0,
   ) {
+    const { character, skin } = p
     changeOutfit(character, skin)
+    const casting = lift !== 0 && fishing(p)
+    const bearing = casting ? seatBearing(p, root.rotation.y) : 0
+    tackle.show(p, time, casting)
     blade.isVisible = sheath.isVisible = stave.isVisible = string.isVisible = false
     gear.nock(false)
     greatsword.isVisible = bomb.isVisible = false
@@ -229,8 +236,13 @@ export function createTraveler(
     rig.hips.rotate(null, 0, 0, 0)
     body.rotation.set(mounted ? 0.092 : driving ? 0.019 : -0.09, turn * 0.1, -turn * 0.12)
     if (paddle) body.rotation.set(0.074 + 0.07 * paddle.yaw ** 2, paddle.yaw * 0.54, paddle.roll * 0.12)
+    if (casting) body.rotation.set(0.115, Math.max(-1.06, Math.min(1.06, bearing)), 0)
     rig.bendSpine(body.rotation)
-    rig.look(-body.rotation.x, driving ? turn * 0.72 : 0.14 * Math.sin(time * 0.87 + x), 0, dt)
+    if (casting) {
+      rig.look(0.052, Math.max(-0.59, Math.min(0.59, bearing - body.rotation.y)), 0, dt)
+      rodGrip(wrists, leftTurn, rightTurn, body.position.y, appearance.fit.clearance, time,
+        time - tackle.castAt, time - tackle.biteAt, bearing)
+    } else rig.look(-body.rotation.x, driving ? turn * 0.72 : 0.14 * Math.sin(time * 0.87 + x), 0, dt)
     features.gaze.scaling.y = 1 - 0.93 * Math.max(0, 1 - Math.abs(((time + x) % 4.7) - 2.55) / 0.085)
     for (const { side, leg, hem, collar, arm, fist, palm } of appearance.limbs) {
       if (mounted) leg.solve(goal.set(side * 0.416, -0.197, 0.217), pole.set(side * 0.95, 0.38, 0.92), dt)
@@ -241,7 +253,8 @@ export function createTraveler(
       hem.rotate(rig.hips, character === "Camie" ? -1.43 : 0, 0, 0)
       collar.node.position.x = collar.bind.x + side * appearance.fit.shoulder
       collar.rotate(rig.chest, 0, -side * 0.1, 0)
-      if (driving) {
+      if (casting) goal.copyFrom(wrists[side > 0 ? 1 : 0])
+      else if (driving) {
         const a = side * 1.13 + turn * 1.65
         goal.set(Math.sin(a) * 0.169, 0.896 + Math.cos(a) * 0.159, 0.478)
       } else if (paddle) {
@@ -258,9 +271,9 @@ export function createTraveler(
       arm.solve(goal, pole.set(side * 0.35, -1, -0.39), dt, rig.chest)
       Quaternion.FromEulerAnglesToRef(grip !== undefined ? 0 : -1.69, -side * 0.22, 0, palmTurn)
       if (paddle) Quaternion.FromEulerAnglesToRef(-0.43, paddle.yaw, paddle.roll, palmTurn)
-      arm.point(palmTurn)
-      fist.isVisible = grip !== undefined
-      palm.isVisible = grip === undefined
+      arm.point(casting ? side > 0 ? rightTurn : leftTurn : palmTurn)
+      fist.isVisible = casting || grip !== undefined
+      palm.isVisible = !fist.isVisible
     }
     appearance.follow?.(time, dt, 0, 0, 0, 0, 0, 0, 0)
   }
@@ -380,6 +393,12 @@ export function createTraveler(
     const crouch = lowered - crawl
     const upright = 1 - crawl
     const run = air * airRun
+    const carryItem = !p.weapon && !p.climbing && !p.stunned && swim < 0.55 && crawl < 0.5
+    if (equipped !== undefined && tackle.item !== (carryItem ? p.held ?? "" : "")) changeGrip(time - dt, 0.16)
+    tackle.show(p, time, carryItem)
+    const holdingRod = tackle.item === "rod"
+    const casting = holdingRod && fishing(p)
+    const eating = !!tackle.item && p.activity === "eating"
     // An effect can reach the client before the equip snapshot in the same tick.
     // Cancel on switching away, never while waiting for the new weapon to arrive.
     const hasClaymore = p.weapon === 5 && !p.climbing
@@ -392,6 +411,7 @@ export function createTraveler(
     if (
       p.climbing ||
       p.stunned ||
+      tackle.item ||
       (equipped === strikeWeapon && p.weapon !== equipped) ||
       (attack === "whirl" && !spinning && !awaitingSpin)
     ) {
@@ -562,7 +582,7 @@ export function createTraveler(
     const rest = (1 - stride) * low * (1 - guard) * (1 - Math.max(bowPose, aim))
     // Quinch and Deniel breathe at rest with the feet even and arms down.
     const idle = straight && !action ? rest * lowered : rest
-    const relaxed = !straight && !p.weapon && !action ? idle * (1 - lowered) * (1 - climbing) : 0
+    const relaxed = !straight && !p.weapon && !tackle.item && !action ? idle * (1 - lowered) * (1 - climbing) : 0
     const shift = Math.sin(time * 1.07 + 0.42 * breath) * idle
     body.position.set(
       (0.052 - 0.023 * pace + 0.025 * crouch) * balance -
@@ -629,6 +649,10 @@ export function createTraveler(
     body.rotation.x = mix(body.rotation.x, 0.23, climbing)
     body.rotation.y = mix(body.rotation.y, 0.16 * climbCycle, climbing)
     body.rotation.z = mix(body.rotation.z, 0.07 * climbCycle, climbing)
+    if (casting) {
+      body.rotation.x += p.activity === "bite" ? 0.16 : 0.085
+      body.rotation.y -= 0.119
+    }
     if (stroke) {
       body.position.y += stroke.rise * swim
       // Roll about the long axis through the hips. Rotating around the rig's
@@ -675,7 +699,7 @@ export function createTraveler(
         0.117 * crouch +
         0.078 * crawl +
         0.101 * spin +
-        (0.054 * guard + 0.071 * bowPose) * footwork
+        (0.054 * guard + 0.071 * bowPose + (casting ? 0.073 : 0)) * footwork
       // Side steps widen first and gather second, without crossing the feet.
       const x = s * width + lateralTravel * (s * lateralTravel > 0 ? 0.77 : 0.25)
       const z =
@@ -795,7 +819,8 @@ export function createTraveler(
         0.68 * (bowPose * pitch + aim * sightPitch) +
         0.022 * highPoint -
         0.28 * climbUp * climbing +
-        (camie ? -0.03 : 0.123) * greeting,
+        (camie ? -0.03 : 0.123) * greeting +
+        (casting ? 0.083 : eating ? 0.16 + 0.052 * Math.sin((time - tackle.eatAt) * 17) : 0),
       -body.rotation.y * (0.7 + 0.2 * Math.max(bowPose, aim)) +
         0.77 * swim * (stroke?.inhale ?? 0) +
         0.08 * turnLean +
@@ -1101,10 +1126,16 @@ export function createTraveler(
       else if (gunReady) aimRifle(grip, sniping)
       else aimWand(grip)
     }
+    if (holdingRod)
+      rodGrip(wrists, leftTurn, rightTurn, body.position.y, fit.clearance, time, time - tackle.castAt, time - tackle.biteAt)
+    else if (tackle.item)
+      foodGrip(right, rightTurn, body.position.y, rig.crown.position, fit.clearance, time, time - tackle.eatAt)
     for (let i = 0; i < limbs.length; i++) {
       const limb = limbs[i],
         s = limb.side
       const holds =
+        holdingRod ||
+        (!!tackle.item && s === 1) ||
         gun.isVisible ||
         greatsword.isVisible ||
         ((blade.isVisible || staff.isVisible || bomb.isVisible) && s === 1) ||
@@ -1226,6 +1257,7 @@ export function createTraveler(
       return root.rotation.y + (whirlSince === undefined ? pivot.rotation.y : 0)
     },
     pose,
+    updateFloat: tackle.updateFloat,
     arrive(time: number) {
       arrival = time
     },

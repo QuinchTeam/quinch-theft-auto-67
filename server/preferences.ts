@@ -4,6 +4,7 @@ import { characters, defaultCharacter, defaultSkin, isCharacter, isSkin, type Ch
 import { defaultMix, orbitRadius, readLevels, type PlayerPreferences } from "../shared/preferences.js"
 import { emptyRunes, readRunes } from "../shared/runes.js"
 import type { Player } from "./state.js"
+import { readInventory } from "./inventory.js"
 
 export type JoinOptions = { character?: unknown; skin?: unknown; runes?: unknown; preferences?: unknown }
 // A pre-update tab sends only its active outfit. Even an empty list means
@@ -47,6 +48,7 @@ export function readPreferences(value: unknown): StoredPreferences {
   const pending = input.unimportedSkins
   return updateControls({
     ...(Array.isArray(pending) && { unimportedSkins: characters.filter((name) => pending.includes(name)) }),
+    ...(input.inventory && typeof input.inventory === "object" ? { inventory: readInventory(input.inventory) } : {}),
     character: isCharacter(input.character) ? input.character : defaultCharacter,
     skins,
     runes: readRunes(input.runes) ?? { ...emptyRunes },

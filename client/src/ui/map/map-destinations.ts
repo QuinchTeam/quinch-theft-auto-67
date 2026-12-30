@@ -3,6 +3,7 @@ import { ARCH, villageEntry } from "../../../../shared/geography.js"
 import { manilaCenter, manilaDistricts } from "../../../../shared/metro/roads.js"
 import { hotel, ports } from "../../../../shared/palawan/ports.js"
 import { places } from "../../../../shared/places.js"
+import { stationApproach, stations } from "../../../../shared/stations.js"
 import { harbor } from "../../../../shared/streets.js"
 import type { Point } from "../../../../shared/world.js"
 import { guideSites, shopDoors } from "./baguio-map.js"
@@ -36,7 +37,7 @@ export type Region = (typeof regions)[number]["name"]
 type Place = Point & { name: string; floor?: number; specialty?: string }
 export type MapDestination = Place & {
   region: Region
-  kind: "landmark" | "site" | "door" | "street" | "dive" | "boss" | "pier"
+  kind: "landmark" | "site" | "door" | "street" | "dive" | "boss" | "pier" | "fishery" | "casino" | "fire"
   minZoom: number
 }
 export const placesByName = new Map<string, MapDestination>()
@@ -71,6 +72,27 @@ export const islandDestinations = [
   camp, drive, ford, ...accessStops, beachPark, skylineHills, baguio, ridge,
   bgc, mallEntry, byTheBay, manila, ...bridgeStops, ports[0], ports[1], hotel, arch,
 ]
+
+// List public services together. Indoor stoves stay off the chart and the
+// original Camp keeps its existing pin. None of these pins label habitats.
+type StationStop = MapDestination & { kind: "fishery" | "casino" | "fire" }
+export const stationStops: StationStop[] = []
+for (const [kind, label, minZoom] of [
+  ["fishery", "Fisheries · Sell raw fish", 2.2],
+  ["casino", "Casinos · Quinch Coin", 2.2],
+  ["fire", "Campfires · Cook fish", 3.6],
+] as const) {
+  const stops: StationStop[] = []
+  for (const s of stations) {
+    if (s.kind !== kind || !s.region) continue
+    const { x, z } = stationApproach(s)
+    const stop = { x, z, name: s.name, region: s.region, kind, minZoom, floor: s.floor }
+    stops.push(stop)
+    placesByName.set(stop.name, stop)
+  }
+  stationStops.push(...stops)
+  destinationGroups.push({ label, stops })
+}
 
 const rural = group("Province")
 rural("landmark", 1.1, [camp, ...provinceStops])

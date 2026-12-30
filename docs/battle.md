@@ -1,6 +1,8 @@
 # Health and respawning
 
-Your base health is **750 HP**. Check the number and bar at the bottom left. Other players have a bar above their name. Without runes, you recover half a point every second until full. Taking another hit keeps the recovery clock running.
+Your base health is **750 HP**. Check the number and bar at the bottom left. Other players have a bar above their name. Base recovery is half a point every second until full. Taking another hit keeps the recovery clock running.
+
+For a quicker heal, equip [a fish](fishing.md#eat-cook-or-sell) and hold left-click for **1.6 seconds**. You move slowly and cannot attack. Getting hit interrupts the meal and leaves the fish in your pack. Cooked fish restore twice as much health. A cooked legendary also gives you a power for one minute.
 
 Characters and enemies [flash red when they lose HP](screenshots/rune-hit.webp). A short red trail marks the lost part of the health bar. A grey shield absorbs damage first. When it absorbs the whole hit, [the flash is pale blue](screenshots/rune-shield.webp). Press **E** to preview [runes](runes.md) that change health, shields and recovery.
 
@@ -26,7 +28,7 @@ Characters and enemies [flash red when they lose HP](screenshots/rune-hit.webp).
 | Bomb | 430 |
 | Supercharged bomb | 660 |
 
-These are base values. Without runes, five punches or four sword cuts can defeat a healthy opponent. A rifle needs at least 25 hits. See the [weapon guide](weapons.md) for timing, range and controls.
+At base values, five punches or four sword cuts can defeat a healthy opponent. A rifle needs at least 25 hits. Runes and cooked legendary fish can change these numbers. See the [weapon guide](weapons.md) for timing, range and controls.
 
 ## Set a spawn point
 

@@ -23,6 +23,8 @@ Select a region name to zoom into it. The island view shows seven names. Zoom cl
 - **Center on me** returns to your position. **Whole island**, **Home** or **0** restores the overview.
 - **Pin a destination** by selecting a label or marker. You can also focus the destination list and start typing a name. **Show pin** takes you back to that spot. **Clear pin** removes the route and the saved destination.
 
+Look for a turquoise fish to sell a raw catch, an orange flame to cook or a pink seven to play at a casino. The destination list groups these stops under **Fisheries**, **Campfires** and **Casinos**. Each pin points to the customer side of the counter or fire. [Fish habitats](fishing.md) appear in your encyclopedia as you discover them.
+
 On [a phone](screenshots/mobile-map.webp), use two fingers to zoom and one to drag. The minimap follows you during play. Some landmarks route to the nearest safe turnout or trail entrance. Vehicle searches track the nearest available car, speedboat or kayak and expire when you leave the game.
 
 ## Around Bonifacio Global City

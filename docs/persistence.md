@@ -9,6 +9,7 @@ the same email address.
 | Character | Your active character and the last outfit you equipped on each character |
 | Runes | The last build the room accepted, including a cleared or partially filled path |
 | Weapon | Your equipped weapon, including unarmed |
+| [Fishing and Quinch Coins](fishing.md) | Your balance, raw and cooked stacks, discovered species and six hotbar assignments |
 | Game audio | Mute, music, ambience and effects levels, applied before playback starts |
 | Camera | Walking camera distance and your last 2×, 4×, 8× or 16× sniper magnification |
 | Map | Your pinned destination if it still exists, plus all eight High Street stamp slots |
@@ -18,7 +19,8 @@ Your microphone starts muted every time. Fullscreen, pointer lock, scope use,
 preview outfits, unapplied rune edits, menu tabs, map pan and zoom, live vehicle
 searches, chat drafts and voice recordings stay out of your save. Health,
 temporary buffs, cooldowns, vehicles, kills and deaths belong to the current
-visit. Inventory slots are empty until the game adds items.
+visit. Leaving during a cast, meal or cooking timer cancels the action. If you
+were holding food or the rod, you return with empty hands and keep the item.
 
 ## Existing accounts
 
@@ -39,6 +41,12 @@ player's visible outfit, weapon and combat stats continue to use normal world
 updates. The [validator](../server/preferences.ts) accepts personal controls
 separately from game actions. Only successful actions change the saved loadout
 or earn stamps after import.
+
+The room stores inventory in the existing `travelers.preferences` JSONB column.
+Older saves start with zero coins, all default weapons and a Fishing Rod.
+Only the [server](../server/economy.ts) changes balances, fish stacks and
+discoveries. Neither the browser import nor a settings update can replace them.
+Other players see the held item and fishing pose. They receive no wallet or pack contents.
 
 The [browser](../client/src/preferences/profile.ts) sends the first setting
 change immediately and merges continuous adjustments at 200 ms intervals. It

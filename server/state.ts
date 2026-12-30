@@ -6,6 +6,7 @@ import type { Rune, RuneBuff } from "../shared/runes.js"
 import type { RideKey } from "../shared/by-the-bay/rides.js"
 import type { VehicleKind } from "../shared/driving.js"
 import type { BossKind, BossMove, HazardKind } from "../shared/bosses.js"
+import type { FishBuff, Rarity } from "../shared/fish.js"
 
 export const Player = schema(
   {
@@ -48,6 +49,17 @@ export const Player = schema(
     liftCall: t.boolean().default(false),
     stamps: t.number().default(0),
     weapon: t.number(),
+    // Replicate only the visible item and action. The bag and wallet are private.
+    held: t.string().default(""),
+    activity: t.string<"" | "fishing" | "bite" | "eating" | "cooking">().default(""),
+    activityMs: t.number().default(0),
+    floatX: t.number().default(0),
+    floatY: t.number().default(0),
+    floatZ: t.number().default(0),
+    approach: t.number().default(0),
+    biteRarity: t.string<Rarity | "">().default(""),
+    foodBuff: t.string<FishBuff | "">().default(""),
+    foodBuffMs: t.number().default(0),
     aiming: t.boolean(),
     spinning: t.boolean().default(false),
     stunned: t.boolean().default(false),

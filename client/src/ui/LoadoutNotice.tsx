@@ -5,6 +5,7 @@ import type { WorldConnection } from "../network/room.js"
 import { defaultSkin } from "../../../shared/characters.js"
 import { activeSuper } from "../../../shared/runes.js"
 import { weaponNames } from "../input/weapon-wheel.js"
+import { itemName } from "./ItemIcon.js"
 
 // A selection can be rejected during combat. Confirm only the server's change.
 export const LoadoutNotice = memo(function LoadoutNotice({
@@ -13,18 +14,20 @@ export const LoadoutNotice = memo(function LoadoutNotice({
   const [message, setMessage] = useState("")
   useEffect(() => {
     let timer: number | undefined
-    let previous: Pick<Player, "character" | "skin" | "weapon" | "mini" | "superRune" | "extra"> | undefined
+    let previous: Pick<Player, "character" | "skin" | "weapon" | "held" | "mini" | "superRune" | "extra"> | undefined
     function update() {
       const me = room.state?.players?.get(room.sessionId)
       if (!me) return
-      const { character, skin, weapon, mini, superRune, extra } = me
+      const { character, skin, weapon, held, mini, superRune, extra } = me
       if (previous) {
         let confirmation: string
         if (character !== previous.character || skin !== previous.skin) {
           confirmation = "Playing as " + (skin === defaultSkin ? character : skin + " " + character)
         } else if (mini !== previous.mini || superRune !== previous.superRune || extra !== previous.extra) {
           confirmation = mini ? "Runes applied" : "Runes cleared"
-        } else if (weapon !== previous.weapon) {
+        } else if (held && held !== previous.held) {
+          confirmation = itemName(held) + " equipped"
+        } else if (weapon !== previous.weapon || held !== previous.held) {
           const name = weapon === 3 && activeSuper(me) === "sharpshooter" ? "Sniper" : weaponNames[weapon]
           confirmation = weapon === 0 ? "Unarmed" : name + " equipped"
         } else return
@@ -32,7 +35,7 @@ export const LoadoutNotice = memo(function LoadoutNotice({
         window.clearTimeout(timer)
         timer = window.setTimeout(() => setMessage(""), 1600)
       }
-      previous = { character, skin, weapon, mini, superRune, extra }
+      previous = { character, skin, weapon, held, mini, superRune, extra }
     }
     update()
     room.onStateChange(update)

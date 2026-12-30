@@ -23,6 +23,9 @@ export function streamRegion(catalog: RegionalSite[], material: Material, softwa
       pending.length = 0
       for (const item of sites) {
         const { site, level } = item
+        // Most home appliances are well outside the footprint of the near tier.
+        if (level < 0 && site.minDetail === 2 &&
+          (Math.abs(x - site.x) > ranges.near + site.radius || Math.abs(z - site.z) > ranges.near + site.radius)) continue
         const distance = Math.hypot(x - site.x, z - site.z, y - site.y) - site.radius
         const target = districtDetail(ranges, distance, level)
         if (target < (site.minDetail ?? 0) || distance > (software ? 410 : 669) + (level >= 0 ? 25 : 0)) {

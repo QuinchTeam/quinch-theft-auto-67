@@ -2,6 +2,7 @@ import { chatHistory, chatLength, idleTimeoutMs, idleWarningMs, type ChatKind } 
 import { voiceFrameMs, voiceSamples } from "../shared/voice.js"
 import { ChatLine, type Player, type WorldState } from "./state.js"
 import type { TravelerSave } from "./store.js"
+import type { Economy } from "./economy.js"
 
 // Store a bounded feed in room state so a late join or a slow scene load
 // cannot miss events. Each patch sends one append and at most one deletion.
@@ -21,6 +22,7 @@ export function singleLine(text: string) {
 }
 
 export class PlayerSession {
+  economy?: Economy
   save?: TravelerSave
   saveDelayed?: boolean
   private x = 0

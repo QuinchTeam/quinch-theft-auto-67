@@ -97,6 +97,10 @@ export function rollJester(p: Player, random = Math.random) {
 }
 
 export function stepRunes(p: Player, ms: number) {
+  if (p.foodBuffMs > 0) {
+    p.foodBuffMs = Math.max(0, p.foodBuffMs - ms)
+    if (!p.foodBuffMs) p.foodBuff = ""
+  }
   if (p.buffMs > 0) {
     p.buffMs = Math.max(0, p.buffMs - ms)
     if (!p.buffMs) {
@@ -116,6 +120,8 @@ export function stepRunes(p: Player, ms: number) {
 }
 
 export function respawnRunes(p: Player) {
+  p.foodBuff = ""
+  p.foodBuffMs = 0
   p.health = p.maxHealth
   p.slowMs = p.stacks = p.stackMs = p.editMs = 0
   guards.delete(p)
@@ -123,11 +129,13 @@ export function respawnRunes(p: Player) {
 }
 
 export function regeneration(p: Player) {
-  if (!hasMini(p, "behemoth")) return healthPerSecond
-  return p.health < p.maxHealth / 4 ? 8 : p.health <= p.maxHealth / 2 ? 4 : 2
+  const extra = p.foodBuff === "regen" ? 10 : 0
+  if (!hasMini(p, "behemoth")) return healthPerSecond + extra
+  return extra + (p.health < p.maxHealth / 4 ? 8 : p.health <= p.maxHealth / 2 ? 4 : 2)
 }
 
 export function takeDamage(p: Player, amount: number) {
+  if (p.foodBuff === "guard") amount = Math.round(amount * 1.5) / 2
   const absorbed = Math.min(p.shield, amount)
   if (absorbed) {
     const guard = guardFor(p)
@@ -151,7 +159,8 @@ export function runeDamage(p: Player, attack: Attack, runes: AttackRunes, enemy:
   const sky = enemy && runes.power === "arcane" && !p.skyMs
   const frenzy = enemy && runes.power === "brute" && blades.has(attack)
   const multiplier = runes.power === "jackpot" ? 1.5 : frenzy ? 1 + 0.12 * runes.stacks : 1
-  const amount = Math.round(damage[attack] * multiplier * (critical ? 2 : 1)) + (sky ? SKY_DAMAGE : 0)
+  const base = damage[attack] * multiplier * (runes.strength ? 1.2 : 1)
+  const amount = Math.round(base * (critical ? 2 : 1)) + (sky ? SKY_DAMAGE : 0)
   return { amount, critical, sky, frenzy, slow: enemy && runes.power === "behemoth" }
 }
 

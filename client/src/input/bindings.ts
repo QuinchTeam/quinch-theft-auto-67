@@ -2,7 +2,8 @@ import type { WorldConnection } from "../network/room.js"
 import type { WorldScene } from "../scene.js"
 import { BOMB_THROW_MS, ranged, type Stance, type Weapon } from "../../../shared/actions.js"
 import { activeSuper, channelMs, hasMini } from "../../../shared/runes.js"
-import { boardingCar } from "../../../shared/driving.js"
+import { boardingCar, isBoat } from "../../../shared/driving.js"
+import type { EconomyAction } from "../../../shared/economy.js"
 import { controlVersion, type SummonSignal } from "../../../shared/battle.js"
 import { nearFire } from "../../../shared/world.js"
 import { prompt } from "./interaction.js"
@@ -11,7 +12,7 @@ import { WheelGesture, type WheelState } from "./weapon-wheel.js"
 // The live wheel keeps WASD active. Selecting the wheel inside inventory stays paused.
 export const inventoryKeys = { inventory: "i", characters: "k", runes: "e", armory: "r", map: "m" } as const
 export type InventoryTab = keyof typeof inventoryKeys
-export type GameOverlay = "menu" | "scores" | "weapons" | InventoryTab
+export type GameOverlay = "menu" | "scores" | "weapons" | "station" | InventoryTab
 const shortcuts = new Map<string, InventoryTab>(
   (Object.keys(inventoryKeys) as InventoryTab[]).map((tab) => [inventoryKeys[tab], tab]),
 )
@@ -29,6 +30,7 @@ export function bindGame(
   showSniper: (zoom: number) => void = () => {},
   toggleMic: () => void = () => {},
   optics?: { magnification: number; change: (level: number) => void },
+  inventory?: { slot: (index: number) => string | undefined; canVisit: () => boolean },
 ) {
   const events = new AbortController()
   const { signal } = events
@@ -36,6 +38,7 @@ export function bindGame(
   const pad = new Set<string>()
   let stance: Stance = "stand"
   let weapon = (room.state?.players?.get(room.sessionId)?.weapon ?? 0) as Weapon
+  let pendingItem: { item: string; until: number } | undefined
   let wheel: WheelGesture | undefined
   let held = false
   let trigger = 0
@@ -135,13 +138,32 @@ export function bindGame(
       send("use")
     } else if (nearFire(p)) room.send("fire")
   }
+  // A number key and a click can both arrive before the next room patch.
+  // Use the ordered selection for that click. A rejected switch expires.
+  function inHand() {
+    const current = local()?.held ?? ""
+    if (pendingItem && (pendingItem.item === current || performance.now() >= pendingItem.until))
+      pendingItem = undefined
+    return pendingItem?.item ?? current
+  }
   function attack(action: "down" | "up") {
     if (action === "down") trigger++
-    send(action, { weapon, trigger, ...world.view(ranged(weapon)) })
+    const item = weapon === 0 && inHand()
+    send(action, { weapon, trigger, ...(item && { item }), ...world.view(ranged(weapon)) })
   }
   function canAct() {
     const me = local()
     return !!me && !paused && !chat && !seated() && !world.scoped() && !me.climbing && !me.stunned
+  }
+  function aboardBoat() {
+    const me = local()
+    const vehicle = me?.car && room.state.cars.get(me.car)
+    return !!vehicle && isBoat(vehicle)
+  }
+  function canFire() {
+    const me = local()
+    if (me && inHand() === "rod" && aboardBoat()) return !paused && !chat && !me.stunned
+    return canAct()
   }
   function hasSniper() {
     const me = local()
@@ -157,13 +179,13 @@ export function bindGame(
     send("dash", world.view())
   }
   function fire(down: boolean) {
-    if (down === held || (down && (!canAct() || (weapon === 6 && performance.now() < throwingUntil)))) return
+    if (down === held || (down && (!canFire() || (weapon === 6 && performance.now() < throwingUntil)))) return
     held = down
     if (down) {
       if (weapon === 1 || weapon === 4 || weapon === 6) onDraw(true)
       attack("down")
     } else {
-      if (canAct()) attack("up")
+      if (canFire()) attack("up")
       else send("stop")
       onDraw(false)
     }
@@ -180,9 +202,11 @@ export function bindGame(
   }
   function equip(next: Weapon) {
     weapon = next
+    pendingItem = { item: "", until: performance.now() + 500 }
     send("equip", { weapon })
   }
   function syncWeapon() {
+    pendingItem = undefined
     weapon = (local()?.weapon ?? 0) as Weapon
   }
   function equipFromInventory(next: Weapon) {
@@ -190,6 +214,33 @@ export function bindGame(
     if (paused !== "armory" || !me || seated() || me.climbing || me.stunned || world.scoped()) return
     menu(false)
     equip(next)
+  }
+  function economy(action: EconomyAction) {
+    if (action.action !== "select") {
+      send(action.action, action)
+      return
+    }
+    const me = local()
+    if (!me || me.stunned || me.climbing || world.scoped() || chat === "write" ||
+      (paused && paused !== "inventory")) return
+    const { item } = action
+    if (seated() && (!aboardBoat() || (item !== "rod" && item !== "weapon:0"))) return
+    if (paused) menu(false)
+    held = false
+    sniper(0)
+    onDraw(false)
+    if (!me.car && item.startsWith("weapon:")) return equip(Number(item.slice(7)) as Weapon)
+    weapon = 0
+    pendingItem = { item: item === "weapon:0" ? "" : item, until: performance.now() + 500 }
+    send("select", { item })
+  }
+  function selectSlot(index: number) {
+    const item = inventory?.slot(index)
+    if (item) economy({ action: "select", item })
+  }
+  function visitStation() {
+    if (paused === "station") return menu(false)
+    if (!paused && !world.scoped() && chat !== "write" && inventory?.canVisit()) menu(true, "station")
   }
   function summon(phase: Exclude<SummonSignal, "held">) {
     if (phase === "start" ? !canAct() : summoning === undefined) return
@@ -426,6 +477,10 @@ export function bindGame(
         if (!event.repeat) toggleMic()
         return
       }
+      if (key === "h" && (!paused || paused === "station")) {
+        if (!event.repeat) visitStation()
+        return
+      }
       if (tab && (tab !== "armory" || paused)) {
         event.preventDefault()
         if (!event.repeat) menu(paused !== tab, tab)
@@ -449,6 +504,7 @@ export function bindGame(
         return move(true)
       }
       if (local()?.stunned) return
+      if (/^[1-6]$/.test(key)) return selectSlot(Number(key) - 1)
       if (key === "r") {
         event.preventDefault()
         return openWheel(true)
@@ -528,7 +584,7 @@ export function bindGame(
           closeWheel(event.button === 0 ? wheel.state.selected : null)
         return
       }
-      if (touches.size || !canAct()) return
+      if (touches.size || !canFire()) return
       if (event.button === 2) {
         event.preventDefault()
         const breakthrough = hasMini(local()!, "brute")
@@ -643,6 +699,9 @@ export function bindGame(
   if (document.hasFocus()) void capture()
   return {
     menu,
+    economy,
+    selectSlot,
+    visitStation,
     fire,
     dash,
     toggleSniper,

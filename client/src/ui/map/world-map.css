@@ -132,6 +132,9 @@
   background: #091c29df;
 }
 .island-chart .place-label[data-kind="door"] { color: var(--chart-gold) }
+.island-chart .place-label[data-kind="fishery"] { color: #89f8e5 }
+.island-chart .place-label[data-kind="casino"] { color: #ffcded }
+.island-chart .place-label[data-kind="fire"] { color: #ffb972 }
 .island-chart .place-label[data-kind="street"] {
   background: #101e2596;
   color: #e0ecf3;

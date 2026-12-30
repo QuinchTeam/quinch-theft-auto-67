@@ -64,7 +64,7 @@ The buses, jeepneys and display cars stay parked. Find a GT with a mint key to d
 
 ## Beyond the pier
 
-Switch to **Whole island** to see the [dashed swim boundary](palawan/island.webp). It runs 170 metres past the mainland along each ray from the centre, then widens in the southeast to include [Palawan](palawan/README.md). Swim under the pier or pin a nearby [speedboat](watercraft.md) for a longer trip.
+Switch to **Whole island** to see the dashed swim boundary. It runs 450 metres past the mainland along each ray from the centre, then widens in the southeast to include [Palawan](palawan/README.md). Swim under the pier or pin a nearby [speedboat](watercraft.md) for a longer trip.
 
 The north coast has two stretches of sand. Follow the lifeguard towers along BGC, then take Tulay ng Tala west to the cooler grey dunes of [Metro Manila](metro.md).
 

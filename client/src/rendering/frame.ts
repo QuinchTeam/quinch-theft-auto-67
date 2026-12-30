@@ -19,6 +19,7 @@ export const plaster = 0,
   parolLamp = 16,
   foliage = 35,
   blossom = 36,
+  campFlame = 39,
   flight = 40
 
 // Construct all four façades in the same coordinates. Y is the lower edge,

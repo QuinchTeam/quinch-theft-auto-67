@@ -14,6 +14,7 @@ import { resort } from "../../../../shared/palawan/survey.js"
 import { places } from "../../../../shared/places.js"
 import { worldPoint } from "../../../../shared/plots.js"
 import { lines } from "../../../../shared/province/wayside.js"
+import { stations } from "../../../../shared/stations.js"
 import { elevation } from "../../../../shared/terrain.js"
 import { waterfrontSites } from "../../../../shared/waterfront/sites.js"
 
@@ -78,5 +79,10 @@ export function streetLights() {
   }
   add(places.plaza, places.plaza.y, 3.78)
   add(worldPoint(places.lantern, -3, 5.42), places.lantern.y, 6.28, 0xff7549)
+  for (const s of stations) {
+    if (s.variant === "pit") add(s, s.y, 0.8, 0xff7832)
+    if (s.variant === "stall") add(s, s.y, 2.32, 0xffcd89)
+    if (s.variant === "arcade") add(s, s.y, 2.38, 0xff5c97)
+  }
   return lamps
 }

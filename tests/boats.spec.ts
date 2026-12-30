@@ -37,12 +37,20 @@ for (const kind of ["speedboat", "kayak"] as const) {
         await driver.keyboard.press("Escape")
         await expect(driver.locator(".occupancy")).toHaveText("Driver · 2/" + capacity)
         await expect(guest.locator(".pedals")).toHaveCount(0)
+        await guest.keyboard.press("1")
+        const cue = guest.locator(".action-cue")
+        await expect(cue).toContainText("to cast")
+        await guest.mouse.down()
+        await guest.mouse.up()
+        await expect(cue).toHaveAttribute("data-phase", "fishing")
 
         // A short push keeps this shared launch near its jetty for the next visitors.
         await Promise.all([
           driver.keyboard.press("w", { delay: 350 }),
           expect(guest.locator(".speed strong")).toHaveText(/^[1-9]\d*$/),
+          expect(cue).toHaveText("Stop the boat to cast"),
         ])
+        await expect(cue).toHaveAttribute("data-phase", "")
         await driver.keyboard.press("f")
         await expect(driver.locator(".dashboard")).toHaveCount(0)
         await expect(guest.locator(".occupancy")).toHaveText("Driver · 1/" + capacity)
@@ -62,6 +70,14 @@ test("a touch paddler can reach the stop and exit buttons in either orientation"
     await page.getByRole("button", { name: "Paddle kayak" }).tap()
     const stop = page.getByRole("button", { name: "Stop", exact: true })
     await expect(stop).toBeVisible()
+    await page.getByRole("button", { name: /Slot 1, Fishing Rod/ }).tap()
+    const rod = page.getByRole("button", { name: "Cast or reel" })
+    await rod.tap()
+    await expect(page.locator(".action-cue")).toHaveAttribute("data-phase", "fishing")
+    await page.screenshot({ path: test.info().outputPath("kayak.png") })
+    await page.locator('.action-cue[data-phase="bite"]').waitFor({ state: "visible", timeout: 15_000 })
+    await rod.tap()
+    await expect(page.locator(".catch-note")).toContainText("New discovery")
     for (const [width, height] of [[844, 390], [320, 568]]) {
       await page.setViewportSize({ width, height })
       const speed = await page.locator(".dashboard").boundingBox()
@@ -71,6 +87,13 @@ test("a touch paddler can reach the stop and exit buttons in either orientation"
       expect(speed!.y + speed!.height).toBeLessThan(chat!.y)
       expect(board!.y + board!.height).toBeLessThan(brake!.y)
       await stop.tap()
+      await expect(rod).toBeVisible()
+      if (width === 320) {
+        const toast = await page.locator(".catch-note").boundingBox()
+        const pad = await page.locator(".pad").boundingBox()
+        if (toast) expect(toast.y + toast.height).toBeLessThan(pad!.y)
+        await page.screenshot({ path: test.info().outputPath("portrait.png") })
+      }
     }
     await page.getByRole("button", { name: /Exit kayak/ }).tap()
     await expect(page.locator(".dashboard")).toHaveCount(0)

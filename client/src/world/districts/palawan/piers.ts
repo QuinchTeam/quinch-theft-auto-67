@@ -16,7 +16,7 @@ function pavilion(f: Frame, p: Port, s: number, d: Detail) {
   f.box(x - s * 1.1, 0.95, z, 0.91, 0.08, 3.85, rattan)
   f.box(x + s * 1.84, 0, z, 0.13, 2.2, 3.78, rattan, sawali)
   if (!d) return
-  const name = p.side > 0 ? (s < 0 ? "KAYAK" : "ISLANDS") : s < 0 ? "BUKO" : "ISDA"
+  const name = s > 0 ? "ISDA" : p.side > 0 ? "KAYAK" : "BUKO"
   board(f, name, x, 2.04, z - p.side * 1.99, 0.11, -p.side, shop)
   lantern(f, x, 2.83, z - 0.88, 0.54, 0.18, d)
   for (const a of [-1, 1]) f.box(x + 1.5 * s, 1.17 + a * 0.34, z, 0.72, 0.096, 3.61, teak)

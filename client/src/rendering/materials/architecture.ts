@@ -1,4 +1,4 @@
-import { flight, tile, masonry, wood, glass, light, woven, parolLamp, foliage, blossom } from "../frame.js"
+import { flight, tile, masonry, wood, glass, light, woven, parolLamp, foliage, blossom, campFlame } from "../frame.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { Constants } from "@babylonjs/core/Engines/constants.js"
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
@@ -25,6 +25,10 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     if(color.a==10.) {
       p.z+=.11*sin(p.x*2.6+p.z*1.5+p.y*3.2+time*2.8);
       p.x+=.045*cos(p.y*3.8+p.z+time*2.);
+    } else if(color.a==${campFlame}.){
+      float flicker=time*8.+position.x*7.+position.z*4.;
+      float tip=position.y*position.y;
+      p.xyz+=vec3(.1*cos(flicker),.13*sin(flicker*1.6),.09*sin(flicker))*tip;
     } else if(color.a>=${flight}.&&color.a<60.){
       // The tether is fixed at the spool and follows the tip in the same gust.
       float phase=floor(color.a)-${flight}.;
@@ -113,6 +117,9 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       col += vec3(.14,.22,.24)*smoothstep(.70,.84,fract((uv.y-uv.x*.62)*1.25))*close;
       col += vec3(.08,.12,.13)*max(0.,ray.y);
       col=mix(col,skyReflection(col,ray),.46);
+    } else if(kind==${campFlame}.) {
+      glow=1.;
+      col.g*=1.+.18*sin(time*9.+uv.y*6.);
     } else if(kind==${light}.) {
       glow=.82+.18*cycle.z;
       col*=1.+.16*cycle.z;

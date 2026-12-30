@@ -17,7 +17,7 @@ import type { LoadingStage } from "./ui/WorldLoading.js"
 import { playerNames } from "./ui/player-names.js"
 import { beacons } from "./world/props/beacons.js"
 import type { BeaconView } from "../../shared/battle.js"
-import { orbitFrame, INITIAL_ALPHA, INITIAL_BETA, sightFov, viewAngles, walkDirection } from "./camera/orbit.js"
+import { floatBeta, orbitFrame, INITIAL_ALPHA, INITIAL_BETA, sightFov, viewAngles, walkDirection } from "./camera/orbit.js"
 import { ranged, type Effect } from "../../shared/actions.js"
 import type { BossEffect } from "../../shared/bosses.js"
 import { createBosses } from "./bosses/index.js"
@@ -38,6 +38,7 @@ import { softwareRenderer } from "./rendering/lod.js"
 import { createOcean } from "./world/water/ocean.js"
 import { createFootball } from "./world/moa/football.js"
 import { createTraveler } from "./characters/traveler.js"
+import { fishing } from "./animation/fishing.js"
 import { treeMaterial } from "./world/vegetation/trees/material.js"
 import { treeBlocksCamera } from "./world/vegetation/trees/species.js"
 import { growTrees } from "./world/vegetation/trees/forest.js"
@@ -54,6 +55,7 @@ import { createVillage } from "./world/districts/pantalan/district.js"
 import { streamRegion } from "./world/districts/region.js"
 import { provinceSites } from "./world/districts/province/district.js"
 import { palawanSites, islandResidents } from "./world/districts/palawan/district.js"
+import { fishmongers, stationSites } from "./world/districts/stations.js"
 import { createBaguio } from "./world/districts/baguio/district.js"
 import { reflectLake } from "./world/districts/baguio/reflection.js"
 import { createBreakers } from "./world/districts/baguio/breakers.js"
@@ -208,11 +210,12 @@ export async function mountScene(
     ...visitors(),
     ...mallVisitors(),
     ...islandResidents(),
+    ...fishmongers,
   ])
   const tide = createHarbor(housing)
   const turnSails = createDestinations(housing, stone)
   const scenery = landmarks(stone, housing, software)
-  const showRegions = streamRegion([...provinceSites, ...palawanSites], housing, software, scenery.material)
+  const showRegions = streamRegion([...provinceSites, ...palawanSites, ...stationSites], housing, software, scenery.material)
   const showBaguio = createBaguio(housing, software, scenery.material)
   const breakers = createBreakers(waters.contacts)
   const rapids = createRapids(waters.contacts)
@@ -304,6 +307,7 @@ export async function mountScene(
   let wallYaw: number | undefined
   let passengerYaw: number | undefined
   let wallTurn = 0
+  let castElapsed = -1, castBeta = 0, shoulder = 0
   camera.onAfterCheckInputsObservable.add(() => {
     const player = avatars.get(room.sessionId)?.root.position
     if (!player) return
@@ -441,7 +445,20 @@ export async function mountScene(
     diveDepth += ((me?.dive ?? 0) - diveDepth) * (1 - Math.exp(-engine.getDeltaTime() / 90))
     if (diveDepth < 0.01) diveDepth = 0
     camera.fov = driving ? 0.89 + Math.abs(driving.speed) * 0.0018 : sightFov(sniperZoom)
-    const frame = orbitFrame(player, camera, stanceDrop, reach, engine.getDeltaTime(), diveDepth)
+    // Frame the landing once. Keep yaw unchanged for repeated casts and
+    // hand control back immediately when the player looks around.
+    const casting = me && fishing(me)
+    const elapsed = engine.getDeltaTime()
+    if (!casting) castElapsed = -1
+    else if (castElapsed < 530) {
+      if (castElapsed < 0) castBeta = camera.beta
+      castElapsed = Math.max(0, castElapsed) + elapsed
+      camera.beta = castBeta + (floatBeta(player, me, camera) - castBeta) * smooth(0, 530, castElapsed)
+    }
+    const offset = casting ? camera.radius * 0.18 * Math.min(1, engine.getAspectRatio(camera)) : 0
+    shoulder += (offset - shoulder) * (1 - Math.exp(-elapsed / 140))
+    if (shoulder < 0.001) shoulder = 0
+    const frame = orbitFrame(player, camera, stanceDrop, reach, elapsed, diveDepth, shoulder)
     reach = frame.reach
     // A fourfold gain in far-wall depth precision on an open orbit.
     // Retain the short clip distance when the lens retracts at a wall.
@@ -577,8 +594,10 @@ export async function mountScene(
         root.setEnabled(true)
         root.position.copyFrom(model.root.position)
         root.rotation.copyFrom(model.root.rotation)
+        const paddle = model.kind === "kayak" ? model.paddles.find((p) => p.seat.key === seat.key) : undefined
+        if (paddle) paddle.mesh.isVisible = !fishing(player)
         const grip = model.kind === "kayak"
-          ? model.paddles.find((p) => p.seat.key === seat.key)?.stroke
+          ? paddle?.stroke
           : seat.key === "driver" ? car.steer * (model.kind === "speedboat" ? 0.38 : 1) : undefined
         const lift = model.kind === "car" ? 0 : vessels[model.kind].seatLift
         avatar.sit(now, dt, player, seat.x, seat.z, grip, lift)
@@ -625,7 +644,11 @@ export async function mountScene(
       if (step && !wet) effects.dust(avatar, step)
       waters.contacts.touch(session, x, z, water, wet, root.rotation.y, speed, !!step, avatar.swimContact)
     }
-    for (const session of avatars.keys()) if (!state.players.has(session)) forgetTraveler(session)
+    for (const [session, avatar] of avatars) {
+      const player = state.players.get(session)
+      if (!player) forgetTraveler(session)
+      else avatar.updateFloat(player, now, seaTime)
+    }
     const traveler = avatars.get(room.sessionId)
     if (!traveler) return
     const hero = traveler.root.position
@@ -737,7 +760,7 @@ export async function mountScene(
     const angles = viewAngles(camera.alpha, camera.beta)
     const player = sighting && avatars.get(room.sessionId)?.root.position
     if (!player) return angles
-    const { eye } = orbitFrame(player, camera, stanceDrop, reach, 0, diveDepth)
+    const { eye } = orbitFrame(player, camera, stanceDrop, reach, 0, diveDepth, shoulder)
     return { ...angles, eye }
   }
 
@@ -782,7 +805,10 @@ export async function mountScene(
       )
     },
     look(dx: number, dy: number) {
-      if (dx || dy) lastLook = performance.now()
+      if (dx || dy) {
+        lastLook = performance.now()
+        if (castElapsed >= 0) castElapsed = Infinity
+      }
       const speed = scope ? camera.fov / 0.8 : 1 / (sniperZoom || 1)
       camera.alpha -= (dx * speed) / 300
       camera.beta = Math.max(

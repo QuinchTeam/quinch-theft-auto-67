@@ -7,6 +7,7 @@ import {
   BEACON,
   FORDS,
   LAND_RADIUS,
+  SEA_EAST,
   MILL,
   SUMMIT,
   SWIM_LIMIT,
@@ -121,14 +122,16 @@ test("terrain tiles cover the island once and share the same edge vertices at ev
     [1630, 1760],
     [-1544, 1822],
     [-732, 1320],
+    [2740, 1540],
   ]) {
     const tiles = terrainTiles(x, z)
     assert.equal(
       tiles.reduce((area, t) => area + t.size ** 2, 0),
-      (LAND_RADIUS * 2) ** 2,
+      (LAND_RADIUS + SEA_EAST) * (LAND_RADIUS * 2),
     )
     // 8 by 8 coarse tiles, with at most nine subdivisions at each of five levels.
-    assert.ok(tiles.length <= ((2 * LAND_RADIUS) / 640) ** 2 + 9 * 3 * 5)
+    // One extra east column covers the new deep-water fishing grounds.
+    assert.ok(tiles.length <= ((LAND_RADIUS + SEA_EAST) / 640) * (2 * LAND_RADIUS / 640) + 9 * 3 * 5)
     assert.ok(
       tiles.some((t) => t.size === 20 && x >= t.x && x < t.x + t.size && z >= t.z && z < t.z + t.size),
     )
@@ -141,7 +144,8 @@ test("terrain tiles cover the island once and share the same edge vertices at ev
         }
         function count(a: number[], b: number[]) {
           if (a[0] === b[0] && a[1] === b[1]) return
-          if (a.some((coord, i) => Math.abs(coord) === LAND_RADIUS * n && coord === b[i])) return
+          if (a[0] === b[0] && (a[0] === -LAND_RADIUS * n || a[0] === SEA_EAST * n)) return
+          if (a[1] === b[1] && Math.abs(a[1]) === LAND_RADIUS * n) return
           const key = a.join(",") + "/" + b.join(",")
           edges.set(key, (edges.get(key) ?? 0) + 1)
         }

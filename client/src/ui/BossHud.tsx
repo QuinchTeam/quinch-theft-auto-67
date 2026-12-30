@@ -8,6 +8,7 @@ import {
   type BossKind,
   type BossMove,
 } from "../../../shared/bosses.js"
+import { bossRewards } from "../../../shared/economy.js"
 import type { WorldConnection } from "../network/room.js"
 import { crests, remaining } from "./boss-crests.js"
 import { VitalMeter } from "./VitalMeter.js"
@@ -183,7 +184,7 @@ export function BossOptions({ room }: { room: WorldConnection }) {
         const { name } = bossSpecs[kind]
         return (
           <option value={name} key={kind}>
-            {name}
+            {name} · {bossRewards[kind]} Quinch Coins
             {until > now ? " · " + remaining(until, now) : ""}
           </option>
         )

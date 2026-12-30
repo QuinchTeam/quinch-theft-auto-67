@@ -2,12 +2,14 @@
 
 Press **M**, open the destination list and choose a name under **World bosses** to pin a fight. The diamond on your minimap tracks the boss. The rings stay centered on its home.
 
-| Boss | Home | Health | Notices you | Arena radius |
-| --- | --- | ---: | ---: | ---: |
-| Windmill Ogre | Pasture among the paddies northeast of the windmill | 24,000 | 67 m | 115 m |
-| Maiden of Burnham | Burnham Lake, Baguio | 12,000 | 86 m | 148 m |
-| Cyborg 07 | Quiapo, Metro Manila | 21,000 | 52 m | 93 m |
-| Solar Phoenix | Fifth Avenue, BGC | 18,000 + 9,000 | 65 m | 110 m |
+| Boss | Home | Health | Notices you | Arena radius | Quinch Coins |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Windmill Ogre | Pasture among the paddies northeast of the windmill | 24,000 | 67 m | 115 m | 250 |
+| Maiden of Burnham | Burnham Lake, Baguio | 12,000 | 86 m | 148 m | 175 |
+| Cyborg 07 | Quiapo, Metro Manila | 21,000 | 52 m | 93 m | 300 |
+| Solar Phoenix | Fifth Avenue, BGC | 18,000 + 9,000 | 65 m | 110 m | 400 |
+
+The player who lands the final blow gets the bounty. The Phoenix pays after its second life. Check your [Quinch Coin balance](fishing.md) above your health bar or in Inventory.
 
 | [![Shabu faces the Ogre preparing to jump in the rice paddies](screenshots/windmill-ogre.webp)](screenshots/windmill-ogre.webp) | [![Camie faces the shielded Maiden on Burnham Lake](screenshots/lake-maiden.webp)](screenshots/lake-maiden.webp) |
 | --- | --- |
