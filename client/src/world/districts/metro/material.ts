@@ -55,6 +55,7 @@ const vs =
   bendGardenLeaf +
   `
 varying vec2 boardUV;
+varying float facadeFace;
 varying float lifespan;
 varying vec3 local;
 void main(){
@@ -122,6 +123,7 @@ void main(){
   vec2 plane=surfacePlane(local);
   vec4 grain=texture2D(paint,plane/${tilePixels}.)-.5;
   vec2 delta=pixelOffset(plane);
+  if(kind>=60.||kind==14.||kind==38.)delta=facadeOffset(plane,delta);
   vec3 p=vPosition+dFdx(vPosition)*delta.x+dFdy(vPosition)*delta.y;
   vec3 n=normalize(vNormal);
   vec2 uv=abs(n.y)>.55?p.xz:abs(n.x)>abs(n.z)+.001?p.zy:p.xy;
@@ -157,7 +159,8 @@ void main(){
   }else if(kind==14.||kind==38.){
     // Distant condominium cores also use the district glass shader.
     vec2 pitch=kind==14.?vec2(2.53,3.14):vec2(4.11,2.64);
-    vec2 aa=max(vec2(.001),fwidth(uv/pitch)*.57);
+    vec2 wall=abs(n.x)>abs(n.z)+.001?vPosition.zy:vPosition.xy;
+    vec2 aa=max(vec2(.001),fwidth(wall/pitch)*.57);
     paintFacade(kind==14.?64.:61.,p,n,uv/pitch,aa,grain,distanceToEye,uv,c,glow);
   }else if(kind==24.||kind==5.||kind==27.){
     glow=kind==5.?.89+.11*cycle.z:1.;
@@ -197,7 +200,8 @@ void main(){
     c*=1.+marks*.82+rib*near;
     c+=skyGlint(ray,34.)*(1.-dull);
   }else if(kind==19.||kind==9.){
-    c*=.49+marks+.5*smoothstep(.02,.42,fract(uv.y*6.7));
+    float slat=smoothstep(.02,.42,fract(uv.y*6.7));
+    c*=.49+marks+.5*mix(slat,.78,smoothstep(.16,.95,fwidth(vPosition.y)*6.7));
   }else if(kind==20.||kind==32.){
     float stain=noise(uv*.36)+grain.b*.11;
     float rain=1.-smoothstep(.38,.44,stain);

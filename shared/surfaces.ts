@@ -3,6 +3,7 @@ import { springSupport } from "./basins.js"
 import { landingStep, pierDeck } from "./palawan/landing.js"
 import { passStep } from "./palawan/kayangan.js"
 import { cathedralStep, ridgeStep } from "./baguio/grade.js"
+import { grid } from "./baguio/roads.js"
 import { overlook, pontoons, surfaceOf } from "./baguio/city.js"
 import { boardwalk, nearbyStructures, stairs, upperSupport, veranda } from "./passages.js"
 import { crossings, harbor } from "./streets.js"
@@ -39,6 +40,13 @@ export const decks: Deck[] = [
   overlook,
   ...pontoons,
 ]
+// Camera and projectile probes visit this path many times per frame. Narrow
+// the search first and keep the survey order for overlapping deck edges.
+const deckCells = grid<Deck>()
+for (const deck of decks) {
+  const reach = Math.hypot(deck.width, deck.depth) * 0.5 + 1e-6
+  deckCells.add(deck.x, deck.z, reach, reach, deck)
+}
 const landings = buildings.map((b) =>
   b.stilt && b.seed % 5 !== 0 ? { ...landing(b), y: b.y + 0.22 } : undefined,
 )
@@ -53,7 +61,7 @@ export function deckHeight(x: number, z: number) {
   if (stair > -Infinity) return stair
   const ridge = ridgeStep(x, z)
   if (ridge > -Infinity) return ridge
-  for (const d of decks) if (lotDistance(d, x, z) <= 0) return d.y
+  for (const d of deckCells.near(x, z)) if (lotDistance(d, x, z) <= 0) return d.y
   if (Math.abs(z - veranda.z) <= veranda.depth / 2 && Math.abs(x - veranda.x) < 49) {
     for (const step of stairs) if (lotDistance(step, x, z) <= 1e-6) return step.y
   }

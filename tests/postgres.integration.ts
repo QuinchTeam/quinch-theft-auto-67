@@ -5,7 +5,9 @@ import test from "node:test"
 import { setTimeout as wait } from "node:timers/promises"
 import { createAccounts } from "../server/accounts.js"
 import { createDatabase } from "../server/database.js"
+import { readPreferences } from "../server/preferences.js"
 import { createStore } from "../server/store.js"
+import { PLAYER_LIMIT } from "../shared/world-info.js"
 import { checkWorker } from "./hosted.js"
 
 test("Prisma stores the world on an empty PostgreSQL server without Supabase", async (t) => {
@@ -36,6 +38,29 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
     const db = createDatabase(url)
     try {
       const store = createStore(db)
+      await t.test("a full room updates all ten profiles and positions in a single batch", async (t) => {
+        const ids = Array.from({ length: PLAYER_LIMIT }, () => randomUUID())
+        const rows = ids.map((userId, i) => ({
+          userId, position: { x: 0, z: -3, floorY: null },
+          preferences: readPreferences({ weapon: i % 7, stamps: i, mix: { music: i * 10 } }),
+        }))
+        await store.saveTravelers(rows)
+        const timings: number[] = []
+        for (let tick = 1; tick <= 20; tick++) {
+          for (const row of rows) {
+            row.position.z = -3 - tick / 16
+            row.preferences.cameraRadius = 5 + tick / 4
+          }
+          const start = performance.now()
+          await store.saveTravelers(rows)
+          timings.push(performance.now() - start)
+        }
+        timings.sort((a, b) => a - b)
+        t.diagnostic(`20 full-room updates in PostgreSQL. p50 ${timings[9].toFixed(2)} ms, p95 ${timings[18].toFixed(2)} ms.`)
+        for (const { userId, ...expected } of rows)
+          assert.deepEqual(await store.loadTraveler(userId), expected)
+        await db.traveler.deleteMany({ where: { userId: { in: ids } } })
+      })
       await t.test("an open registration gets a stable save across cookie revocation and login", async () => {
         const baseURL = "https://game.example.com"
         const accounts = createAccounts(db, { baseURL, secret: randomUUID() + randomUUID() }, true)
@@ -55,6 +80,14 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
         assert.equal(player.name, "Luna")
         const point = { x: 0, z: -3, floorY: 0.5 }
         const beacon = { x: -1.2547823671, y: 2.0754321, z: -10.4217653, health: 1121 }
+        const preferences = readPreferences({
+          character: "Camie", skins: { Camie: "Pool Party", Shabu: "Broken Covenant" },
+          runes: { mini: "brute", superRune: "brute", extra: "arcane" },
+          weapon: 4, stamps: 89, mix: { muted: true, music: 0, ambience: 32, effects: 91 },
+          cameraRadius: 7.25, magnification: 8, destination: "Baguio Landing",
+        })
+        await store.saveTravelers([{ userId: player.id, position: point, beacon, preferences }])
+        // A position-only update from an older caller retains the newer profile.
         await store.saveTravelers([{ userId: player.id, position: point, beacon }])
         const other = new Headers(headers)
         other.set("origin", "https://other.example.com")
@@ -65,7 +98,7 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
         headers.set("cookie", await post("sign-in/email", login))
         const rejoined = await accounts.authenticate("", headers)
         assert.deepEqual(rejoined, player)
-        assert.deepEqual(await store.loadTraveler(rejoined.id), { position: point, beacon })
+        assert.deepEqual(await store.loadTraveler(rejoined.id), { position: point, beacon, preferences })
         await db.traveler.delete({ where: { userId: player.id } })
         await db.user.delete({ where: { id: player.id } })
         assert.equal(await db.session.count(), 0)
@@ -94,6 +127,10 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
       assert.deepEqual(await store.loadTraveler(second), { position: { x: 3, z: 0, floorY: 4.25 } })
       assert.equal(await store.loadFire(), false)
 
+      const third = randomUUID()
+      const copied = readPreferences({ weapon: 6, character: "Deniel", destination: "Pantalan Pier" })
+      await store.saveTravelers([{ userId: third, position: next, preferences: copied }])
+      await assert.rejects(db.traveler.update({ where: { userId: third }, data: { preferences: [] } }))
       execFileSync("docker", ["exec", id, "createdb", "-U", "postgres", "destination"])
       const destination = `postgresql://postgres:${password}@${address}/destination`
       migrate(destination)
@@ -107,6 +144,7 @@ test("Prisma stores the world on an empty PostgreSQL server without Supabase", a
         assert.throws(copy, /target already contains game state/)
         const orderBy = { userId: "asc" } as const
         assert.deepEqual(await target.traveler.findMany({ orderBy }), await db.traveler.findMany({ orderBy }))
+        assert.deepEqual(await createStore(target).loadTraveler(third), { position: next, preferences: copied })
         assert.equal(await createStore(target).loadFire(), false)
       } finally {
         await target.$disconnect()

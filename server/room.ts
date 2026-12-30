@@ -1,6 +1,6 @@
 import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core"
 import { nearFire, PLAYER_LIMIT, SPAWN, spawns } from "../shared/world.js"
-import { defaultCharacter, defaultSkin, isCharacter, isSkin, readAppearance } from "../shared/characters.js"
+import { readAppearance } from "../shared/characters.js"
 import { idleCloseCode } from "../shared/social.js"
 import { voiceFrameMs, voiceGain, type VoiceFrame } from "../shared/voice.js"
 import { dayTick, tickMs } from "../shared/time.js"
@@ -10,6 +10,7 @@ import { isBoat } from "../shared/driving.js"
 import { PlayerSession, post, singleLine } from "./social.js"
 import { Simulation } from "./simulation.js"
 import { equipRunes } from "./runes.js"
+import { restorePreferences, updateControls, updateLoadout, type JoinOptions, type StoredPreferences } from "./preferences.js"
 import { Battle } from "./battle.js"
 import { Encounters } from "./bosses/index.js"
 import { populate } from "./driving.js"
@@ -20,7 +21,7 @@ import { feet } from "./movement.js"
 import type { Authenticate, Identity } from "./auth.js"
 import type { Store, TravelerSave } from "./store.js"
 
-type Traveler = Client<{ auth: Identity }>
+export type Traveler = Client<{ auth: Identity }>
 
 export type BossTimers = Partial<Record<BossKind, number>>
 
@@ -31,6 +32,9 @@ export function worldRoom(
   timers: BossTimers = {},
   persistTimers?: (timers: BossTimers) => void,
 ) {
+  // A replacement room can be created while the previous room finishes its
+  // last write. Share only the completion promise across the two lifetimes.
+  let closing = Promise.resolve()
   return class WorldRoom extends Room<{ state: WorldState; client: Traveler }> {
     state = new WorldState()
     maxClients = PLAYER_LIMIT
@@ -77,7 +81,8 @@ export function worldRoom(
       this.battle,
     )
     private changed = new Map<string, TravelerSave>()
-    private saving = Promise.resolve()
+    private pendingPreferences?: Set<string>
+    private saving = Promise.resolve(true)
     private changingFire = false
 
     static async onAuth(token: string, _options: unknown, context: AuthContext) {
@@ -103,6 +108,8 @@ export function worldRoom(
         else {
           const teleports = player.teleports
           this.simulation.input(sessionId, data)
+          if (data.action === "equip" || data.action === "use")
+            this.changePreferences(sessionId, (saved) => updateLoadout(saved, player))
           // Instant crossings finish between simulation ticks. Keep the
           // arrival even if a visitor signs out before taking a step.
           if (player.teleports !== teleports)
@@ -112,6 +119,9 @@ export function worldRoom(
       this.onMessage("sightings", ({ sessionId }) => this.battle.refresh(sessionId))
       this.onMessage("activity", ({ sessionId }) => {
         this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
+      })
+      this.onMessage("preferences", ({ sessionId }, value: unknown) => {
+        this.changePreferences(sessionId, (saved) => updateControls(saved, value))
       })
       this.onMessage("mic", ({ sessionId }, enabled: unknown) => {
         const player = this.state.players.get(sessionId)
@@ -140,6 +150,7 @@ export function worldRoom(
         if (player && choice && (player.character !== choice.character || player.skin !== choice.skin)) {
           player.character = choice.character
           player.skin = choice.skin
+          this.changePreferences(sessionId, (saved) => updateLoadout(saved, player))
           this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
         }
       })
@@ -155,6 +166,7 @@ export function worldRoom(
         this.simulation.input(sessionId, { action: "stop" })
         this.sessions.get(sessionId)?.active(this.clock.elapsedTime)
         const { mini, superRune, extra } = player
+        this.changePreferences(sessionId, (saved) => updateLoadout(saved, player))
         client.send("runes", { mini, superRune, extra })
       })
       this.onMessage("fire", async (client) => {
@@ -215,7 +227,7 @@ export function worldRoom(
       this.clock.setInterval(() => this.save(), 10_000)
     }
 
-    async onJoin(client: Traveler, options?: { character?: unknown; skin?: unknown; runes?: unknown }) {
+    async onJoin(client: Traveler, options?: JoinOptions) {
       if (!client.auth) throw new ServerError(401, "Sign in first.")
       const { id } = client.auth
       const name = singleLine(client.auth.name) || "Traveler"
@@ -225,7 +237,9 @@ export function worldRoom(
       const session = new PlayerSession(id, this.clock.elapsedTime)
       this.sessions.set(client.sessionId, session)
       try {
-        const { position: point, beacon } = this.changed.get(id) ?? (await store.loadTraveler(id))
+        await closing
+        const { position: point, beacon, preferences: stored } = this.changed.get(id) ?? (await store.loadTraveler(id))
+        const preferences = restorePreferences(stored, options)
         const others = [...this.state.players.values()]
         const start =
           point ?? spawns.find((s) => others.every((p) => Math.hypot(p.x - s.x, p.z - s.z) > 1)) ?? SPAWN
@@ -235,13 +249,13 @@ export function worldRoom(
           this.loading.add(client.sessionId)
           this.clock.setTimeout(() => this.loading.delete(client.sessionId), 20_000)
         }
-        const character = isCharacter(options?.character) ? options.character : defaultCharacter
+        const { character, skins, weapon, stamps, runes } = preferences
         this.state.players.set(
           client.sessionId,
           new Player({
             name,
             character,
-            skin: isSkin(character, options?.skin) ? options.skin : defaultSkin,
+            skin: skins[character],
             x: start.x,
             z: start.z,
             stance: "stand",
@@ -249,16 +263,24 @@ export function worldRoom(
             jump: 0,
             lift: liftAt(start.x, start.z, point?.floorY ?? undefined),
             climbing: false,
-            weapon: 0,
+            weapon,
+            stamps,
             aiming: false,
             yaw: 0,
             pitch: 0,
           }),
         )
         const player = this.state.players.get(client.sessionId)!
-        if (options?.runes) equipRunes(player, options.runes)
+        equipRunes(player, runes)
         session.observe(player, this.clock.elapsedTime)
-        session.save = { position: { x: player.x, z: player.z, floorY: feet(player) }, beacon }
+        session.save = { position: { x: player.x, z: player.z, floorY: feet(player) }, beacon, preferences }
+        if (stored !== preferences) this.changed.set(id, session.save)
+        // Colyseus queues this private response behind the initial state. Audio,
+        // personal pins and other characters' outfits never enter the broadcast.
+        if (options?.preferences) {
+          session.saveDelayed = false
+          client.send("preferences", preferences)
+        }
         if (beacon && !this.battle.restore(client.sessionId, beacon)) {
           this.remember(client.sessionId, { beacon: undefined })
         }
@@ -295,23 +317,80 @@ export function worldRoom(
       this.changed.set(session.userId, session.save)
     }
 
+    private changePreferences(sessionId: string, change: (saved: StoredPreferences) => StoredPreferences) {
+      const session = this.sessions.get(sessionId)
+      const saved = session?.save?.preferences
+      if (!session || !saved) return
+      const preferences = change(saved)
+      if (preferences === saved) return
+      this.remember(sessionId, { preferences })
+      // Coalesce repeated equips, wheel ticks and slider drags. Do not push
+      // everyone else's movement to Postgres each time someone adjusts volume.
+      if (!this.pendingPreferences) {
+        const users = new Set<string>()
+        this.pendingPreferences = users
+        this.clock.setTimeout(() => {
+          this.pendingPreferences = undefined
+          void this.save(users)
+        }, 1500)
+      }
+      this.pendingPreferences.add(session.userId)
+    }
+
+    // Only notify affected, connected clients on transitions. Older clients
+    // that did not request private preferences do not understand this message.
+    private saveStatus(batch: [string, TravelerSave][], delayed: boolean) {
+      for (const client of this.clients) {
+        const session = this.sessions.get(client.sessionId)
+        if (!session || session.saveDelayed === undefined || session.saveDelayed === delayed) continue
+        if (!batch.some(([id]) => id === session.userId)) continue
+        session.saveDelayed = delayed
+        client.send("save-delayed", delayed)
+      }
+    }
+
     // Serialize writes so an older autosave can't overwrite a later disconnect.
-    private save() {
+    private save(users?: ReadonlySet<string>) {
       this.saving = this.saving
         .then(async () => {
-          const batch = [...this.changed]
-          if (!batch.length) return
-          await store.saveTravelers(batch.map(([userId, save]) => ({ userId, ...save })))
+          const batch = users ? [...this.changed].filter(([id]) => users.has(id)) : [...this.changed]
+          if (!batch.length) return true
+          try {
+            await store.saveTravelers(batch.map(([userId, save]) => ({ userId, ...save })))
+          } catch (error) {
+            this.saveStatus(batch, true)
+            throw error
+          }
           for (const [id, save] of batch) {
             if (this.changed.get(id) === save) this.changed.delete(id)
           }
+          this.saveStatus(batch, false)
+          return true
         })
-        .catch((error) => console.error("Traveler save failed, retrying on next save", error))
+        .catch((error) => {
+          console.error("Traveler save failed, retrying on next save", error)
+          return false
+        })
       return this.saving
     }
 
     onDispose() {
-      return this.save()
+      closing = closing.then(async () => {
+        // Room timers stop during disposal. Allow two short retries for a
+        // dropped connection, without starting more calls after a slow timeout.
+        const deadline = Date.now() + 2000
+        for (const delay of [0, 250, 1000]) {
+          if (delay && Date.now() + delay > deadline) break
+          if (delay) {
+            await new Promise<void>((resolve) => setTimeout(resolve, delay))
+            if (Date.now() >= deadline) break
+          }
+          if (await this.save()) return
+        }
+        console.error("Room closed with unsaved travelers", this.changed.size)
+        this.changed.clear()
+      })
+      return closing
     }
   }
 }

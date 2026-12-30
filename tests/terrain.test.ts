@@ -3,6 +3,8 @@ import { test } from "node:test"
 import { FLOAT_DEPTH, floatHeight, surfaceHeight } from "../client/src/world/water/waves.js"
 import { move } from "../server/movement.js"
 import { ARCH, BEACON, MILL, swimBoundary } from "../shared/geography.js"
+import { lotDistance, worldPoint } from "../shared/plots.js"
+import { deckHeight, decks } from "../shared/surfaces.js"
 import {
   bank,
   POND,
@@ -15,6 +17,19 @@ import {
   trees,
 } from "../shared/terrain.js"
 import { canStand, spawns, WALK_SPEED } from "../shared/world.js"
+
+test("the deck index preserves walkable corners and overlap order on rotated boards", () => {
+  const offsets = [-0.5, -0.499, 0, 0.499, 0.5]
+  for (const deck of decks) {
+    for (const u of offsets) {
+      for (const v of offsets) {
+        const { x, z } = worldPoint(deck, deck.width * u, deck.depth * v)
+        const first = decks.find((candidate) => lotDistance(candidate, x, z) <= 0)
+        if (first) assert.equal(deckHeight(x, z), first.y, `deck corner at ${x}, ${z}`)
+      }
+    }
+  }
+})
 
 test("all arrivals stand level at camp and tree trunks stay above the beach", () => {
   for (const { x, z } of spawns) assert.equal(elevation(x, z), CAMP_HEIGHT)

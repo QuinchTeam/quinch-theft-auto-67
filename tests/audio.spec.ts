@@ -22,7 +22,13 @@ async function trace(page: Page) {
     const get = Response.prototype.arrayBuffer
     Response.prototype.arrayBuffer = async function () {
       const array = await get.call(this)
-      if (this.url.includes("/audio/media/")) bytes.set(array, this.url.split("/").pop()!.split("?")[0])
+      // A release build fingerprints media in /assets. Keep the same
+      // source name for checks of the decoded files in either build.
+      const url = this.url.split("?")[0]
+      if (url.endsWith(".mp3")) {
+        const file = url.split("/").pop()!
+        bytes.set(array, url.includes("/assets/") ? file.replace(/-[\w-]{8}\.mp3$/, ".mp3") : file)
+      }
       return array
     }
     const decode = AudioContext.prototype.decodeAudioData

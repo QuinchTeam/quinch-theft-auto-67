@@ -256,26 +256,31 @@
 .game:has(.floor) .kill-list { bottom: 84px }
 .chat .kill { color: #ffb99c }
 .score-sheet {
-  width: min(410px, 92vw);
-  max-height: 90dvh;
-  overflow: auto;
-  padding: 20px 24px;
-  border: 1px solid #c8a96a;
-  border-radius: 18px;
-  background: linear-gradient(140deg, #133433, #081c23);
-  color: #f5efdc;
-  box-shadow: 0 16px 50px #0005;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(450px, 100dvw - 24px);
+  max-height: calc(100dvh - 28px);
+  gap: 14px;
+  padding: clamp(16px, 3vw, 26px);
 }
-.score-sheet header { gap: 10px; color: #ffdfa0 }
-.score-sheet h2 { font: 700 23px Georgia, serif }
-.score-sheet button { margin-left: auto; padding: 5px }
+.score-sheet header { gap: 10px; color: var(--amber) }
+.score-sheet h2 { font: 700 26px/1 var(--pixel); margin: 0 }
+.score-sheet button {
+  margin-left: auto;
+  padding: 8px;
+  background: #392e3d;
+  border: 1px solid #875963;
+  color: #ffc3b4;
+}
+.score-sheet button:hover { background: #683a4a }
+.score-rows { overflow-y: auto; scrollbar-color: var(--line) var(--ink) }
 .score-sheet table {
   width: 100%;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
   font-size: 14px;
-  margin-block: 16px;
 }
+.score-sheet th { position: sticky; top: 0; background: #102235 }
 .score-sheet th, .score-sheet td {
   text-align: right;
   padding: 9px 4px;
@@ -287,7 +292,7 @@
   word-break: break-word;
   text-align: left;
 }
-.score-sheet th, .score-sheet p { font-size: 12px; color: #b6cdc6 }
+.score-sheet th, .score-sheet p { font-size: 12px; color: var(--muted); margin: 0 }
 .score-sheet .me { font-weight: 800 }
 .score-sheet p { text-align: center }
 .battle-note, .hit-points, .hurt-flash { position: absolute; pointer-events: none }

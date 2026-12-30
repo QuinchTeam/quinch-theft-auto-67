@@ -6,9 +6,11 @@ import { join, resolve } from "node:path"
 import { setTimeout as wait } from "node:timers/promises"
 import { Client, type Room } from "@colyseus/sdk"
 import { unstable_dev } from "wrangler"
+import { receivePreferences } from "../client/src/preferences/profile.js"
 import type { WorldState } from "../server/state.js"
 import { damage, type BattleEvent, type BeaconView } from "../shared/battle.js"
-import type { RuneLoadout } from "../shared/runes.js"
+import type { PlayerPreferences } from "../shared/preferences.js"
+import { emptyRunes, type RuneLoadout } from "../shared/runes.js"
 import { voiceSamples, type VoiceFrame } from "../shared/voice.js"
 
 async function eventually(check: () => boolean | Promise<boolean>) {
@@ -52,11 +54,13 @@ export async function checkWorker(databaseUrl: string) {
         const cookie = response.headers.getSetCookie().map((item) => item.split(";")[0]).join("; ")
         return new Client(base, { headers: { Origin: origin, Cookie: cookie } })
       }
+      const profiles = new Map<string, PlayerPreferences>()
       async function enter(client: Client, onBattle: (event: BattleEvent) => void = () => {}, runes?: RuneLoadout) {
-        const room = await client.join<WorldState>("world", { runes })
+        const room = await client.join<WorldState>("world", { runes, preferences: { stamps: 5 } })
         room.reconnection.enabled = false
         room.onMessage("battle", onBattle)
         rooms.add(room)
+        profiles.set(room.sessionId, await receivePreferences(room))
         await eventually(() => room.state?.players?.has(room.sessionId))
         return room
       }
@@ -69,7 +73,10 @@ export async function checkWorker(databaseUrl: string) {
       const watchHome = (event: BattleEvent) => {
         if (event.kind === "beacons") home = event.nearby.find((point) => point.mine)
       }
-      const [one, two] = await Promise.all([enter(first, watchHome), enter(second)])
+      const build = { mini: "behemoth", superRune: "behemoth", extra: "arcane" } as const
+      const [one, two] = await Promise.all([enter(first, watchHome, build), enter(second)])
+      assert.equal(profiles.get(one.sessionId)?.stamps, 5)
+      assert.deepEqual(profiles.get(two.sessionId)?.runes, emptyRunes)
       assert.equal(one.roomId, two.roomId)
       await eventually(() => one.state.players.size === 2 && two.state.players.size === 2)
       const joined = one.state.dayTick
@@ -90,6 +97,10 @@ export async function checkWorker(databaseUrl: string) {
       }
       one.send("input", { action: "up", weapon: 5, life: 0, trigger: 1 })
       await eventually(() => two.state.players.get(one.sessionId)?.spinning === false)
+      const settings = { mix: { muted: true, music: 8, effects: 79, ambience: 12 },
+        destination: "Pantalan Pier", magnification: 16, cameraRadius: 10.75 }
+      one.send("preferences", settings)
+      one.send("character", { character: "Camie", skin: "Pool Party" })
       one.send("character", "Quinch")
       two.send("character", "Deniel")
       one.send("chat", "Meet by the fire")
@@ -159,8 +170,16 @@ export async function checkWorker(databaseUrl: string) {
       await eventually(() => two.state.players.size === 1)
       assert.equal(two.state.chat.get(String(two.state.chatSequence))?.kind, "left")
       home = undefined
-      const back = await enter(first, watchHome, { mini: "behemoth", superRune: "behemoth", extra: "arcane" })
+      const back = await enter(first, watchHome, emptyRunes)
       const rejoined = () => back.state.players.get(back.sessionId)!
+      const restored = profiles.get(back.sessionId)!
+      assert.deepEqual(restored, {
+        ...profiles.get(one.sessionId), ...settings, character: "Quinch", weapon: 5, runes: build,
+        skins: { ...profiles.get(one.sessionId)!.skins, Camie: "Pool Party" },
+      })
+      assert.equal(rejoined().character, "Quinch")
+      assert.equal(rejoined().weapon, 5)
+      assert.equal(rejoined().micOn, false)
       assert.equal(rejoined().maxHealth, 2750)
       assert.equal(rejoined().shield, 725)
       await eventually(() => two.state.players.get(back.sessionId)?.shield === 725)
@@ -178,6 +197,7 @@ export async function checkWorker(databaseUrl: string) {
       await eventually(async () => (await (await fetch(base + "/api/world")).json()).online === 0)
       home = undefined
       const alone = await enter(first, watchHome)
+      assert.deepEqual(profiles.get(alone.sessionId), restored)
       alone.send("sightings")
       await eventually(() => !!home)
       assert.deepEqual(home, { ...damaged, key: home!.key })

@@ -2,13 +2,12 @@ import { estateEdge } from "../../../../shared/moa/site.js"
 import type { Point } from "../../../../shared/world.js"
 import { paintFloor } from "./mall-map.js"
 import { floorNames, mallDestinations, mallView } from "./mall-directory.js"
-import { mallPathfinder } from "./mall-route.js"
+import type { mallPathfinder } from "./mall-route.js"
 import { paintRoute } from "./route-guide.js"
 
-// Cache one local deck independently of the guide. No route field or floor
+// Cache one local deck independently of the map. No route field or floor
 // bitmap is allocated when playing elsewhere on the island.
-export function mallOverlay() {
-  let find: ReturnType<typeof mallPathfinder> | undefined
+export function mallOverlay(find: ReturnType<typeof mallPathfinder>) {
   let bitmap: HTMLCanvasElement | undefined,
     lastFloor = -1
   const size = mallView.radius * 2
@@ -43,7 +42,6 @@ export function mallOverlay() {
   ) {
     const target = mallDestinations.get(selected)
     if (!target || (!full && estateEdge(me.x, me.z) > 0)) return
-    find ??= mallPathfinder()
     const route = find(me, here, target)
     // Stop at each change of floor. Only join the ends by the escalator.
     for (let i = 0; i < route.length; i++) {

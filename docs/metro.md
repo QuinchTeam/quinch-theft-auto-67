@@ -6,9 +6,9 @@ Take [**Maharlika Skybridge**](screenshots/maharlika.webp) west from BGC. The pi
 
 [![Mabuhay Skyway above the open markets and side streets](screenshots/metro-skyways.webp)](screenshots/metro-skyways.webp)
 
-Press **M** and choose **Metro Manila guide**. Select a destination from the list or tap its marker. On an elevated road, the route follows a ramp back to street level. Picking a skyway takes you to its entrance.
+Press **M** and select **Metro Manila**. Select a destination from the list or tap its marker. On an elevated road, the route follows a ramp back to street level. Picking a skyway takes you to its entrance.
 
-| Island crossings | Route from Hagdan Plaza to Mabuhay Skyway |
+| Island crossings | Zoomed view of Metro Manila |
 | --- | --- |
 | [![All three bridges between Metro Manila and BGC](screenshots/island-crossings.webp)](screenshots/island-crossings.webp) | [![Manila districts, skyways, station stops and sewer entrances](screenshots/metro-guide.webp)](screenshots/metro-guide.webp) |
 
@@ -55,7 +55,7 @@ South of the estero, look for the striped awning at **1548 Ilalim** in Parian. F
 
 Of the 2,556 buildings, 1,088 have open, furnished ground floors and another 55 have residential reception halls. Look for the opening beneath the sign. A closed roller shutter marks a sealed shop. In 254 buildings a second exit leads to another street or alley.
 
-The guide includes **7-Eleven · San Isidro** and **Jollibee · Daungang Bakal**. Look for the other branches on busy streets. Each chain has three frontage designs across its locations.
+The map includes **7-Eleven · San Isidro** and **Jollibee · Daungang Bakal**. Look for the other branches on busy streets. Each chain has three frontage designs across its locations.
 
 | 7-Eleven · San Isidro | Jollibee · Daungang Bakal |
 | --- | --- |

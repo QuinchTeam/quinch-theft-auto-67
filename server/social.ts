@@ -22,6 +22,7 @@ export function singleLine(text: string) {
 
 export class PlayerSession {
   save?: TravelerSave
+  saveDelayed?: boolean
   private x = 0
   private z = 0
   private height = 0

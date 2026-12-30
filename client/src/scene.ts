@@ -6,6 +6,7 @@ import { Color4 } from "@babylonjs/core/Maths/math.color.js"
 import { CAMP_HEIGHT, elevation, smooth } from "../../shared/terrain.js"
 import { upperSupport } from "../../shared/passages.js"
 import { SPAWN } from "../../shared/world.js"
+import { orbitRadius } from "../../shared/preferences.js"
 import { bodyLength, bodyWidth, vehicleSeats, vessels } from "../../shared/driving.js"
 import { ridePose } from "../../shared/by-the-bay/rides.js"
 import { ferries } from "../../shared/palawan/ports.js"
@@ -21,6 +22,7 @@ import { ranged, type Effect } from "../../shared/actions.js"
 import type { BossEffect } from "../../shared/bosses.js"
 import { createBosses } from "./bosses/index.js"
 import { createEffects } from "./effects/combat.js"
+import { effectInRange, travelerInRange } from "./effects/visibility.js"
 import { weather } from "./effects/mountain-weather.js"
 import { createRapids } from "./world/water/cascades.js"
 import { landmarks } from "./world/landmarks.js"
@@ -39,6 +41,7 @@ import { createTraveler } from "./characters/traveler.js"
 import { treeMaterial } from "./world/vegetation/trees/material.js"
 import { treeBlocksCamera } from "./world/vegetation/trees/species.js"
 import { growTrees } from "./world/vegetation/trees/forest.js"
+import surveyWorkerUrl from "./world/terrain/survey.worker.ts?worker&url"
 import { createTerrainGrid, prepareTerrain, terrainResolution } from "./world/terrain/grid.js"
 import { createMeadow } from "./world/vegetation/grass/meadow.js"
 import { createGroundCover } from "./world/vegetation/grass/cover.js"
@@ -60,6 +63,8 @@ import { visitors } from "./world/districts/waterfront/people.js"
 import { mallVisitors } from "./world/districts/moa/visitors.js"
 import { streamEstates } from "./world/districts/bgc/estates.js"
 import { createManila } from "./world/districts/metro/district.js"
+import cityWorkerUrl from "./world/districts/city.worker.ts?worker&url"
+import { prepareCities } from "./world/districts/city-stream.js"
 import { createBayCity } from "./world/moa/district.js"
 import { catBillboard } from "./world/districts/bgc/cat.js"
 import { createCars } from "./vehicles/cars.js"
@@ -98,14 +103,16 @@ export async function mountScene(
   room: WorldConnection,
   makeMap: () => (heading: number, time: number) => void,
   labels: HTMLDivElement,
-  { signal, progress, audio }: {
+  { signal, progress, audio, cameraRadius, onCameraRadius }: {
     signal: AbortSignal
     progress: (stage: LoadingStage) => Promise<void>
     audio?: { current: GameAudio | null }
+    cameraRadius?: number
+    onCameraRadius?: (radius: number) => void
   },
   sightings?: { current: BeaconView[] },
 ) {
-  const survey = prepareTerrain(signal)
+  const survey = prepareTerrain(signal, surveyWorkerUrl)
   await progress("map")
   const drawMap = makeMap()
   await progress("terrain")
@@ -120,24 +127,31 @@ export async function mountScene(
   const light = daylight(scene)
   // Canceling pointerdown suppresses the mousedown used for attacks before pointer lock.
   scene.preventDefaultOnPointerDown = false
+  // The input bindings own aiming and attacks. The world never picks a mesh
+  // under the cursor, even while the orbit camera listens for wheel input.
+  scene.skipPointerMovePicking = true
+  scene.skipPointerDownPicking = true
+  scene.skipPointerUpPicking = true
   scene.clearColor = new Color4(0.57, 0.79, 0.92, 1)
+  let footRadius = cameraRadius !== undefined && cameraRadius >= orbitRadius.min && cameraRadius <= orbitRadius.max
+    ? cameraRadius : orbitRadius.default
   const camera = new ArcRotateCamera(
     "follow",
     INITIAL_ALPHA,
     INITIAL_BETA,
-    5.9,
+    footRadius,
     new Vector3(SPAWN.x, CAMP_HEIGHT + 2.25, SPAWN.z),
     scene,
   )
   camera.inputs.removeByType("ArcRotateCameraKeyboardMoveInput")
   camera.inputs.removeByType("ArcRotateCameraPointersInput")
   camera.panningSensibility = 0
-  camera.minZ = 0.08
+  camera.minZ = 0.32
   // Stop one degree short of each pole so the horizon never flips.
   camera.lowerBetaLimit = Math.PI / 180
   camera.upperBetaLimit = Math.PI - Math.PI / 180
-  camera.lowerRadiusLimit = 3.5
-  camera.upperRadiusLimit = 12
+  camera.lowerRadiusLimit = orbitRadius.min
+  camera.upperRadiusLimit = orbitRadius.max
   camera.inertia = 0.3
   camera.wheelDeltaPercentage = 0.09
 
@@ -147,6 +161,9 @@ export async function mountScene(
   // thread. Keep the 20 m walking ring but cap its per-frame survey cost.
   const resolution = terrainResolution(software || !survey)
   const start = room.state?.players?.get(room.sessionId)
+  const cities = prepareCities(signal, start, typeof Worker !== "undefined" && navigator.hardwareConcurrency >= 4
+    ? () => new Worker(cityWorkerUrl, { type: "module" })
+    : undefined)
   if (start) survey?.start(start.x, start.z, resolution)
   const land = createLand(scene, software)
   const waters = createOcean(scene, software)
@@ -169,10 +186,10 @@ export async function mountScene(
   const showCurbs = createCurbs(housing, software)
   const showSmokey = createSmokey(housing, software)
   const showFootball = createFootball(housing)
-  const showBGC = createBGC(housing, software)
+  const showBGC = createBGC(housing, software, cities)
   const showWaterfront = createWaterfront(housing, software)
   const showPark = createByTheBay(housing, software)
-  const manila = createManila(scene, software)
+  const manila = createManila(scene, software, cities)
   const bayCity = createBayCity(scene, software)
   const showEstates = streamEstates(manila.material, software)
   const tabby = catBillboard(housing)
@@ -244,6 +261,12 @@ export async function mountScene(
   const avatars = new Map<string, ReturnType<typeof createTraveler>>()
   const lives = new Map<string, { deaths: number; teleports: number; hitsTaken: number }>()
   const onRide = new Set<string>()
+  function forgetTraveler(session: string) {
+    avatars.get(session)?.root.dispose()
+    avatars.delete(session)
+    lives.delete(session)
+    onRide.delete(session)
+  }
   const showBeacons = beacons(housing)
   const carFootprint = new Vector4()
   const receivers = [land, meadow.material, cover.material, scenery.material, housing, manila.material, bayCity.material]
@@ -257,6 +280,8 @@ export async function mountScene(
   await progress("view")
   const terrain = createTerrainGrid(land, ocean, resolution, survey?.finish())
   const removeEffect = room.onMessage("effect", (event: Effect) => {
+    const me = room.state?.players.get(room.sessionId)
+    if (!scope && me && !effectInRange(me, event)) return
     const actor = avatars.get("owner" in event ? event.owner : event.id)
     effects.play(event, actor)
   })
@@ -286,7 +311,18 @@ export async function mountScene(
     const onMountain = scope && (me?.x ?? player.x) < 700
     const ride = me?.ride && me.rideSeat >= 0 ? me.ride : undefined
     const next = ride ? "ride" : me?.ridingLift ? "cab" : driving ? "car" : scope ? "scope" : "foot"
+    // Wheel inertia and touch pinches both settle here. A vehicle, ride or
+    // telescope can temporarily move the eye without changing the saved orbit.
+    if (mode === "foot" && !sniperZoom) {
+      const radius = Math.round(camera.radius * 100) / 100
+      if (radius !== footRadius) {
+        footRadius = radius
+        onCameraRadius?.(radius)
+      }
+    }
     if (mode !== next) {
+      camera.inertialRadiusOffset = 0
+      camera.minZ = next === "cab" || next === "ride" ? 0.08 : 0.32
       if (mode === "foot") stored = { radius: camera.radius, beta: camera.beta, alpha: camera.alpha }
       if (next === "ride") {
         rideYaw = avatars.get(room.sessionId)!.root.rotation.y
@@ -405,6 +441,9 @@ export async function mountScene(
     camera.fov = driving ? 0.89 + Math.abs(driving.speed) * 0.0018 : sightFov(sniperZoom)
     const frame = orbitFrame(player, camera, stanceDrop, reach, engine.getDeltaTime(), diveDepth)
     reach = frame.reach
+    // A fourfold gain in far-wall depth precision on an open orbit.
+    // Retain the short clip distance when the lens retracts at a wall.
+    camera.minZ = reach < 0.999 || diveDepth > 0 ? 0.08 : 0.32
     const { target, boom, pivotY } = frame
     camera.target.set(target.x, target.y, target.z)
     // Hide only trees that cross the sightline between the player and the camera.
@@ -457,6 +496,15 @@ export async function mountScene(
       let avatar = avatars.get(session)
       const last = lives.get(session)
       const recalled = last?.deaths === player.deaths && last.teleports !== player.teleports
+      // Map, voice and standings use room state. Only the animated 3D rig
+      // leaves the scene beyond targeting range. Telescopes keep their view.
+      if (session !== room.sessionId && !scope && !travelerInRange(me, player, !!avatar)) {
+        if (avatar) {
+          if (recalled) effects.beacon.flash(avatar.root.position, now, false)
+          forgetTraveler(session)
+        }
+        continue
+      }
       // Snap to the exact floor. Never sweep a running pose or camera across
       // the map, or play old arrival effects for someone joining the room.
       if (!avatar || last?.deaths !== player.deaths || recalled) {
@@ -575,14 +623,7 @@ export async function mountScene(
       if (step && !wet) effects.dust(avatar, step)
       waters.contacts.touch(session, x, z, water, wet, root.rotation.y, speed, !!step, avatar.swimContact)
     }
-    for (const [session, { root }] of avatars) {
-      if (!state.players.has(session)) {
-        root.dispose()
-        avatars.delete(session)
-        lives.delete(session)
-        onRide.delete(session)
-      }
-    }
+    for (const session of avatars.keys()) if (!state.players.has(session)) forgetTraveler(session)
     const traveler = avatars.get(room.sessionId)
     if (!traveler) return
     const hero = traveler.root.position
@@ -657,9 +698,12 @@ export async function mountScene(
       submitted = now >= nextPaint
       if (!submitted) return
     }
+    // The map and live pose updates above keep their cadence while a modal
+    // covers the 3D world. Leave GPU time for the live character previews.
+    if (!software && backdrop && now < nextPaint) return
     scene.render()
     drawNames(avatars, cars, now)
-    if (backdrop) nextPaint = performance.now() / 1000 + 0.35
+    if (backdrop) nextPaint = software ? performance.now() / 1000 + 0.35 : now + 1 / 30 - 0.001
     return true
   }
 
@@ -722,7 +766,7 @@ export async function mountScene(
     view,
     pause(mode: "chat" | "overlay" | "weapons" | null) {
       paused = mode !== null
-      backdrop = software && mode !== null && mode !== "weapons"
+      backdrop = mode === "overlay" || (software && mode === "chat")
       if (!backdrop) nextPaint = 0
       if (mode || sniperZoom) camera.detachControl()
       else camera.attachControl(false)

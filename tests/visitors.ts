@@ -4,7 +4,7 @@ import { parseEnv } from "node:util"
 import { expect, type APIRequestContext, type Page } from "@playwright/test"
 import type { Point } from "../shared/world.js"
 import { createDatabase } from "../server/database.js"
-import type { SavedPosition } from "../server/store.js"
+import type { Traveler } from "../server/generated/prisma/client.js"
 
 export async function localBackend(request: APIRequestContext) {
   const config = await (await request.get("/api/world")).json()
@@ -53,7 +53,7 @@ export async function visit(
   page: Page,
   request: APIRequestContext,
   start: Point & { floorY?: number | null },
-  explore: (saved: () => Promise<SavedPosition>) => Promise<void>,
+  explore: (saved: () => Promise<Traveler>, signInOn: (target: Page) => Promise<void>) => Promise<void>,
   name = "Traveler",
 ) {
   const { db, headers, url } = await localBackend(request)
@@ -67,18 +67,27 @@ export async function visit(
   const { id } = await registered.json()
   expect(id).toEqual(expect.any(String))
   const errors: string[] = []
-  page.on("pageerror", (e) => errors.push(e.stack || e.message))
+  const pages = [page]
+  async function signInOn(target: Page) {
+    if (!pages.includes(target)) pages.push(target)
+    target.on("pageerror", (error) => {
+      // Keep the original exception even if a missing UI later times out.
+      console.error(error)
+      errors.push(error.stack || error.message)
+    })
+    await target.goto("/")
+    await target.getByLabel("Email address").fill(email)
+    await target.locator('input[type="password"]').fill(password)
+    await play(target)
+  }
   try {
     await db.traveler.create({ data: { userId: id, ...start } })
-    await page.goto("/")
-    await page.getByLabel("Email address").fill(email)
-    await page.locator('input[type="password"]').fill(password)
-    await play(page)
-    await explore(() => db.traveler.findUniqueOrThrow({ where: { userId: id } }))
-    await expect(page.getByRole("alert")).toHaveCount(0)
+    await signInOn(page)
+    await explore(() => db.traveler.findUniqueOrThrow({ where: { userId: id } }), signInOn)
+    for (const target of pages) await expect(target.getByRole("alert")).toHaveCount(0)
     expect(errors).toEqual([])
   } finally {
-    await cleanupVisitors({ db, headers, url }, [id], [page])
+    await cleanupVisitors({ db, headers, url }, [id], pages)
   }
 }
 

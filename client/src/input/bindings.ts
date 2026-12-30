@@ -8,7 +8,13 @@ import { nearFire } from "../../../shared/world.js"
 import { prompt } from "./interaction.js"
 import { WheelGesture, type WheelState } from "./weapon-wheel.js"
 
-export type GameOverlay = "menu" | "map" | "characters" | "scores" | "weapons" | "runes"
+// The live wheel keeps WASD active. Selecting the wheel inside inventory stays paused.
+export const inventoryKeys = { inventory: "i", characters: "k", runes: "e", armory: "r", map: "m" } as const
+export type InventoryTab = keyof typeof inventoryKeys
+export type GameOverlay = "menu" | "scores" | "weapons" | InventoryTab
+const shortcuts = new Map<string, InventoryTab>(
+  (Object.keys(inventoryKeys) as InventoryTab[]).map((tab) => [inventoryKeys[tab], tab]),
+)
 export type ChatMode = "scroll" | "write" | null
 
 export function bindGame(
@@ -22,6 +28,7 @@ export function bindGame(
   showWheel: (state: WheelState) => void = () => {},
   showSniper: (zoom: number) => void = () => {},
   toggleMic: () => void = () => {},
+  optics?: { magnification: number; change: (level: number) => void },
 ) {
   const events = new AbortController()
   const { signal } = events
@@ -34,7 +41,7 @@ export function bindGame(
   let trigger = 0
   let throwingUntil = 0
   let channelStart: number | undefined
-  let magnification = 2
+  let magnification = optics?.magnification ?? 2
   let sniperZoom = 0
   let pinchStart = 0
   let summoning: number | undefined
@@ -71,8 +78,9 @@ export function bindGame(
     showSniper(zoom)
   }
   function setMagnification(level: number) {
-    if (!sniperZoom) return
+    if (!sniperZoom || magnification === level) return
     magnification = level
+    optics?.change(level)
     sniper(level)
   }
   function adjustScope(closer: boolean) {
@@ -168,9 +176,20 @@ export function bindGame(
   function closeWheel(next: Weapon | null = null) {
     if (!wheel) return
     menu(false)
-    if (next === null || !canAct()) return
+    if (next !== null && canAct()) equip(next)
+  }
+  function equip(next: Weapon) {
     weapon = next
     send("equip", { weapon })
+  }
+  function syncWeapon() {
+    weapon = (local()?.weapon ?? 0) as Weapon
+  }
+  function equipFromInventory(next: Weapon) {
+    const me = local()
+    if (paused !== "armory" || !me || seated() || me.climbing || me.stunned || world.scoped()) return
+    menu(false)
+    equip(next)
   }
   function summon(phase: Exclude<SummonSignal, "held">) {
     if (phase === "start" ? !canAct() : summoning === undefined) return
@@ -357,7 +376,8 @@ export function bindGame(
     (event) => {
       const key = event.key.toLowerCase()
       if (!event.repeat) activity()
-      if (event.isComposing) return
+      if (event.isComposing || event.defaultPrevented) return
+      const tab = shortcuts.get(key)
       if (wheel) {
         if (event.metaKey || event.ctrlKey || event.altKey) return
         event.preventDefault()
@@ -365,8 +385,8 @@ export function bindGame(
         if (wheelMovement(key)) {
           keys.add(key)
           move(true)
-        } else if (key === "e") menu(true, "runes")
-        else if (key === "escape" || key === "r") closeWheel()
+        } else if (key === "escape" || key === "r") closeWheel()
+        else if (tab) menu(true, tab)
         else if (key === "enter" || key === " ") closeWheel(wheel.state.selected)
         else if (key === "arrowleft" || key === "arrowup" || (key === "tab" && event.shiftKey))
           wheel.cycle(-1)
@@ -399,22 +419,22 @@ export function bindGame(
         return
       }
       if (event.ctrlKey || event.metaKey || event.altKey) return
+      // Leave typeahead to the map's destination list and text entry to its field.
+      if (paused && (event.target as HTMLElement | null)?.matches?.("select, textarea, input:not([type=radio],[type=range])")) return
       if (key === "t" && (!paused || paused === "menu")) {
         event.preventDefault()
         if (!event.repeat) toggleMic()
         return
       }
-      if (key === "e" && !event.repeat) {
+      if (tab && (tab !== "armory" || paused)) {
         event.preventDefault()
-        menu(paused !== "runes", "runes")
+        if (!event.repeat) menu(paused !== tab, tab)
         return
       }
       if (key === "tab" && paused && paused !== "scores") return
       if (key === "tab") event.preventDefault()
-      if ((key === "m" || key === "k" || key === "tab") && !event.repeat) {
-        event.preventDefault()
-        const page = key === "m" ? "map" : key === "tab" ? "scores" : "characters"
-        menu(paused !== page, page)
+      if (key === "tab" && !event.repeat) {
+        menu(paused !== "scores", "scores")
         return
       }
       if (paused) return
@@ -641,13 +661,15 @@ export function bindGame(
     summon,
     recall,
     openWheel,
+    equipFromInventory,
+    syncWeapon,
     highlightWeapon: (slot: Weapon) => wheel?.select(slot),
     closeWheel,
     reset(reason: "stun" | "respawn" = "respawn") {
       if (wheel) closeWheel()
       clear(reason)
       stance = "stand"
-      weapon = (local()?.weapon ?? 0) as Weapon
+      syncWeapon()
     },
     writeChat: () => openChat("write"),
     finishChat,

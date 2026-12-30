@@ -1,7 +1,7 @@
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
-import { Geometry, TAU } from "../rendering/geometry.js"
+import { fixedMesh, Geometry, type MeshBuffers, TAU, uploadMesh } from "../rendering/geometry.js"
 import { smooth } from "../../../shared/terrain.js"
 import {
   arrowPosition,
@@ -173,6 +173,23 @@ function limbFire(frost: boolean) {
   return g
 }
 
+const round = fixedMesh("hot round", () => {
+  const g = new Geometry()
+  g.tube([0, 0, -0.238], [0, 0, -0.045], 0.043, 0.05, amber, 7)
+  g.tube([0, 0, -0.045], [0, 0, 0.053], 0.05, 0, white, 7)
+  spokes(g, 6, 0.129, amber, 0.162)
+  return g
+})
+
+const orb = fixedMesh("energy orb", () => {
+  const g = new Geometry()
+  g.oval([0, 0, 0], [0.158, 0.158, 0.158], blue, 10, -0.83)
+  g.oval([0, 0, 0], [0.129, 0.129, 0.165], ice, 9)
+  spokes(g, 12, 0.365, iris, 0.13)
+  for (let i = 0; i < 3; i++) arc(g, i * 2.1, i * 2.1 + 1.83, 0.178, 0.059, iris)
+  return g
+})
+
 function flightHead(shot: Missile, material: Material, glow: Material) {
   if (shot.kind === "arrow") {
     const shaft = arrow(shot.charged, shot.blue)
@@ -181,18 +198,7 @@ function flightHead(shot: Missile, material: Material, glow: Material) {
       for (let i = 0; i < shaft.positions.length; i++) shaft.positions[i] *= i % 3 === 2 ? 1.2 : 1.32
     return shaft.mesh(shot.blue ? "blue-flame arrow" : "flying arrow", material)
   }
-  const g = new Geometry()
-  if (shot.kind === "bullet") {
-    g.tube([0, 0, -0.238], [0, 0, -0.045], 0.043, 0.05, amber, 7)
-    g.tube([0, 0, -0.045], [0, 0, 0.053], 0.05, 0, white, 7)
-    spokes(g, 6, 0.129, amber, 0.162)
-    return g.mesh("hot round", glow)
-  }
-  g.oval([0, 0, 0], [0.158, 0.158, 0.158], blue, 10, -0.83)
-  g.oval([0, 0, 0], [0.129, 0.129, 0.165], ice, 9)
-  spokes(g, 12, 0.365, iris, 0.13)
-  for (let i = 0; i < 3; i++) arc(g, i * 2.1, i * 2.1 + 1.83, 0.178, 0.059, iris)
-  return g.mesh("energy orb", glow)
+  return shot.kind === "bullet" ? round(glow) : orb(glow)
 }
 
 function trailLength(shot: Missile) {
@@ -367,6 +373,21 @@ export function createRanged(material: Material, glow: Material, impact: (event:
   const embedded = new Map<Mesh, number>()
   const aim = new Vector3()
 
+  // Keep recent templates on the CPU, bounded even during long fights.
+  // Only birth times differ, so each cast gets a private color stream.
+  const templates = new Map<string, MeshBuffers>()
+  function cast(key: string, name: string, start: number, build: () => Geometry, parent?: Mesh) {
+    let data = templates.get(key)
+    if (!data) {
+      data = build().buffers()
+      if (templates.size >= 12) templates.delete(templates.keys().next().value!)
+      templates.set(key, data)
+    }
+    const colors = data.colors.slice()
+    for (let i = 3; i < colors.length; i += 4) colors[i] = -2 - start
+    return uploadMesh(name, glow, { ...data, colors }, parent)
+  }
+
   function charge(actor: Actor) {
     const bow = actor.nocked.isVisible
     const frost = !!actor.twin
@@ -409,12 +430,12 @@ export function createRanged(material: Material, glow: Material, impact: (event:
       if (event.style !== "sky") actor?.fire(recoil, yaw, pitch, start)
     } else actor?.fire(event.kind, yaw, pitch, start)
     if ((event.kind === "bullet" || sniper) && actor) {
-      const flash = timed(muzzleFlash(), start, 0.085).mesh("muzzle flare", glow, actor.gun)
+      const flash = cast("flash", "muzzle flare", start, () => timed(muzzleFlash(), 0, 0.085), actor.gun)
       flash.position.copyFrom(sniper ? sniperPoint : muzzlePoint)
       if (sniper) flash.scaling.setAll(1.58)
       flash.rotation.z = start * 37
       flashes.set(flash, start + 0.085)
-      const shell = timed(casing(), start, 0.63, 0.63).mesh("spent brass", glow)
+      const shell = cast("brass", "spent brass", start, () => timed(casing(), 0, 0.63, 0.63))
       const yawOffset = yaw + 1.98 + 0.16 * Math.sin(start * 33)
       const velocity = new Vector3(
         2.84 * Math.sin(yawOffset),
@@ -426,12 +447,14 @@ export function createRanged(material: Material, glow: Material, impact: (event:
     if (event.kind === "beam") {
       const { style } = event
       const life = sniper ? 0.19 : style === "lightning" ? 0.24 : style === "sky" ? 0.58 : 0.45
-      const geometry = !style
-        ? lance()
-        : style === "sniper"
-          ? sniperTrace()
-          : lightning(style, Math.hypot(v.x, v.y, v.z))
-      const mesh = timed(geometry, start, life, 0.48).mesh(style ?? "piercing beam", glow)
+      // Only the fork pattern is quantized. The live transform still aims
+      // exactly from the current muzzle to the server-authoritative endpoint.
+      const length = !style || sniper ? 0 : Math.hypot(v.x, v.y, v.z)
+      const span = length < 2 ? length : Math.round(length * 2) / 2
+      const mesh = cast((style ?? "beam") + span, style ?? "piercing beam", start, () => {
+        const g = !style ? lance() : style === "sniper" ? sniperTrace() : lightning(style, span)
+        return timed(g, 0, life, 0.48)
+      })
       beams.set(mesh, { shot: event, actor, start, life })
       return
     }
@@ -451,7 +474,7 @@ export function createRanged(material: Material, glow: Material, impact: (event:
 
   function contact(event: Impact, time: number) {
     if (event.attack === "orb") {
-      const shell = timed(blast(), time, 0.345, 0.19).mesh("spell shockwave", glow)
+      const shell = cast("blast", "spell shockwave", time, () => timed(blast(), 0, 0.345, 0.19))
       shell.position.set(event.at.x, event.at.y, event.at.z)
       shell.scaling.setAll(0.03)
       blasts.set(shell, time)

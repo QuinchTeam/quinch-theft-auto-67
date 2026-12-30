@@ -6,11 +6,18 @@ import { PLAYER_LIMIT } from "../../shared/world-info.js"
 import type { PublicConfig } from "../../shared/world.js"
 import { idleCloseCode } from "../../shared/social.js"
 import type { WorldState } from "../../server/state.js"
-import { preferredCharacter, preferredSkin } from "./preferences/character-preference.js"
-import { preferredRunes, rememberRunes } from "./preferences/rune-preference.js"
+import type { PlayerPreferences } from "../../shared/preferences.js"
+import { joinPreferences, preferenceWriter, receivePreferences } from "./preferences/profile.js"
+import { rememberRunes } from "./preferences/rune-preference.js"
 import { WorldLoading, type LoadingStage } from "./ui/WorldLoading.js"
 
-type GameSession = { room: WorldConnection; Game: typeof import("./ui/Game.js").default }
+type GameSession = {
+  room: WorldConnection
+  Game: typeof import("./ui/Game.js").default
+  account: string
+  preferences: PlayerPreferences
+  savePreferences: ReturnType<typeof preferenceWriter>
+}
 
 export function App() {
   const [auth, setAuth] = useState<Accounts>()
@@ -85,21 +92,17 @@ export function App() {
         headers: current.access_token ? { Authorization: `Bearer ${current.access_token}` } : {},
       })
       const account = current.user.id
-      const character = preferredCharacter(account)
-      const connection = await client.join<WorldState>("world", {
-        character,
-        skin: preferredSkin(account, character),
-        runes: preferredRunes(account),
-      })
-      connection.onMessage("runes", (selection) => rememberRunes(account, selection))
+      const connection = await client.join<WorldState>("world", joinPreferences(account))
       connection.reconnection.enabled = false
+      const preferences = await receivePreferences(connection)
+      connection.onMessage("runes", (selection) => rememberRunes(account, selection))
       connection.onLeave(code => {
         setGame(undefined)
         setStage(undefined)
         if (code === idleCloseCode) setMessage("Disconnected for inactivity. Enter again to resume.")
         else if (code !== CloseCode.CONSENTED && code !== 1000) setMessage("Connection lost. Enter again to resume.")
       })
-      setGame({ room: connection, Game })
+      setGame({ room: connection, Game, account, preferences, savePreferences: preferenceWriter(connection) })
     } catch (error) {
       setStage(undefined)
       if (error && typeof error === "object" && "code" in error && error.code === 401) setSession(null)
@@ -121,7 +124,9 @@ export function App() {
       {game && (
         <game.Game
           room={game.room}
-          account={session?.user.id}
+          account={game.account}
+          preferences={game.preferences}
+          savePreferences={game.savePreferences}
           loading={!!stage}
           onStage={setStage}
           onError={setMessage}

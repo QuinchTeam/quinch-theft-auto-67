@@ -16,7 +16,7 @@ At Pantalan Pier or Baguio Landing, walk to the end of the jetty for a speedboat
 
 ## Sail to the resort
 
-Open **M**, choose **Palawan guide** and pin **Pangulasian Pier**. These tracks show three speedboat trips through the game world. Distances follow the turns on each route.
+Open **M**, zoom in on **Palawan** and pin **Pangulasian Pier**. These tracks show three speedboat trips through the game world. Distances follow the turns on each route.
 
 [![Speedboat routes from both mainland piers to the resort, with the northern and southern passages around Miniloc](palawan/crossings.webp)](palawan/crossings.webp)
 

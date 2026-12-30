@@ -28,6 +28,7 @@ model Traveler {
   beaconY      Float? @map("beacon_y")
   beaconZ      Float? @map("beacon_z")
   beaconHealth Int?   @map("beacon_health")
+  preferences  Json?  @db.JsonB
 
   @@map("travelers")
 }

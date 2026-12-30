@@ -16,7 +16,7 @@ From the [western farmlands](province/README.md#climb-toward-baguio), take Mahar
 
 From the campfire, follow the southern trail. At the fork, take the eastern path across the **South ford**. From eastern [Pantalan](pantalan.md), head north on **Mangostan**. Both routes meet at the foot of Kennon Road.
 
-Press **M** and choose **Baguio guide**. Tap a cream landmark dot or a gold shop diamond, or pick one of 51 destinations from the list. Close the map with **M**. The mint marker tracks your destination and shows the distance in a straight line. Follow the bends on the minimap when the road doubles back. Choose **Clear pin** to remove the marker.
+Press **M** and select **Baguio**. Zoom in to see shop entrances and **Baguio Landing**. Tap a name or choose a destination from the list. Close the map with **Esc**. The mint marker tracks your destination and shows the distance in a straight line. Follow the bends on the minimap when the road doubles back. Choose **Clear pin** to remove the marker.
 
 ![Baguio street guide with the highway in the southwest, the park at the centre and the ridge at the top](baguio/district.png)
 
@@ -64,7 +64,7 @@ Take the [reflecting pool walk at Wright Park](baguio/wright.jpg) toward the gat
 
 ## All 24 furnished ground floors
 
-Choose a name on the guide to mark its entrance. Look for the green **Open** board. You can walk in without a loading screen.
+Choose a name on the map to mark its entrance. Look for the green **Open** board. You can walk in without a loading screen.
 
 | Street | Open doors |
 | --- | --- |

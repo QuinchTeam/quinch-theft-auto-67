@@ -1,6 +1,7 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
-import { Geometry, type XYZ } from "../../rendering/geometry.js"
+import type { Geometry as VertexBuffers } from "@babylonjs/core/Meshes/geometry.js"
+import { Geometry, reuseMesh, type XYZ } from "../../rendering/geometry.js"
 import { mix } from "../../animation/motion.js"
 import type { Character } from "../../../../shared/characters.js"
 import { glasses } from "./eyewear.js"
@@ -296,7 +297,16 @@ function shabuFace(g: Geometry, lids: Geometry) {
   hair(g)
 }
 
-export function head(material: Material, parent: TransformNode, character: Character) {
+const faces = new WeakMap<Material, Map<Character, { face: VertexBuffers; gaze: VertexBuffers }>>()
+
+function portrait(material: Material, parent: TransformNode, character: Character) {
+  let portraits = faces.get(material)
+  if (!portraits) faces.set(material, portraits = new Map())
+  const cached = portraits.get(character)
+  if (cached && !cached.face.isDisposed()) {
+    const face = reuseMesh("traveler", material, cached.face, parent)
+    return { face, gaze: reuseMesh("almond eyes", material, cached.gaze, face) }
+  }
   const camie = character === "Camie"
   const g = new Geometry()
   const lids = new Geometry()
@@ -308,8 +318,14 @@ export function head(material: Material, parent: TransformNode, character: Chara
     glasses(g, camie)
   }
   const face = g.mesh("traveler", material, parent)
-  face.scaling.setAll(camie ? 1.02 : character === "Shabu" ? 1.035 : 1)
-  if (character === "Quinch") face.position.set(0, -0.017, 0.047)
   const gaze = lids.mesh("almond eyes", material, face)
+  portraits.set(character, { face: face.geometry!, gaze: gaze.geometry! })
+  return { face, gaze }
+}
+
+export function head(material: Material, parent: TransformNode, character: Character) {
+  const { face, gaze } = portrait(material, parent, character)
+  face.scaling.setAll(character === "Camie" ? 1.02 : character === "Shabu" ? 1.035 : 1)
+  if (character === "Quinch") face.position.set(0, -0.017, 0.047)
   return { face, gaze }
 }

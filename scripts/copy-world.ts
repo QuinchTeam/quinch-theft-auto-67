@@ -19,7 +19,11 @@ try {
     if (!destination.fireLit || await db.traveler.count()) {
       throw new Error("The target already contains game state. Use a freshly migrated database.")
     }
-    if (travelers.length) await db.traveler.createMany({ data: travelers })
+    // Prisma distinguishes a database NULL from the JSON value null. Omit
+    // legacy profiles so the destination still imports them on first join.
+    if (travelers.length) await db.traveler.createMany({
+      data: travelers.map((row) => ({ ...row, preferences: row.preferences ?? undefined })),
+    })
     await db.world.update({ where: { id: 1 }, data: { fireLit: world.fireLit } })
   }, { isolationLevel: "Serializable" })
   console.log(`Copied ${travelers.length} traveler saves and the shared campfire.`)

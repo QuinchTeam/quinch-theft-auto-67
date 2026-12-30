@@ -2,10 +2,50 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData.js"
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
+import type { Geometry as VertexBuffers } from "@babylonjs/core/Meshes/geometry.js"
+import type { Scene } from "@babylonjs/core/scene.js"
 
 export type XYZ = [number, number, number]
 type Ring = [height: number, radiusX: number, radiusZ: number, x?: number, z?: number]
 export const TAU = Math.PI * 2
+
+export type MeshBuffers = ReturnType<Geometry["buffers"]>
+
+// A worker can transfer the final typed arrays straight to the renderer.
+// Babylon keeps the same index width and vertex format on either path.
+export function uploadMesh(name: string, material: Material, buffers: MeshBuffers, parent?: TransformNode) {
+  const data = Object.assign(new VertexData(), buffers)
+  const mesh = new Mesh(name, material.getScene())
+  data.applyToMesh(mesh)
+  mesh.material = material
+  mesh.isPickable = false
+  if (parent) mesh.parent = parent
+  return mesh
+}
+
+// Share only immutable vertex/index buffers. Every mesh keeps its own
+// transform, skeleton, material, visibility, and disposal lifetime. Babylon
+// frees the buffers when the last owner leaves the scene.
+export function reuseMesh(name: string, material: Material, source: VertexBuffers, parent?: TransformNode) {
+  const mesh = new Mesh(name, material.getScene())
+  source.applyToMesh(mesh)
+  mesh.material = material
+  mesh.isPickable = false
+  if (parent) mesh.parent = parent
+  return mesh
+}
+
+export function fixedMesh(name: string, build: () => Geometry) {
+  const cache = new WeakMap<Scene, VertexBuffers>()
+  return (material: Material, parent?: TransformNode) => {
+    const scene = material.getScene()
+    const buffers = cache.get(scene)
+    if (buffers && !buffers.isDisposed()) return reuseMesh(name, material, buffers, parent)
+    const mesh = build().mesh(name, material, parent)
+    cache.set(scene, mesh.geometry!)
+    return mesh
+  }
+}
 
 // Combine static shapes or pieces of a moving joint into one draw call.
 // RGB stores the painted colour. The fourth component is a shader-specific weight.
@@ -106,19 +146,17 @@ export class Geometry {
     this.join(this.positions.length / 3 - sides, sides)
   }
 
+  buffers() {
+    return {
+      positions: new Float32Array(this.positions),
+      normals: new Float32Array(this.normals),
+      colors: new Float32Array(this.colors),
+      indices: this.positions.length / 3 > 65535 ? new Uint32Array(this.indices) : new Uint16Array(this.indices),
+    }
+  }
+
   mesh(name: string, material: Material, parent?: TransformNode) {
-    const data = new VertexData()
-    data.positions = new Float32Array(this.positions)
-    data.normals = new Float32Array(this.normals)
-    data.colors = new Float32Array(this.colors)
-    data.indices =
-      this.positions.length / 3 > 65535 ? new Uint32Array(this.indices) : new Uint16Array(this.indices)
-    const mesh = new Mesh(name, material.getScene())
-    data.applyToMesh(mesh)
-    mesh.material = material
-    mesh.isPickable = false
-    if (parent) mesh.parent = parent
-    return mesh
+    return uploadMesh(name, material, this.buffers(), parent)
   }
 }
 

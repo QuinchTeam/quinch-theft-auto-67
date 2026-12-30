@@ -16,6 +16,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       bendGardenLeaf +
       `
   varying vec2 uv;
+  varying float facadeFace;
   void main(){
     vec4 p = world*vec4(position,1.);
     if(color.a==10.) {
@@ -77,7 +78,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     if(kind>=60.){
       vec2 plane=surfacePlane(vPosition);
       vec4 flecks=texture2D(gardenPixels,plane/${tilePixels}.)-.5;
-      vec2 delta=pixelOffset(plane);
+      vec2 delta=facadeOffset(plane,pixelOffset(plane));
       vec2 dx=dFdx(uv),dy=dFdy(uv);
       vec2 bays=uv+dx*delta.x+dy*delta.y;
       vec2 aa=max(vec2(.001),(abs(dx)+abs(dy))*.57);

@@ -298,7 +298,7 @@ test("E stops movement and drawing for the rune dialog, even when switching from
   controls.fire(false)
   controls.fire(true)
   controls.walk("run", true)
-  for (const k of [" ", "f", "w", "b", "r", "g"]) key(k)
+  for (const k of [" ", "f", "w", "b", "g"]) key(k)
   frame(100)
   key("e")
   assert.equal(overlay(), null)
@@ -761,4 +761,67 @@ test("held controls wait for the first room snapshot and sample once per frame a
   )
   controls.dispose()
   assert.equal(frame, undefined)
+})
+
+test("boarding reconciles a rejected quick equip before the next wheel or shot", (t) => {
+  const { player, controls, inputs, wheel } = game(t)
+  player.weapon = 1
+  for (const seat of [{ car: "red" }, { ride: "eye" }, { ridingLift: true }]) {
+    controls.openWheel()
+    controls.closeWheel(3)
+    // Rapid follow-up input uses the new slot while the server reply is in flight.
+    controls.fire(true)
+    assert.equal(inputs.at(-1)?.weapon, 3)
+    controls.fire(false)
+    // The server processed boarding before equip and still has the bow.
+    Object.assign(player, seat)
+    const count = inputs.length
+    controls.syncWeapon()
+    assert.equal(inputs.length, count)
+    player.car = player.ride = ""
+    player.ridingLift = false
+    controls.openWheel()
+    assert.equal(wheel().equipped, 1)
+    controls.closeWheel()
+    controls.fire(true)
+    assert.equal(inputs.at(-1)?.weapon, 1)
+    controls.fire(false)
+  }
+})
+
+test("inventory shortcuts stop movement once and separate browsing from the live wheel", (t) => {
+  const { key, controls, overlay, inputs, player, frame } = game(t)
+  key("w", "down")
+  key("I")
+  assert.equal(overlay(), "inventory")
+  assert.equal(inputs.at(-1)?.action, "stop")
+  const stopped = inputs.length
+  key("k")
+  assert.equal(overlay(), "characters")
+  key("e")
+  assert.equal(overlay(), "runes")
+  key("m")
+  assert.equal(overlay(), "map")
+  key("r")
+  assert.equal(overlay(), "armory")
+  key("w")
+  frame(100)
+  assert.equal(inputs.length, stopped)
+  player.climbing = true
+  controls.equipFromInventory(3)
+  assert.equal(overlay(), "armory")
+  assert.equal(inputs.length, stopped)
+  player.climbing = false
+  controls.equipFromInventory(3)
+  assert.equal(overlay(), null)
+  assert.deepEqual(inputs.at(-1), { action: "equip", weapon: 3, life: 1 })
+  key("r")
+  assert.equal(overlay(), "weapons")
+  key("i")
+  assert.equal(overlay(), "inventory")
+  key("i")
+  assert.equal(overlay(), null)
+  controls.writeChat()
+  for (const k of ["i", "k", "e", "m", "r"]) key(k)
+  assert.equal(overlay(), null)
 })

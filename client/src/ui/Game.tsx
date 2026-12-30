@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   ChevronDown,
   ChevronLeft,
@@ -13,21 +13,12 @@ import {
   CirclePlay,
   Flame,
   Gem,
-  LogOut,
-  Map as MapIcon,
   MapPin,
-  Maximize,
-  Minimize,
   MoonStar,
-  Play,
   Sun,
   Sunrise,
   Sunset,
-  UserRound,
   UsersRound,
-  Volume2,
-  VolumeX,
-  X,
 } from "lucide-react"
 import { nearFire, WORLD_NAME } from "../../../shared/world.js"
 import { clockLabel, minuteOfDay } from "../../../shared/time.js"
@@ -39,91 +30,50 @@ import { boardingCar, vehicleSeats, seatCount, vessels, topSpeed, type VehicleKi
 import { lift } from "../../../shared/bgc/blocks.js"
 import { fullPage, stampFor } from "../../../shared/bgc/interiors.js"
 import { prompt } from "../input/interaction.js"
-import { defaultCharacter, defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
+import { defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
 import type { Player } from "../../../server/state.js"
 import type { WorldConnection } from "../network/room.js"
 import { mountScene, type WorldScene } from "../scene.js"
 import type { GameAudio } from "../audio/index.js"
-import { readMix, saveMix, type Mix } from "../audio/settings.js"
-import { SoundMenu } from "./SoundMenu.js"
+import { saveMix, type Mix } from "../audio/settings.js"
+import { PauseMenu } from "./PauseMenu.js"
+import { InventoryMenu } from "./InventoryMenu.js"
+import { PixelIcon } from "./PixelIcon.js"
+import { LoadoutNotice } from "./LoadoutNotice.js"
+import type { PlayerPreferences, PreferencePatch } from "../../../shared/preferences.js"
 import type { LoadingStage } from "./WorldLoading.js"
 import { bindGame, type ChatMode, type GameOverlay } from "../input/bindings.js"
+import { secondFinger } from "../input/second-finger.js"
 import type { WheelState } from "../input/weapon-wheel.js"
-import { Chat, Microphone } from "./Chat.js"
-import { readRoster, VoiceIcon, type Roster } from "./VoiceIcon.js"
+import { Chat } from "./Chat.js"
+import { readRoster, type Roster } from "./VoiceIcon.js"
 import { connectVoice, type MicState } from "../voice/index.js"
 import { BattleHud } from "./BattleHud.js"
-import { BossHud, BossOptions } from "./BossHud.js"
-import { bossKinds, bossSpecs } from "../../../shared/bosses.js"
-import { CharacterMenu } from "./CharacterMenu.js"
-import { RuneDialog } from "./RuneDialog.js"
+import { BossHud } from "./BossHud.js"
 import { SniperScope } from "./SniperScope.js"
 import { WeaponWheel } from "./WeaponWheel.js"
-import { preferredSkins, rememberCharacter } from "../preferences/character-preference.js"
-import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
+import { rememberCharacter } from "../preferences/character-preference.js"
+import { writePlayerSetting } from "../preferences/player-storage.js"
 import { worldAddress, type Address } from "./map/address.js"
-import { dives, palawanSites, pickPalawan } from "./map/palawan-map.js"
-import { guidePick, guideSites, shopDoors } from "./map/baguio-map.js"
-import { vehiclePins, createMap, islandDestinations, pickIsland } from "./map/minimap.js"
-import { pickMetro, metroDoors, metroSites, stampCount, stampStops } from "./map/bgc-map.js"
-import { mountainStops } from "./map/smokey-map.js"
-import { manilaDoors, manilaSites, pickManila } from "./map/manila-map.js"
-import {
-  floorNames,
-  floorTitles,
-  mallAddress,
-  mallDoors,
-  mallLevel,
-  mallDestinations,
-  mallIndex,
-  mallSites,
-  pickMall,
-} from "./map/mall-directory.js"
+import mapWorkerUrl from "./map/map.worker.ts?worker&url"
+import { createMap } from "./map/minimap.js"
+import { isMapDestination, vehiclePins } from "./map/map-destinations.js"
+import { WorldMap, type MapPosition, type WorldMapHandle } from "./map/WorldMap.js"
+import { stampCount, stampStops } from "./map/bgc-map.js"
 import { afloat, swimming } from "../../../shared/baguio/water.js"
 import "./game.css"
 import "./battle.css"
 
-const guides = {
-  baguio: {
-    city: "Baguio",
-    sites: guideSites,
-    doors: shopDoors,
-    pick: guidePick,
-    label: "Ernesto Global City, Baguio streets, landmarks and open shops",
-  },
-  bgc: {
-    city: "BGC",
-    sites: metroSites,
-    doors: metroDoors,
-    pick: pickMetro,
-    label: "Bonifacio Global City, streets, venues and sky lift",
-  },
-  manila: {
-    city: "Metro Manila",
-    sites: manilaSites,
-    doors: manilaDoors,
-    pick: pickManila,
-    label: "Metro Manila, skyways, train stations, river crossings and sewer access",
-  },
-  moa: {
-    city: "MOA",
-    sites: mallSites,
-    doors: mallDoors,
-    pick: pickMall,
-    label: "SM Mall of Asia, shops, parking and SM by the Bay",
-  },
-  palawan: {
-    city: "Palawan",
-    sites: palawanSites,
-    doors: dives,
-    pick: pickPalawan,
-    label: "Palawan, ferry piers, resort, lagoons and underwater passages",
-  },
+// Room patches often carry the same prompt, address or vehicle readout.
+// Keep the previous display value when its primitive fields did not change.
+function unchanged<T extends object>(before: T | undefined, next: T | undefined) {
+  if (!before || !next) return next
+  for (const key in next) if (next[key] !== before[key]) return next
+  for (const key in before) if (!(key in next)) return next
+  return before
 }
-type Guide = keyof typeof guides
-const guideKeys = Object.keys(guides) as Guide[]
+
 const vehicleIcons = { car: CarFront, speedboat: Ship, kayak: Kayak }
-const vehicleKinds = Object.keys(vehicleIcons) as VehicleKind[]
 const pickups = Object.values(vehiclePins)
 
 const directions = [
@@ -160,34 +110,32 @@ function WorldClock({ minute }: { minute: number }) {
 type Props = {
   room: WorldConnection
   account?: string
+  preferences: PlayerPreferences
+  savePreferences: (patch?: PreferencePatch) => void
   loading: boolean
   onStage: (stage?: LoadingStage) => void
   onError: (message: string) => void
 }
 
-export default function Game({ room, account, loading, onStage, onError }: Props) {
-  const [stamps, setStamps] = useState(() => {
-    try {
-      return account ? Number(readPlayerSetting(account, "stamps")) & fullPage : 0
-    } catch {
-      return 0
-    }
-  })
+export default function Game({ room, account, preferences, savePreferences, loading, onStage, onError }: Props) {
+  const [stamps, setStamps] = useState(preferences.stamps)
   const [earned, setEarned] = useState("")
   const canvas = useRef<HTMLCanvasElement>(null)
   const labels = useRef<HTMLDivElement>(null)
   const sightings = useRef<BeaconView[]>([])
   const map = useRef<HTMLCanvasElement>(null)
+  const worldMap = useRef<WorldMapHandle | null>(null)
+  const mapPosition = useRef<MapPosition | null>(null)
   const controls = useRef<ReturnType<typeof bindGame> | null>(null)
   const voice = useRef<ReturnType<typeof connectVoice> | null>(null)
   const audio = useRef<GameAudio | null>(null)
-  const [mix, setMix] = useState(() => readMix(account ?? "guest"))
+  const [mix, setMix] = useState(preferences.mix)
   const levels = useRef(mix)
-  const [soundMenu, setSoundMenu] = useState(false)
   function changeMix(next: Mix) {
     levels.current = next
     audio.current?.configure(next)
     saveMix(account ?? "guest", next)
+    savePreferences({ mix: next })
     setMix(next)
   }
   const [mic, setMic] = useState<MicState>("muted")
@@ -225,41 +173,30 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   }>()
   const VehicleIcon = vehicleIcons[dashboard?.kind ?? nearbyKind]
   const [notice, setNotice] = useState("")
+  const [saveDelayed, setSaveDelayed] = useState(false)
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(""), 5000)
+    return () => window.clearTimeout(timer)
+  }, [notice])
   const [overlay, setOverlay] = useState<GameOverlay | null>(null)
+  useEffect(() => {
+    if (!overlay) mapPosition.current = null
+  }, [overlay])
   const [wheel, setWheel] = useState<WheelState>()
   const [chat, setChat] = useState<ChatMode>(null)
-  const [character, setCharacter] = useState<Character>(defaultCharacter)
-  const [skinsByCharacter, setSkinsByCharacter] = useState(() => preferredSkins(account))
+  const [character, setCharacter] = useState(preferences.character)
+  const [skinsByCharacter, setSkinsByCharacter] = useState(preferences.skins)
   const skin = skinsByCharacter[character]
   const appearance = skin === defaultSkin ? character : `${skin} ${character}`
-  const expanded = overlay === "map"
-  const [guide, setGuide] = useState<Guide | null>(null)
-  const [mallFloor, setMallFloor] = useState(1)
-  const chart = guide && guides[guide]
-  const city = chart?.city
-  const [destination, setDestination] = useState("")
-  function showGuide(key: Guide) {
-    if (key === "moa") {
-      const me = room.state.players.get(room.sessionId)
-      const y = me ? elevation(me.x, me.z) + me.lift : 0
-      const here = me && mallAddress(me.x, me.z, y)
-      setMallFloor(here ? mallLevel(y) : (mallDestinations.get(destination)?.floor ?? 1))
-    }
-    setGuide(key)
-  }
-  function pin(name: string) {
-    const target = mallDestinations.get(name)
-    if (guide === "moa" && target) setMallFloor(target.floor)
+  const [destination, setDestination] = useState(() =>
+    isMapDestination(preferences.destination) ? preferences.destination : "",
+  )
+  const pin = useCallback((name: string) => {
     if (name && name !== destination) audio.current?.play("ui.pin", 0.4)
     setDestination(name)
-  }
-  const landmarks = chart?.sites ?? islandDestinations
-  const selectedElsewhere =
-    destination &&
-    !pickups.includes(destination) &&
-    (chart || !bossKinds.some((kind) => bossSpecs[kind].name === destination)) &&
-    !landmarks.some((p) => p.name === destination) &&
-    !(chart?.doors ?? mountainStops).some((p) => p.name === destination)
+    savePreferences({ destination: isMapDestination(name) ? name : "" })
+  }, [destination, savePreferences])
   const [drawing, setDrawing] = useState(false)
   const [fullscreen, setFullscreen] = useState(!!document.fullscreenElement)
   useEffect(() => {
@@ -274,7 +211,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       setEarned(stop?.name ?? "High Street")
       window.clearTimeout(timer)
       timer = window.setTimeout(() => setEarned(""), 3900)
-      // The guide also works with storage disabled or full.
+      // The stamp book also works with storage disabled or full.
       try {
         if (account) writePlayerSetting(account, "stamps", String(page))
       } catch {}
@@ -291,6 +228,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     let world: WorldScene | undefined
     let members: Roster = new Map()
     let showRunning = false
+    let previousLocation: { x: number; z: number; lift: number; dive: number; address: Address } | undefined
     function update() {
       const state = room.state
       if (!state?.players) return
@@ -307,7 +245,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       setRoster(members)
       setLit(state.fireLit)
       const car = me?.car ? state.cars.get(me.car) : undefined
-      setDashboard(
+      setDashboard((previous) => unchanged(previous,
         car
           ? {
               kind: car.kind,
@@ -320,14 +258,20 @@ export default function Game({ room, account, loading, onStage, onError }: Props
               dropOff: vehicleSeats(car).some(({ key }) => state.players.get(car[key])?.leavingCar),
             }
           : undefined,
-      )
+      ))
       setFloor(me?.ridingLift || me?.liftCall ? 1 + Math.round((79 * state.liftHeight) / lift.rise) : 0)
       setNear(!!me && !car && nearFire(me))
       const level = me ? elevation(me.x, me.z) + me.lift : 0
       setCanDive(!!me && !car && !me.ride && !me.ridingLift && !me.climbing && swimming(me.x, me.z, level + me.jump))
       setDiveDepth(Math.round((me?.dive ?? 0) * 10) / 10)
-      const address = me && worldAddress(me.x, me.z, level, me.lift, me.dive)
-      setAddress(address)
+      if (me && (!previousLocation || previousLocation.x !== me.x || previousLocation.z !== me.z ||
+          previousLocation.lift !== me.lift || previousLocation.dive !== me.dive)) {
+        const { x, z, lift, dive } = me
+        const address = worldAddress(x, z, level, lift, dive)
+        previousLocation = { x, z, lift, dive, address }
+        setAddress((previous) => unchanged(previous, address))
+      }
+      const address = previousLocation?.address
       if (me && world) audio.current?.update(me, address, level, world.view().yaw)
       if (car) setDestination((previous) => (pickups.includes(previous) ? "" : previous))
       const target = me ? prompt(me, state) : undefined
@@ -336,7 +280,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         setScope(false)
       }
       showRunning = !!state.paradeTime
-      setUse(target)
+      setUse((previous) => unchanged(previous, target))
       const nearby = me ? boardingCar(state.cars.values(), me, !target) : undefined
       const seats = nearby ? seatCount(nearby) : 0
       const full = nearby && seats === vehicleSeats(nearby).length
@@ -357,6 +301,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     update()
     room.onStateChange(update)
     const removeNotice = room.onMessage("notice", (message: string) => setNotice(message))
+    const removeSaveStatus = room.onMessage<boolean>("save-delayed", setSaveDelayed)
     voice.current = connectVoice(room, setMic)
     async function progress(stage: LoadingStage) {
       onStage(stage)
@@ -368,9 +313,12 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       world = await mountScene(
         canvas.current!,
         room,
-        () => createMap(map.current!, room, sightings),
+        () => createMap(map.current!, room, mapWorkerUrl, sightings, worldMap, signal),
         labels.current!,
-        { signal, progress, audio },
+        {
+          signal, progress, audio, cameraRadius: preferences.cameraRadius,
+          onCameraRadius: (cameraRadius) => savePreferences({ cameraRadius }),
+        },
         sightings,
       )
       if (signal.aborted) return
@@ -379,9 +327,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         room,
         world,
         (page) => {
-          if (page !== "map") setGuide(null)
           audio.current?.play(page ? "ui.open" : "ui.close", 0.31)
-          setSoundMenu(false)
           setOverlay(page)
         },
         setDrawing,
@@ -393,6 +339,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         },
         setSniperZoom,
         toggleMic,
+        { magnification: preferences.magnification, change: (magnification) => savePreferences({ magnification }) },
       )
       onStage()
       // Audio downloads and decoder startup must never gate the first frame.
@@ -415,6 +362,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       document.removeEventListener("fullscreenchange", sync)
       room.onStateChange.remove(update)
       removeNotice()
+      removeSaveStatus()
       audio.current?.dispose()
       audio.current = null
       voice.current?.dispose()
@@ -423,7 +371,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       controls.current = null
       lifetime.abort()
     }
-  }, [room, onStage, onError, toggleMic])
+  }, [room, onStage, onError, toggleMic, preferences, savePreferences])
   async function toggleFullscreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen()
@@ -433,6 +381,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
     }
   }
   async function leave() {
+    savePreferences()
     voice.current?.dispose()
     voice.current = null
     if (document.fullscreenElement) await document.exitFullscreen().catch(() => {})
@@ -450,197 +399,61 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       <canvas ref={canvas} className="world-view" tabIndex={-1} aria-label="Shared 3D world" />
       <div className="player-names" ref={labels} />
       <Chat room={room} mode={chat} write={writeChat} close={closeChat} mic={mic} speaking={speaking} toggleMic={toggleMic} />
-      <aside
-        className={expanded ? "atlas expanded city-guide" : "atlas"}
-        role={expanded ? "dialog" : undefined}
-        aria-modal={expanded || undefined}
-        aria-label="Island map"
-        onPointerDown={(event) => {
-          if (!expanded && event.pointerType === "touch") controls.current?.menu(true)
-        }}
-      >
+      <aside className="atlas" aria-label="Island map">
         <div className="location">
-          {guide ? city : address && !expanded ? ("city" in address ? address.city : "Pantalan") : WORLD_NAME}
-          <span>
-            <UsersRound />
-            {roster.size} online
-          </span>
-          {expanded && (
-            <>
-              {guide && (
-                <button
-                  type="button"
-                  className="map-switch"
-                  aria-label="Whole island"
-                  onClick={() => setGuide(null)}
-                >
-                  <MapIcon />
-                  <b>Whole island</b>
-                  <small>Island</small>
-                </button>
-              )}
-              {guideKeys.map(
-                (key) =>
-                  key !== guide && (
-                    <button
-                      type="button"
-                      key={key}
-                      className="map-switch"
-                      aria-label={guides[key].city + " guide"}
-                      onClick={() => showGuide(key)}
-                    >
-                      <b>{guides[key].city} guide</b>
-                      <small>{key === "manila" ? "Manila" : guides[key].city}</small>
-                    </button>
-                  ),
-              )}
-            </>
-          )}
-          {expanded && (
-            <button
-              autoFocus
-              type="button"
-              aria-label="Close map"
-              onClick={() => controls.current?.menu(false)}
-            >
-              <X />
-            </button>
-          )}
+          <b>{address ? ("city" in address ? address.city : "Pantalan") : WORLD_NAME}</b>
+          <span><UsersRound />{roster.size} online</span>
         </div>
         <div className="map-frame">
           <canvas
             ref={map}
-            width={expanded ? 1024 : 320}
-            height={expanded ? 1024 : 320}
-            data-map={guide ?? (expanded ? "island" : "nearby")}
-            data-mall-floor={mallFloor}
+            width={320}
+            height={320}
+            data-map="nearby"
             data-destination={destination}
             data-stamps={stamps}
-            onClick={
-              expanded
-                ? (event) => {
-                    const box = event.currentTarget.getBoundingClientRect()
-                    const pick = chart?.pick ?? pickIsland
-                    const name = pick(
-                      (event.clientX - box.left) / box.width,
-                      (event.clientY - box.top) / box.height,
-                      mallFloor,
-                    )
-                    if (name) pin(name)
-                  }
-                : undefined
-            }
-            aria-label={
-              chart?.label ??
-              (expanded ? "Whole island, players and landmarks" : "Nearby streets, players and landmarks")
-            }
+            aria-label="Nearby streets, players and landmarks"
           />
-          {!expanded && <WorldClock minute={minute} />}
-          {!expanded && (
-            <div className="map-key character-key" aria-label={"Character " + appearance} title={appearance}>
-              <kbd>K</kbd> {character}
-            </div>
-          )}
-          {!expanded && (
-            <div className="map-key">
-              <kbd>M</kbd> Map
-            </div>
-          )}
-          {guide === "moa" && (
-            <div className="mall-floors" role="group" aria-label="Mall floor">
-              {floorNames.map((label, i) => (
-                <button
-                  type="button"
-                  key={label}
-                  title={floorTitles[i]}
-                  aria-pressed={mallFloor === i}
-                  data-pin={mallDestinations.get(destination)?.floor === i || undefined}
-                  onClick={() => setMallFloor(i)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-          {guide !== "bgc" && guide !== "manila" && guide !== "moa" && (
-            <div className="north" aria-hidden="true">
-              N
-            </div>
-          )}
-        </div>
-        {expanded && (
-          <div className="guide-destination">
-            <MapPin aria-hidden="true" size={18} />
-            <select
-              aria-label={city ? "Pin a " + city + " destination" : "Pin an island destination"}
-              value={destination}
-              onChange={(event) => pin(event.target.value)}
-            >
-              <option value="">Pin a destination or tap the map</option>
-              {!dashboard && vehicleKinds.map((kind) => (
-                <option key={kind} value={vehiclePins[kind]}>Find the nearest {kind}</option>
-              ))}
-              {guide === "moa" ? (
-                mallIndex.map((section) => (
-                  <optgroup key={section.label} label={section.label}>
-                    {section.stops.map((p) => (
-                      <option key={p.name} value={p.name}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))
-              ) : (
-                <>
-                  <optgroup label={guide === "palawan" ? "Piers, islands and lagoons" : "Landmarks and roads"}>
-                    {landmarks.map((p) => (
-                      <option key={p.name} value={p.name}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                  {!guide && <BossOptions room={room} />}
-                  {chart ? (
-                    <optgroup label={guide === "palawan" ? "Underwater caves" : guide === "manila" ? "Open doors" : "Open shops"}>
-                      {chart.doors.map((p) => (
-                        <option key={p.name} value={p.name}>
-                          {p.name} · {p.specialty}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ) : (
-                    <optgroup label="Smokey Mountain">
-                      {mountainStops.map((p) => (
-                        <option key={p.name} value={p.name}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </>
-              )}
-              {selectedElsewhere && <option value={destination}>{destination}</option>}
-            </select>
-            {destination && (
-              <button type="button" onClick={() => setDestination("")}>
-                Clear pin
-              </button>
-            )}
+          <WorldClock minute={minute} />
+          <div className="north" aria-hidden="true">N</div>
+          <div className="map-key character-key" aria-label={"Character " + appearance} title={appearance}>
+            <kbd>K</kbd> {character}
           </div>
-        )}
-        {destination && !expanded && (
+          <button
+            className="map-key map-open" aria-label="Open map" aria-keyshortcuts="M"
+            onPointerUp={secondFinger}
+            onClick={() => controls.current?.menu(true, "map")}
+          >
+            <kbd>M</kbd> Map
+          </button>
+        </div>
+        <div className="atlas-tools">
+          <button
+            aria-label="Open inventory" aria-keyshortcuts="I"
+            onPointerUp={secondFinger} onClick={() => controls.current?.menu(true, "inventory")}
+          >
+            <PixelIcon name="inventory" /><kbd>I</kbd> Inventory
+          </button>
+          <button
+            aria-label="Open game menu" aria-keyshortcuts="Escape"
+            onPointerUp={secondFinger} onClick={() => controls.current?.menu(true)}
+          >
+            <PixelIcon name="menu" /><kbd>Esc</kbd>
+          </button>
+        </div>
+        {destination && (
           <div className="pinned">
             <MapPin size={13} aria-hidden="true" />
             {destination}
           </div>
         )}
-        {address && !expanded && (
+        {address && (
           <div className="address">
             <span className="neighborhood">{address.neighborhood}</span>
             {address.detail && <span className="street">{address.detail}</span>}
           </div>
         )}
-        {canDive && !expanded && (
+        {canDive && (
           <div className="swim-readout">
             {diveDepth > 0 && <b aria-label="Dive depth">{diveDepth.toFixed(1)} m</b>}
             <span>
@@ -669,13 +482,22 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       />
       <BossHud room={room} />
       {overlay === "weapons" && wheel && <WeaponWheel controls={controls} state={wheel} power={power} />}
-      {overlay === "runes" && (
-        <RuneDialog
-          room={room}
-          onSelect={() => audio.current?.play("rune.choose", 0.39)}
-          onClose={() => controls.current?.menu(false)}
-        />
-      )}
+      <InventoryMenu
+        room={room}
+        controls={controls}
+        overlay={overlay}
+        character={character}
+        skins={skinsByCharacter}
+        onChoose={chooseCharacter}
+        onSelect={() => audio.current?.play("rune.choose", 0.39)}
+        power={power}
+        stamps={stamps}
+      >
+        {overlay === "map" && (
+          <WorldMap ref={worldMap} lastPosition={mapPosition} room={room} destination={destination} onPin={pin} stamps={stamps} />
+        )}
+      </InventoryMenu>
+      <LoadoutNotice room={room} hidden={!!overlay || !!earned || stunned} />
       {!overlay && !stunned && (
         <>
           {scope && use?.key === "lens" && <div className="scope" aria-label="Telescope" />}
@@ -687,7 +509,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                 <small>
                   {stamps === fullPage
                     ? "Visit the Sky Parade on level 80"
-                    : "Stamp collected · M for BGC guide"}
+                    : "Stamp collected · M for map"}
                 </small>
               </span>
             </div>
@@ -881,73 +703,26 @@ export default function Game({ room, account, loading, onStage, onError }: Props
           )}
         </>
       )}
-      <CharacterMenu
-        open={overlay === "characters"}
-        active={character}
-        skinsByCharacter={skinsByCharacter}
-        onChoose={chooseCharacter}
-        onClose={() => controls.current?.menu(false)}
-      />
-      {overlay === "menu" && soundMenu && (
-        <SoundMenu mix={mix} change={changeMix} back={() => setSoundMenu(false)} />
+      {overlay === "menu" && (
+        <PauseMenu
+          roster={roster}
+          mic={mic}
+          speaking={speaking}
+          toggleMic={toggleMic}
+          mix={mix}
+          changeMix={changeMix}
+          fullscreen={fullscreen}
+          toggleFullscreen={toggleFullscreen}
+          resume={() => controls.current?.menu(false)}
+          inventory={() => controls.current?.menu(true, "inventory")}
+          leave={leave}
+        />
       )}
-      {overlay === "menu" && !soundMenu && (
-        <div className="veil">
-          <div role="dialog" aria-modal="true" aria-label="Game menu" className="pause-menu">
-            <header>
-              <img src="/assets/ui/crest.svg" alt="" />
-            </header>
-            <h2>Game menu</h2>
-            <p>{WORLD_NAME}</p>
-            <div className="menu-actions">
-              <button autoFocus onClick={() => controls.current?.menu(false)}>
-                <Play />
-                Resume
-              </button>
-              <button onClick={() => controls.current?.menu(true, "map")}>
-                <MapIcon />
-                Island map
-              </button>
-              <button onClick={() => controls.current?.menu(true, "characters")} aria-keyshortcuts="K">
-                <UserRound />
-                Switch character
-              </button>
-              <button onClick={() => controls.current?.menu(true, "runes")} aria-keyshortcuts="E">
-                <Gem />
-                Runes
-              </button>
-              <Microphone mic={mic} speaking={speaking} toggleMic={toggleMic} menu />
-              <button onClick={() => setSoundMenu(true)}>
-                {mix.muted ? <VolumeX /> : <Volume2 />}
-                Game audio
-              </button>
-              <button disabled={!document.fullscreenEnabled} onClick={toggleFullscreen}>
-                {fullscreen ? <Minimize /> : <Maximize />}
-                {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-              </button>
-              <button onClick={leave}>
-                <LogOut />
-                Leave world
-              </button>
-            </div>
-            <div className="roster">
-              <UsersRound />
-              <div>
-                {[...roster].map(([id, member], i) => (
-                  <Fragment key={id}>
-                    {i > 0 && " · "}
-                    <bdi>{member.name}<VoiceIcon status={member.voice} /></bdi>
-                  </Fragment>
-                ))}
-              </div>
-            </div>
-          </div>
+      {(notice || saveDelayed) && (
+        <div className="notice" role="alert">
+          {notice && <p>{notice}</p>}
+          {saveDelayed && <p>Saving is delayed. Retrying…</p>}
         </div>
-      )}
-      {notice && (
-        <p role="alert" className="notice">
-          {notice}
-        </p>
       )}
     </section>
   )

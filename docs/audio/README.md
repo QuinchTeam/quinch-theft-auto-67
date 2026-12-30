@@ -80,7 +80,7 @@ Use the active encounter and legal fighting floor, with boss priority over PvP a
 
 ### Game mix and listening
 
-Open **Game menu** and choose **Game audio**. The three default levels are music 55%, ambience 60% and effects 80%. Mute leaves proximity chat alone. Preferences follow the account on this browser. The game retries unlocking the audio device on a click, tap or key press. A hidden tab suspends playback.
+Open **Game menu** and choose **Game audio**. The three default levels are music 55%, ambience 60% and effects 80%. Mute leaves proximity chat alone. Your [saved mix](../persistence.md) follows your account across devices. The game retries unlocking the audio device on a click, tap or key press. A hidden tab suspends playback.
 
 The engine waits 1.85 seconds before adopting a new district, or 3.6 seconds in a vehicle. Exploration cues leave a randomized rest of about 8 seconds in town or 17 outside, with 5 extra seconds after dark. Combat plays continuously. Two direct damage events within 3.5 seconds outside an active boss encounter bring in the duel cue for 8.5 seconds after the last exchange. This is a local estimate from the existing battle feed.
 

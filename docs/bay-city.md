@@ -6,7 +6,7 @@ Follow High Street east from [BGC](bgc/README.md). At 10th Avenue, look for the 
 
 ## Find a floor
 
-Press **M** and open **MOA guide**. Choose a destination from the directory, or select a floor and tap a shop. The guide has 261 pins. Follow the highlighted route to the next escalator or bridge. The floor buttons let you check the rest of the route before you move.
+Press **M**, select **Bonifacio Global City** and zoom in on the mall. Choosing a mall destination from the list shows its floor. You can also select a floor and tap a shop. Follow the highlighted route to the next escalator or bridge. The floor buttons let you check the rest of the route before you move.
 
 [![The ground floor route across the Main Mall and Music Hall to Bay Lookout](bay-city/guide.png)](bay-city/guide.png)
 

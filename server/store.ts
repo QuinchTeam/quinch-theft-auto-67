@@ -5,10 +5,11 @@ import { footing } from "../shared/surfaces.js"
 import type { Position } from "../shared/actions.js"
 import type { Traveler } from "./generated/prisma/client.js"
 import type { Database } from "./database.js"
+import { readPreferences, type StoredPreferences } from "./preferences.js"
 
 export type SavedPosition = Pick<Traveler, "x" | "z" | "floorY">
 export type SavedBeacon = Position & { health: number }
-export type TravelerSave = { position: SavedPosition; beacon?: SavedBeacon }
+export type TravelerSave = { position: SavedPosition; beacon?: SavedBeacon; preferences?: StoredPreferences }
 
 // A save from the former beach may now be inside a newly built wall. Keep
 // those players near their last location if a clear spot is within a few steps.
@@ -39,24 +40,27 @@ export function createStore(db: Database) {
     if (!rows.length) return
     try {
       // Keep the entire room's autosave atomic in one round trip to Postgres.
-      const values = rows.map(({ userId, position, beacon }) => ({
+      const values = rows.map(({ userId, position, beacon, preferences }) => ({
         userId,
         ...position,
+        preferences,
         beaconX: beacon?.x,
         beaconY: beacon?.y,
         beaconZ: beacon?.z,
         beaconHealth: beacon?.health,
       }))
       await db.$executeRaw`
-        INSERT INTO public.travelers (user_id, x, z, floor_y, beacon_x, beacon_y, beacon_z, beacon_health)
-        SELECT "userId", x, z, "floorY", "beaconX", "beaconY", "beaconZ", "beaconHealth"
+        INSERT INTO public.travelers (user_id, x, z, floor_y, beacon_x, beacon_y, beacon_z, beacon_health, preferences)
+        SELECT "userId", x, z, "floorY", "beaconX", "beaconY", "beaconZ", "beaconHealth", preferences
         FROM jsonb_to_recordset(${JSON.stringify(values)}::jsonb)
           AS players("userId" uuid, x real, z real, "floorY" real,
-                     "beaconX" float8, "beaconY" float8, "beaconZ" float8, "beaconHealth" integer)
+                     "beaconX" float8, "beaconY" float8, "beaconZ" float8, "beaconHealth" integer,
+                     preferences jsonb)
         ON CONFLICT (user_id) DO UPDATE SET
           x = EXCLUDED.x, z = EXCLUDED.z, floor_y = EXCLUDED.floor_y,
           beacon_x = EXCLUDED.beacon_x, beacon_y = EXCLUDED.beacon_y,
-          beacon_z = EXCLUDED.beacon_z, beacon_health = EXCLUDED.beacon_health
+          beacon_z = EXCLUDED.beacon_z, beacon_health = EXCLUDED.beacon_health,
+          preferences = COALESCE(EXCLUDED.preferences, travelers.preferences)
       `
     } catch (error) {
       // Supabase can cascade-delete an account between a kill and the room's
@@ -72,9 +76,11 @@ export function createStore(db: Database) {
       const row = await db.traveler.findUnique({ where: { userId } })
       if (!row) return {}
       const { x, z, floorY, beaconX, beaconY, beaconZ, beaconHealth } = row
-      const position = restorePosition({ x, z, floorY })
-      if (beaconX == null || beaconY == null || beaconZ == null || beaconHealth == null) return { position }
-      return { position, beacon: { x: beaconX, y: beaconY, z: beaconZ, health: beaconHealth } }
+      const save: Partial<TravelerSave> = { position: restorePosition({ x, z, floorY }) }
+      if (row.preferences != null) save.preferences = readPreferences(row.preferences)
+      if (beaconX != null && beaconY != null && beaconZ != null && beaconHealth != null)
+        save.beacon = { x: beaconX, y: beaconY, z: beaconZ, health: beaconHealth }
+      return save
     },
 
     saveTravelers,

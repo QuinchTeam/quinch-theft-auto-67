@@ -22,15 +22,15 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Speedboats, kayaks and swimming | [hull motion](../shared/watercraft.ts), [navigation](../server/watercraft.ts), [boat models](../client/src/vehicles/boats.ts), [strokes](../client/src/animation/swimming.ts) |
 | Skyline estates and Baguio slopes | [parcels](../shared/bgc/parcels.ts), [villas](../client/src/world/districts/bgc/estates.ts), [hillside homes](../shared/baguio/homes.ts), [cliffs](../shared/baguio/coast.ts) |
 | Animated pedestrians, walking paths and shop staff | [city residents](../client/src/world/districts/people.ts), [Metro Manila](../client/src/world/districts/metro/people.ts), [BGC](../client/src/world/districts/bgc/people.ts) |
-| Metro Manila roads, buildings, sewers, bridges and guide | [shared/metro](../shared/metro/), [district meshes](../client/src/world/districts/metro/), [river bridges](../client/src/world/infrastructure/river-bridges.ts), [guide](../client/src/ui/map/manila-map.ts) |
+| Metro Manila roads, buildings, sewers, bridges and map | [shared/metro](../shared/metro/), [district meshes](../client/src/world/districts/metro/), [river bridges](../client/src/world/infrastructure/river-bridges.ts), [map](../client/src/ui/map/manila-map.ts) |
 | Metro coastline, port, gardens and paving | [survey](../shared/metro/survey.ts), [bay](../shared/metro/bay.ts), [parks](../shared/metro/gardens.ts), [sidewalks](../shared/metro/sidewalks.ts) |
 | Condos, shop interiors and facade details | [floor plans](../shared/metro/residences.ts), [store fixtures](../shared/metro/chains.ts), [building shells](../client/src/world/districts/metro/cladding.ts), [nearby details](../client/src/world/districts/metro/closeups.ts) |
 | Geometry, lighting, materials, pixel scale and level of detail (LOD) | [rendering](../client/src/rendering/) |
 | [Time of day](daylight.md), sky and night lighting | [clock](../shared/time.ts), [sun and moon](../client/src/rendering/daylight.ts), [atmosphere](../client/src/world/atmosphere/), [lamp positions](../client/src/world/infrastructure/lamps.ts), [light map](../client/src/world/terrain/lamps.ts) |
 | People, vehicles, movement and effects | [characters](../client/src/characters/), [vehicles](../client/src/vehicles/), [animation](../client/src/animation/), [effects](../client/src/effects/) |
-| Camera, controls and local settings | [camera](../client/src/camera/), [input](../client/src/input/), [preferences](../client/src/preferences/) |
+| Camera, controls and [account settings](persistence.md) | [camera](../client/src/camera/), [input](../client/src/input/), [browser preferences](../client/src/preferences/), [validation](../server/preferences.ts), [store](../server/store.ts) |
 | Joining the world and drawing the first frame | [entry](../client/src/App.tsx), [loading steps](../client/src/ui/WorldLoading.tsx), [scene](../client/src/scene.ts), [terrain worker](../client/src/world/terrain/survey.worker.ts) |
-| Menus, HUD and maps | [ui](../client/src/ui/), [ui/map](../client/src/ui/map/) |
+| Menus, HUD and maps | [inventory](../client/src/ui/InventoryMenu.tsx), [game menu](../client/src/ui/PauseMenu.tsx), [map controls](map.md), [map drawing](../client/src/ui/map/), [overview build](../scripts/assets/island-map.ts) |
 | Music, ambience and effects | [Sound sheet and map audit](audio/README.md), [audio engine](../client/src/audio/), [mastering scripts](../scripts/audio/) |
 | Static menu art served at `/assets/ui/` | [client/public/assets/ui](../client/public/assets/ui/) |
 | Account and room connections | [network](../client/src/network/) |
@@ -106,4 +106,4 @@ Source coverage follows imports. It cannot measure a new function inside an exis
 
 Run `pnpm test` for the regression suite and `pnpm build` for type checks, asset checks and the production bundles. The [province tests](../tests/province.test.ts) check tree placement and the strandline on the extended shore. The [Bay City tests](../tests/baycity.test.ts) cover the offshore limit, pier, garage ramps and floor transitions.
 
-For combat changes, check [weapon timing and hit detection](../tests/heavy-weapons.test.ts), [boss behavior](../tests/boss-ai.test.ts), [model animation](../tests/boss-models.test.ts) and [multiplayer encounters](../tests/boss-room.test.ts). Run `pnpm test:e2e` to exercise the weapon wheel and a boss fight in the browser.
+For scene, effect or networking changes, use the [performance checks](performance.md) to compare the same hardware and route. For combat changes, check [weapon timing and hit detection](../tests/heavy-weapons.test.ts), [boss behavior](../tests/boss-ai.test.ts), [model animation](../tests/boss-models.test.ts) and [multiplayer encounters](../tests/boss-room.test.ts). Run `pnpm test:e2e` to exercise the weapon wheel and a boss fight in the browser.

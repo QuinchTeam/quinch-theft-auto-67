@@ -27,6 +27,8 @@ const tiered = {
   ],
   bgc: ["world/districts/bgc/district"],
   bgcDense: [
+    "world/districts/city-stream",
+    "world/districts/city.worker",
     "world/moa/district",
     "world/moa/football",
     "world/moa/material",
@@ -100,6 +102,8 @@ const independent = {
     "vehicles/cars",
     "vehicles/boats",
     "effects/combat",
+    "effects/shards",
+    "effects/visibility",
     "effects/beacon",
     "effects/heavy",
     "effects/ranged",
@@ -121,6 +125,7 @@ const roots: string[] = Object.values({ ...tiered, ...surfaces, ...independent }
 const managed = /^(world|characters|vehicles|effects|rendering|bosses)\//
 
 const publicFiles = [
+  "_headers",
   "assets/ui/67.svg",
   "assets/ui/crest.svg",
   "assets/ui/city-chase.webp",

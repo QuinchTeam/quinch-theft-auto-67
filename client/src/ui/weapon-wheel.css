@@ -192,3 +192,61 @@
     }
   }
 }
+
+.armory {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  height: 100%;
+  padding: 0 3%;
+  gap: 3%;
+  place-items: center;
+}
+.armory .weapon-ring { --size: min(97cqh, 55cqw, 544px) }
+.armory .weapon-sectors { opacity: 1 }
+.armory .weapon-slot:focus-visible { outline: 2px solid var(--mint); outline-offset: 1px }
+.armory .weapon-sectors g > path:first-child { cursor: pointer }
+.armory .weapon-slot[aria-disabled=true],
+.armory .weapon-ring:has([aria-disabled=true]) .weapon-sectors g > path:first-child { cursor: default }
+.armory-info {
+  display: grid;
+  width: 100%;
+  justify-items: center;
+  gap: clamp(12px, 3.2cqh, 23px);
+  text-align: center;
+}
+.armory-info > svg {
+  width: clamp(60px, 22cqh, 144px);
+  height: auto;
+  filter: drop-shadow(0 6px #041222);
+}
+.armory-info h2 { font: 700 clamp(25px, 7cqh, 42px)/1 var(--pixel); color: var(--amber); margin: 0 }
+.armory-hints {
+  width: min(100%, 300px);
+  font-size: clamp(13px, 2.9cqh, 17px);
+  font-weight: 700;
+  line-height: 1.75;
+  padding-block: clamp(6px, 3cqh, 18px);
+  border-block: 2px solid var(--line);
+  color: #e4efed;
+}
+.armory-help { color: var(--mint); font-size: 13px; font-weight: 700 }
+@container inventory (orientation: portrait) {
+  .armory {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+    align-content: center;
+    padding: 0;
+    gap: 18px;
+  }
+  .armory .weapon-ring { --size: min(98cqw, 62cqh) }
+  .armory-info { gap: 10px }
+  .armory-info h2 { font-size: 25px }
+  .armory-info > svg { display: none }
+  .armory-hints { font-size: 14px; padding-block: 8px }
+}
+
+@container inventory (max-height: 247px) or (max-width: 468px) {
+  .armory .weapon-slot { width: max(20%, 50px); letter-spacing: -.02em }
+  .armory-info { gap: 8px }
+  .armory-help { font-size: 12px }
+}

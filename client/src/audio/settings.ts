@@ -1,18 +1,12 @@
 import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
+import { defaultMix, readLevels, type Mix } from "../../../shared/preferences.js"
 
-export const defaultMix = { muted: false, music: 55, ambience: 60, effects: 80 }
-export type Mix = typeof defaultMix
+export { defaultMix, type Mix }
 export type Bus = Exclude<keyof Mix, "muted">
 
 export function readMix(account: string): Mix {
   try {
-    const saved = JSON.parse(readPlayerSetting(account, "audio") ?? "null")
-    const mix = { ...defaultMix, muted: saved?.muted === true }
-    for (const name of ["effects", "music", "ambience"] as const) {
-      const value = saved?.[name]
-      if (Number.isFinite(value)) mix[name] = Math.max(0, Math.min(100, Math.round(value)))
-    }
-    return mix
+    return readLevels(JSON.parse(readPlayerSetting(account, "audio") ?? "null"))
   } catch {
     return { ...defaultMix }
   }

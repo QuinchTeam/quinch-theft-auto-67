@@ -22,7 +22,8 @@ export function characterPreview() {
   const material = painted(scene, "character")
   material.setFloat("fireLit", 0)
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
-  const cast = characters.map((character, i) => {
+  function makePortrait(character: Character) {
+    const i = characters.indexOf(character)
     // Each portrait needs its own clipping rectangle, including while turning.
     const x = i * 6
     const camera = new FreeCamera(character, new Vector3(x, 0, 6), scene)
@@ -46,9 +47,18 @@ export function characterPreview() {
       yaw: facing,
     }
     avatar.root.rotation.y = state.yaw
-    return { avatar, state, camera, facing }
-  })
-  scene.activeCameras = cast.map(({ camera }) => camera)
+    return { avatar, state, camera, facing, x }
+  }
+  type Portrait = ReturnType<typeof makePortrait>
+  const cast = new Map<Character, Portrait>()
+  function portraitFor(name: Character) {
+    const existing = cast.get(name)
+    if (existing) return existing
+    const member = makePortrait(name)
+    cast.set(name, member)
+    return member
+  }
+  let visible: Portrait[] = []
   let cards: HTMLElement[] = []
   let opened = 0
   let targetZoom = 0,
@@ -62,7 +72,7 @@ export function characterPreview() {
     still = false
     const scale = Math.min(supersampling, 2048 / Math.max(canvas.clientWidth, canvas.clientHeight))
     engine.setSize(Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale))
-    for (const [i, { camera }] of cast.entries()) {
+    for (const [i, { camera }] of visible.entries()) {
       const card = cards[i]
       const label = card.querySelector<HTMLElement>(".character-name")!
       camera.viewport.x = (card.offsetLeft + card.clientLeft) / canvas.clientWidth
@@ -83,7 +93,7 @@ export function characterPreview() {
     zoom = mix(zoom, targetZoom, blend)
     angle = mix(angle, yaw, blend)
     material.setFloat("time", time)
-    for (const [i, { avatar, state, camera, facing }] of cast.entries()) {
+    for (const [i, { avatar, state, camera, facing, x }] of visible.entries()) {
       const { width, height: frameHeight } = camera.viewport
       const aspect = (width * canvas.clientWidth) / (frameHeight * canvas.clientHeight)
       const broad = state.character === "Quinch"
@@ -92,14 +102,17 @@ export function characterPreview() {
         Math.max(0.702, (broad ? 0.73 : 0.43) / aspect),
         zoom,
       )
-      camera.orthoTop = mix(0.98 + height / 2, 2.029, zoom)
+      // Narrow cards zoom out for broad outfits. Keep the feet on the
+      // painted ground instead of lifting them above the other travelers.
+      const top = visible.length === 1 ? 0.98 + height / 2 : 0.958 * height
+      camera.orthoTop = mix(top, 2.029, zoom)
       camera.orthoBottom = camera.orthoTop - height
       camera.orthoRight = height * aspect * 0.5
       camera.orthoLeft = -camera.orthoRight
       state.greeting = reduced.matches ? 0 : pulse((time + i * 0.32) % 9, 0.47, 1.14, 2.53, 3.24) * (1 - zoom)
       state.yaw = angle + facing * (1 - (broad ? 0.18 : 0.55) * zoom) + 0.04 * Math.sin(time * 0.83 + 2 * i)
       // Let the blade clear either side of a close-up while rotating.
-      camera.position.x = i * 6 + (broad ? 0.13 * zoom * Math.sin(state.yaw) : 0)
+      camera.position.x = x + (broad ? 0.13 * zoom * Math.sin(state.yaw) : 0)
       if (reduced.matches) avatar.root.rotation.y = state.yaw
       avatar.pose(time + i * 1.3, dt, 0, 0, 0, -2, state)
     }
@@ -107,12 +120,16 @@ export function characterPreview() {
     still = reduced.matches && scene.isReady()
   }
   return {
-    open(container: HTMLElement, buttons: HTMLElement[]) {
+    open(container: HTMLElement, buttons: HTMLElement[], only?: Character) {
+      // Inventory home reuses this stage but only draws and animates the worn outfit.
+      visible = only ? [portraitFor(only)] : characters.map(portraitFor)
+      scene.activeCameras = visible.map(({ camera }) => camera)
+      for (const member of cast.values()) member.avatar.root.setEnabled(!only || member.state.character === only)
       cards = buttons
       container.append(canvas)
       opened = performance.now() * 0.001
       last = zoom = targetZoom = angle = yaw = 0
-      for (const { avatar, facing } of cast) avatar.root.rotation.y = facing
+      for (const { avatar, facing } of visible) avatar.root.rotation.y = facing
       observer.observe(canvas)
       for (const card of cards) observer.observe(card)
       resize()
@@ -126,7 +143,7 @@ export function characterPreview() {
       engine.setSize(1, 1)
     },
     dress(outfits: Record<Character, Skin>) {
-      for (const { state } of cast) state.skin = outfits[state.character]
+      for (const { state } of visible) state.skin = outfits[state.character]
       still = false
     },
     portrait(on: boolean) {

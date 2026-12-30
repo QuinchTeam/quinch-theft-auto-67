@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, type PointerEvent, type RefObject } from "react"
+import { memo, useEffect, useRef, useState, type RefObject } from "react"
 import { ChevronsRight, Crosshair, Diamond, HeartPulse, Orbit, Plus, RadioTower, Scan, Trophy, X, Zap } from "lucide-react"
 import {
   BOMB_CHARGE_MS,
@@ -18,16 +18,12 @@ import {
 import { bossZone } from "../../../shared/bosses.js"
 import { channelMs, drawMs, hasMini, type RuneBuff } from "../../../shared/runes.js"
 import type { bindGame, GameOverlay } from "../input/bindings.js"
+import { secondFinger } from "../input/second-finger.js"
 import { weaponNames } from "../input/weapon-wheel.js"
 import type { WorldConnection } from "../network/room.js"
 import { RuneHud, runeReadout, sameReadout } from "./RuneHud.js"
 import { VitalMeter } from "./VitalMeter.js"
 import { VoiceIcon, type Roster } from "./VoiceIcon.js"
-
-// Browsers skip click for a second finger while the movement pad is held.
-function secondFinger(event: PointerEvent<HTMLButtonElement>) {
-  if (event.pointerType === "touch" && !event.isPrimary) event.currentTarget.click()
-}
 
 type Props = {
   room: WorldConnection
@@ -59,8 +55,8 @@ function Scores({
   const mine = rows.findIndex((row) => row.id === id)
   if (expanded)
     return (
-      <div className="veil">
-        <section className="score-sheet" role="dialog" aria-modal="true" aria-label="Leaderboard">
+      <div className="veil game-veil">
+        <section className="pixel-panel score-sheet" role="dialog" aria-modal="true" aria-label="Leaderboard">
           <header>
             <Trophy size={22} />
             <h2>Leaderboard</h2>
@@ -73,29 +69,31 @@ function Scores({
               <X size={19} />
             </button>
           </header>
-          <table>
-            <thead>
-              <tr>
-                <th>Rank</th>
-                <th>Player</th>
-                <th>Kills</th>
-                <th>Deaths</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row, i) => (
-                <tr key={row.id} className={id === row.id ? "me" : ""}>
-                  <td>{i + 1}</td>
-                  <td>
-                    <bdi>{row.name}</bdi>
-                    <VoiceIcon status={roster.get(row.id)?.voice ?? "muted"} />
-                  </td>
-                  <td>{row.kills}</td>
-                  <td>{row.deaths}</td>
+          <div className="score-rows">
+            <table>
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Player</th>
+                  <th>Kills</th>
+                  <th>Deaths</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((row, i) => (
+                  <tr key={row.id} className={id === row.id ? "me" : ""}>
+                    <td>{i + 1}</td>
+                    <td>
+                      <bdi>{row.name}</bdi>
+                      <VoiceIcon status={roster.get(row.id)?.voice ?? "muted"} />
+                    </td>
+                    <td>{row.kills}</td>
+                    <td>{row.deaths}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p>{rows.length} online · Current session</p>
         </section>
       </div>
@@ -130,6 +128,7 @@ function Scores({
           tabIndex={-1}
           aria-keyshortcuts="Tab"
           aria-label="Show all players"
+          onPointerUp={secondFinger}
           onClick={() => controls.current?.menu(true, "scores")}
         >
           <Trophy size={12} /> All <kbd>Tab</kbd>
@@ -200,6 +199,7 @@ export const BattleHud = memo(function BattleHud({
     let deaths = 0
     let teleports = 0
     let stunned = false
+    let seated = false
     let scores: Score[] = []
     let hitTimer: number
     let throwTimer: number
@@ -225,12 +225,17 @@ export const BattleHud = memo(function BattleHud({
       setRecalling(me.recallMs)
       deaths = me.deaths
       teleports = me.teleports
+      const aboard = !!(me.car || me.ride || me.ridingLift)
       if (respawned || arrived) controls.current?.reset("respawn")
       else if (me.stunned && !stunned) controls.current?.reset("stun")
+      // The server ignores a quick equip if boarding got there first.
+      // Reconcile once on entry so other patches never undo a fresh flick.
+      else if (aboard && !seated) controls.current?.syncWeapon()
+      seated = aboard
       stunned = me.stunned
       setWeapon(me.weapon)
       setInZone(!!bossZone(me))
-      setOnFoot(!me.car && !me.ride && !me.climbing && !me.ridingLift && !stunned)
+      setOnFoot(!aboard && !me.climbing && !stunned)
       if (respawned || arrived || stunned || me.weapon !== 6) setThrowing(false)
       if (
         scores.length !== players.size ||

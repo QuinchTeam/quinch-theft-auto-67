@@ -10,11 +10,9 @@ import { parkingRows } from "../../../../shared/moa/parking.js"
 import { amphitheatre, sanctuary, pitch, pawPark } from "../../../../shared/moa/sky.js"
 import { circles, fences, stalls } from "../../../../shared/by-the-bay/sites.js"
 import { rideStations } from "../../../../shared/by-the-bay/layout.js"
-import { floorNames, floorTitles, mallView } from "./mall-directory.js"
 
 type Canvas = CanvasRenderingContext2D
 const ink = "#123b48",
-  mint = "#9aead1",
   pearl = "#fcf3d6",
   tau = Math.PI * 2
 const fill = {
@@ -185,96 +183,6 @@ export function paintFloor(c: Canvas, floor: number) {
     box(f.u, f.v, f.w + 2, f.d + 3, ink, 2)
     box(f.u, f.v, f.w, f.d, f.drive ? "#859aa7" : "#50d8bd", 1)
     for (let i = -2; i <= 2; i++) box(f.u + (i * f.w) / 6, f.v, 0.95, f.d - 1, ink)
-  }
-  c.restore()
-}
-
-export function paintMallGuide(c: Canvas, floor: number) {
-  c.save()
-  const k = 512 / mallView.radius
-  c.fillStyle = floor === 1 ? "#072d3e74" : "#0e2d3bef"
-  c.fillRect(0, 0, 1024, 1024)
-  c.save()
-  c.translate(512, 512)
-  c.scale(k, -k)
-  c.translate(-mallView.x, -mallView.z)
-  paintFloor(c, floor)
-  c.restore()
-  const label = (title: string, u: number, v: number, size = 21, color = pearl) => {
-    const x = 512 + (u + mallX - mallView.x) * k,
-      z = 512 - v * k
-    c.font = "bold " + size + "px system-ui,sans-serif"
-    c.lineJoin = "round"
-    c.textBaseline = "middle"
-    c.textAlign = "center"
-    c.strokeStyle = "#102f3af4"
-    c.lineWidth = 7
-    c.strokeText(title, x, z)
-    c.fillStyle = color
-    c.fillText(title, x, z)
-  }
-  if (floor === 1) {
-    label("MOA Globe", -244, -58)
-    for (const t of terminalStops) label(t.v > 0 ? "North Terminal" : "South Terminal", t.u, t.v, 18)
-    label("MOA Eye", 346, 90, 20)
-    label("Bay Flyers", 346, -34, 18)
-    label("Lookout", 454, 29, 16)
-    label("Viking", 350, 205, 18)
-    label("Carousel", 346, 159, 18)
-    label("Coaster", 346, -122, 20)
-    label("SM by the Bay", 327, 267)
-    label("Seaside Blvd", 287, -281, 19)
-  }
-  if (floor >= 1 && floor < 4) {
-    if (floor === 2) label("South Footbridge", southWalk.u, southWalk.v + 14, 16)
-    label(["", "Hypermarket", "Cyberzone", "North Commons"][floor], 0, 185)
-    label("The SM Store", 0, -185)
-    label(["", "Cinema", "IMAX", "Director’s Club"][floor], 216, 188, 19)
-    label(["", "Cinema", "Game Zone", "Game Park"][floor], 216, -190, 19)
-    label("Music Hall", 224, 0, 19)
-    if (floor === 3) {
-      label("Food Hall", -25, 0, 19)
-      label("Ice rink", 85, 0, 19)
-    } else label("Atrium", -56, 0, 19)
-    label("Main Mall", 0, -79, 19)
-    label("North Arcade", 0, 138, 18)
-    label("South Arcade", 0, -138, 18)
-  }
-  if (floor === 0) label("Lower concourse", 0, 0)
-  if (floor === 4) {
-    label("Pitch", 0, 0, 19)
-    label("Paw Park", 88, 0, 18)
-    label("Sanctuary", -100, 42, 17)
-    label("Theatre", -100, -51, 17)
-    label("Sky Plaza", 0, 86, 20)
-    label("Sea Gardens", 208, 20, 17)
-    label("Bay Lounge", 220, 192, 17)
-    label("Sunset Deck", 217, -198, 17)
-  }
-  label("North Parking", 0, 279, 20)
-  label("South Parking", 0, -279, 20)
-  c.fillStyle = "#092d39"
-  c.fillRect(0, 0, 1024, 86)
-  c.fillStyle = mint
-  c.fillRect(0, 84, 1024, 2)
-  c.textAlign = "left"
-  c.textBaseline = "middle"
-  c.font = "bold 31px Georgia,serif"
-  c.fillStyle = pearl
-  c.fillText(floorNames[floor] + "   ·   " + floorTitles[floor], 28, 44)
-  let offset = 527
-  for (const [text, color] of [
-    ["Escalator", "#50d8bd"],
-    ["Dining", fill.tea],
-    ["Shops", fill.style],
-    ["Parking", "#859aa7"],
-  ]) {
-    c.fillStyle = color
-    c.fillRect(offset, 35, 16, 16)
-    c.font = "600 19px system-ui,sans-serif"
-    c.fillStyle = pearl
-    c.fillText(text, offset + 23, 45)
-    offset += c.measureText(text).width + 42
   }
   c.restore()
 }

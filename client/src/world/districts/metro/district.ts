@@ -17,7 +17,8 @@ import {
   type Quay,
   type RoadSign,
 } from "../../../../../shared/metro/transit.js"
-import { Geometry } from "../../../rendering/geometry.js"
+import { Geometry, uploadMesh } from "../../../rendering/geometry.js"
+import type { CityBlock, CityStream } from "../city-stream.js"
 import { baySites, drawBaySite, type BaySite } from "./bay.js"
 import { closeGeometry, closeups } from "./closeups.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
@@ -142,14 +143,12 @@ export function manilaGeometry(t: Tile, detail: ManilaDetail) {
   }
   return g
 }
-type Cell = {
+type Cell = CityBlock & {
   tile: Tile
   level: ManilaDetail | -1
-  target: ManilaDetail | -1
-  distance: number
   mesh?: Mesh
 }
-export function streamManila(m: Material, software: boolean) {
+export function streamManila(m: Material, software: boolean, cities?: CityStream) {
   const ranges = lodRanges("bgcDense", software)
   const trim = closeups(software)
   function closeMesh(b: Lot, center: number) {
@@ -159,7 +158,7 @@ export function streamManila(m: Material, software: boolean) {
     mesh.freezeWorldMatrix()
     return mesh
   }
-  const active: Cell[] = manilaTiles.map((tile) => ({ tile, level: -1, target: -1, distance: Infinity }))
+  const active: Cell[] = manilaTiles.map((tile, index) => ({ tile, index, level: -1, target: -1, distance: Infinity }))
   let oldX = Infinity,
     oldZ = Infinity,
     oldY = Infinity
@@ -187,6 +186,7 @@ export function streamManila(m: Material, software: boolean) {
             Math.hypot(Math.max(0, distance), Math.max(0, y - t.roof)),
             previous,
           )
+        if (item.job && item.target !== item.job.detail) item.job = undefined
         if (item.target === 2 && t.lots.length) nearby.push(t.lots)
         if (item.target === item.level) continue
         if (item.target === -1) {
@@ -203,12 +203,14 @@ export function streamManila(m: Material, software: boolean) {
     const end = performance.now() + (software ? 3 : 5)
     trim.draw(end, jump, closeMesh)
     while (toLoad.length) {
+      if (cities && !cities("metro", toLoad, jump)) break
       const item = toLoad.shift()!
       const t = item.tile
       if (item.target === -1) continue
-      const g = manilaGeometry(t, item.target)
+      const buffers = item.job?.buffers ?? manilaGeometry(t, item.target).buffers()
+      item.job = undefined
       item.mesh?.dispose()
-      item.mesh = g.indices.length ? g.mesh("Metro Manila / " + t.x + " / " + t.z, m) : undefined
+      item.mesh = buffers.indices.length ? uploadMesh("Metro Manila / " + t.x + " / " + t.z, m, buffers) : undefined
       item.mesh?.freezeWorldMatrix()
       item.level = item.target
       if (performance.now() > end && (!jump || !toLoad.length || toLoad[0].distance > 32)) break
@@ -216,10 +218,10 @@ export function streamManila(m: Material, software: boolean) {
   }
 }
 
-export function createManila(scene: Scene, software: boolean) {
+export function createManila(scene: Scene, software: boolean, cities?: CityStream) {
   const material = manilaMaterial(scene)
   material.setTexture("manilaSigns", signs(scene))
-  const stream = streamManila(material, software)
+  const stream = streamManila(material, software, cities)
   const cars = new Geometry()
   train(cars)
   const trains = [0, 1].map((i) => cars.mesh("Linya Dos " + i, material))

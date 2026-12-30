@@ -6,7 +6,8 @@ import { PrismaPg } from "@prisma/adapter-pg"
 import { accountConfig, createAccounts } from "../server/accounts.js"
 import { PrismaClient } from "../server/generated/worker/client.js"
 import { GameClock, GameSocket } from "./socket.js"
-import type { BossTimers } from "../server/room.js"
+import type { BossTimers, Traveler } from "../server/room.js"
+import type { JoinOptions } from "../server/preferences.js"
 
 interface Env {
   WORLD: DurableObjectNamespace<World>
@@ -64,6 +65,16 @@ export class World extends DurableObject<Env> {
       await matchMaker.setup(new LocalPresence(), new LocalDriver())
       matchMaker.defineRoomType("world", class extends Room {
         override clock = new GameClock()
+        override onLeave(client: Traveler) {
+          const leaving = super.onLeave(client)
+          ctx.waitUntil(leaving)
+          return leaving
+        }
+        override onDispose() {
+          const closing = super.onDispose()
+          ctx.waitUntil(closing)
+          return closing
+        }
       })
     })
   }
@@ -77,7 +88,7 @@ export class World extends DurableObject<Env> {
 
     if (url.pathname === matchPath) {
       if (!request.headers.get("cookie")) return failure(401, "Please sign in again.")
-      const options = await request.json<{ character?: unknown; skin?: unknown; runes?: unknown }>().catch(() => null)
+      const options = await request.json<JoinOptions>().catch(() => null)
       if (!options) return failure(400, "Invalid join request.")
       try {
         // A room disposes its timers when the last player leaves. Create at most
@@ -89,7 +100,7 @@ export class World extends DurableObject<Env> {
         }
         const seat = await matchMaker.join(
           "world",
-          { character: options.character, skin: options.skin, runes: options.runes },
+          { character: options.character, skin: options.skin, runes: options.runes, preferences: options.preferences },
           createAuthContext({ headers: request.headers }),
         )
         return Response.json(seat, { headers: noCache })

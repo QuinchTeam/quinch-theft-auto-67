@@ -6,7 +6,8 @@ import { interior } from "../../buildings/bgc/interiors.js"
 import { civicArt } from "./plazas.js"
 import { paintedLanes } from "../../infrastructure/lanes.js"
 import { riverBridges } from "../../infrastructure/river-bridges.js"
-import { Geometry } from "../../../rendering/geometry.js"
+import { Geometry, uploadMesh, type MeshBuffers } from "../../../rendering/geometry.js"
+import type { CityBlock, CityStream } from "../city-stream.js"
 import type { BlockModel } from "../../sites.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
 import { towerGeometry } from "../../buildings/bgc/towers.js"
@@ -32,45 +33,70 @@ export const metroBlocks: BlockModel[] = buildingsBGC.map((b) => ({
 }))
 metroBlocks.push(...streetModels(), ...civicArt(), ...paintedLanes(), ...riverBridges())
 
-function build(b: BlockModel, m: Material, d: Detail) {
-  const g = new Geometry()
-  b.build(g, d)
-  if (g.indices.length === 0) return
-  const mesh = g.mesh("Bonifacio / " + b.name, m)
+function build(b: BlockModel, m: Material, d: Detail, buffers?: MeshBuffers) {
+  if (!buffers) {
+    const g = new Geometry()
+    b.build(g, d)
+    buffers = g.buffers()
+  }
+  if (!buffers.indices.length) return
+  const mesh = uploadMesh("Bonifacio / " + b.name, m, buffers)
   mesh.position.set(b.x, b.y, b.z)
   mesh.rotation.y = -b.angle
   mesh.freezeWorldMatrix()
   return mesh
 }
 
-export function createBGC(m: Material, software: boolean) {
+type Block = CityBlock & { model: BlockModel; level: Detail; target: Detail; far?: Mesh; mesh?: Mesh }
+
+export function createBGC(m: Material, software: boolean, cities?: CityStream) {
   const ranges = lodRanges("bgc", software)
   const dense = lodRanges("bgcDense", software)
-  const blocks = metroBlocks.map((model) => ({
-    model,
+  const blocks: Block[] = metroBlocks.map((model, index) => ({
+    model, index,
     distance: Infinity,
     far: model.dense ? undefined : build(model, m, 0),
-    mesh: undefined as Mesh | undefined,
-    level: 0 as Detail,
+    level: 0, target: 0,
   }))
+  const pending: Block[] = []
   let oldX = Infinity,
     oldZ = Infinity,
     oldY = Infinity
   return (x: number, z: number, y: number) => {
-    if (Math.abs(oldX - x) + Math.abs(oldZ - z) + Math.abs(oldY - y) < 3) return
-    oldX = x
-    oldZ = z
-    oldY = y
-    for (const b of blocks) {
-      const f = b.model
-      const distance = Math.hypot(x - f.x, z - f.z, f.dense ? y - f.y : 0) - f.reach
-      b.distance = distance
-      const level = districtDetail(f.dense ? dense : ranges, distance, b.level)
-      b.far?.setEnabled(level === 0 && distance < (y > 135 ? 3000 : 1780))
-      if (b.level === level) continue
+    const moved = Math.abs(oldX - x) + Math.abs(oldZ - z) + Math.abs(oldY - y)
+    if (moved >= 3) {
+      oldX = x
+      oldZ = z
+      oldY = y
+      pending.length = 0
+      for (const b of blocks) {
+        const f = b.model
+        b.distance = Math.hypot(x - f.x, z - f.z, f.dense ? y - f.y : 0) - f.reach
+        b.target = districtDetail(f.dense ? dense : ranges, b.distance, b.level)
+        if (b.job && b.target !== b.job.detail) b.job = undefined
+        if (!b.target && b.level) {
+          b.mesh?.dispose()
+          b.mesh = undefined
+          b.level = 0
+        }
+        b.far?.setEnabled(!b.level && b.distance < (y > 135 ? 3000 : 1780))
+        if (b.target !== b.level) pending.push(b)
+      }
+      pending.sort((a, b) => a.distance - b.distance)
+    }
+    if (!pending.length) return
+    const jump = moved > 80
+    const end = performance.now() + (software ? 2 : 3)
+    while (pending.length) {
+      if (cities && !cities("bgc", pending, jump)) break
+      const b = pending.shift()!
+      const mesh = build(b.model, m, b.target, b.job?.buffers)
+      b.job = undefined
       b.mesh?.dispose()
-      b.mesh = level ? build(f, m, level) : undefined
-      b.level = level
+      b.far?.setEnabled(false)
+      b.mesh = mesh
+      b.level = b.target
+      if (performance.now() > end && (!jump || !pending.length || pending[0].distance > 32)) break
     }
   }
 }

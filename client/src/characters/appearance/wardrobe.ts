@@ -1,4 +1,5 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
+import type { Geometry as VertexBuffers } from "@babylonjs/core/Meshes/geometry.js"
 import { BoundingInfo } from "@babylonjs/core/Culling/boundingInfo.js"
 import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
 import { smooth } from "../../../../shared/terrain.js"
@@ -6,7 +7,7 @@ import type { Character, Skin } from "../../../../shared/characters.js"
 import { type Joint, type TravelerRig } from "../rig.js"
 import { skin as shabuSkin } from "./face.js"
 import { porcelain } from "./camie-face.js"
-import { Geometry } from "../../rendering/geometry.js"
+import { Geometry, reuseMesh } from "../../rendering/geometry.js"
 import { bomber, denimSleeve, cargos, bandana } from "./shabu.js"
 import { brokenCovenant, covenantJewelry } from "./broken-covenant.js"
 import { bodiceTop, bareArm, stockings, skirt } from "./camie.js"
@@ -152,20 +153,22 @@ function garment(material: Material, rig: TravelerRig) {
     const piece = fabric.mesh(name, material, rig.pivot)
     piece.setVerticesData("matricesIndices", new Float32Array(indices), false, 4)
     piece.setVerticesData("matricesWeights", new Float32Array(weights), false, 4)
-    piece.skeleton = rig.skeleton
-    // Adjacent outfits share a shader. Rebind the bone matrices for each
-    // traveler, even when culling leaves no other mesh between them.
-    piece.onBeforeBindObservable.add((mesh) => mesh.getScene().resetCachedMaterial())
-    // Frustum culling has to include outstretched and overhead poses, even
-    // though the bind mesh stands at the origin with both arms down.
-    piece.setBoundingInfo(new BoundingInfo(new Vector3(-1.4, -0.4, -1.5), new Vector3(1.4, 2.7, 1.6)))
     return piece
   }
 
   return { stitch, mesh }
 }
 
-export function outfit(material: Material, rig: TravelerRig, character: Character, skin: Skin, local: boolean) {
+// The bone indices and bind weights are identical across all travelers.
+// Cache buffers only, never a node, pose, skeleton or animation callback.
+type Wardrobe = {
+  clothes: VertexBuffers
+  sling: VertexBuffers
+  limbs: { boot: VertexBuffers; fist: VertexBuffers; palm: VertexBuffers }[]
+}
+const wardrobe = new WeakMap<Material, Map<string, Wardrobe>>()
+
+function tailor(material: Material, rig: TravelerRig, character: Character, skin: Skin, local: boolean) {
   const camie = character === "Camie"
   const beachwear = camie && skin === "Pool Party"
   const covenant = character === "Shabu" && skin === "Broken Covenant"
@@ -174,6 +177,21 @@ export function outfit(material: Material, rig: TravelerRig, character: Characte
     : beachwear
       ? { ...outfits.Camie, ...poolParty }
       : outfits[character]
+  const key = character + "/" + skin + (local ? "/local" : "")
+  let styles = wardrobe.get(material)
+  if (!styles) wardrobe.set(material, styles = new Map())
+  const saved = styles.get(key)
+  if (saved && !saved.clothes.isDisposed()) {
+    const limbs = rig.sides.map((side, i) => ({
+      ...side,
+      boot: reuseMesh("boot", material, saved.limbs[i].boot, side.leg.end.node),
+      fist: reuseMesh("grip", material, saved.limbs[i].fist, side.arm.end.node),
+      palm: reuseMesh("relaxed hand", material, saved.limbs[i].palm, side.arm.end.node),
+    }))
+    const clothes = reuseMesh("streetwear", material, saved.clothes, rig.pivot)
+    const sling = reuseMesh("quiver sling", material, saved.sling, rig.pivot)
+    return { clothes, limbs, sling, fit, camie, covenant }
+  }
   const tone = fit.skin
   const { stitch, mesh } = garment(material, rig)
   const top = fit.top(local)
@@ -206,7 +224,6 @@ export function outfit(material: Material, rig: TravelerRig, character: Characte
 
   const limbs = rig.sides.map((side) => {
     const { side: s, collar, arm, leg } = side
-    leg.upper.node.position.x = leg.upper.bind.x + s * fit.hip
     const { sleeve, fore } = fit.sleeve(s)
     stitch(sleeve, arm.upper, (x, y) => {
       if (y < -0.2) return hinge(arm, y)
@@ -245,17 +262,39 @@ export function outfit(material: Material, rig: TravelerRig, character: Characte
     const boot = shoe.mesh("boot", material, leg.end.node)
     const fist = clenched.mesh("grip", material, hand)
     const palm = open.mesh("relaxed hand", material, hand)
-    fist.scaling.setAll(fit.hand)
-    palm.scaling.setAll(fit.hand)
     return { ...side, boot, fist, palm }
   })
 
   const clothes = mesh("streetwear")
-  const drape = camie ? hairMotion(rig) : character === "Shabu" && !covenant ? bandana(material, rig, local) : null
   // A rigid strap would lift away from the waist when an archer twists.
   const strap = garment(material, rig)
   strap.stitch(quiverSling(character), rig.hips, (x, y, z) => waist(rig, x, y, z, camie))
   const sling = strap.mesh("quiver sling")
+  styles.set(key, {
+    clothes: clothes.geometry!,
+    sling: sling.geometry!,
+    limbs: limbs.map(({ boot, fist, palm }) => ({
+      boot: boot.geometry!, fist: fist.geometry!, palm: palm.geometry!,
+    })),
+  })
+  return { clothes, limbs, sling, fit, camie, covenant }
+}
+
+export function outfit(material: Material, rig: TravelerRig, character: Character, skin: Skin, local: boolean) {
+  const { clothes, limbs, sling, fit, camie, covenant } = tailor(material, rig, character, skin, local)
+  for (const { leg, side, fist, palm } of limbs) {
+    leg.upper.node.position.x = leg.upper.bind.x + side * fit.hip
+    fist.scaling.setAll(fit.hand)
+    palm.scaling.setAll(fit.hand)
+  }
+  for (const piece of [clothes, sling]) {
+    piece.skeleton = rig.skeleton
+    // Rebind even when two meshes sharing a shader render consecutively.
+    piece.onBeforeBindObservable.add((mesh) => mesh.getScene().resetCachedMaterial())
+    // Bounds must include outstretched arms, even in the resting bind pose.
+    piece.setBoundingInfo(new BoundingInfo(new Vector3(-1.4, -0.4, -1.5), new Vector3(1.4, 2.7, 1.6)))
+  }
+  const drape = camie ? hairMotion(rig) : character === "Shabu" && !covenant ? bandana(material, rig, local) : null
   return {
     character,
     skin,

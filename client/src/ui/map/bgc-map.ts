@@ -1,8 +1,4 @@
 import {
-  avenues,
-  avenuesNS,
-  streets,
-  streetsEW,
   metroRoad,
   parkway,
   skyline,
@@ -12,7 +8,7 @@ import {
   fifth,
 } from "../../../../shared/bgc/roads.js"
 import { meridian, venues, parks, portal, lift, buildingsBGC } from "../../../../shared/bgc/blocks.js"
-import { insideVenue, stampFor, fullPage } from "../../../../shared/bgc/interiors.js"
+import { insideVenue, stampFor } from "../../../../shared/bgc/interiors.js"
 import { condominium } from "../../../../shared/bgc/condo.js"
 import { lotDistance } from "../../../../shared/plots.js"
 import { WORLD_NAME } from "../../../../shared/world.js"
@@ -128,7 +124,7 @@ export function metroAddress(x: number, z: number, height: number) {
 export const metroDestinations = new Map([...metroDoors, ...metroSites].map((p) => [p.name, p]))
 export const stampStops = venues.filter((b) => b !== meridian)
 export const stampCount = (page: number) => stampStops.filter((b) => page & stampFor(b.open!)).length
-const stamps = {
+export const stampPaths = {
   gallery: "M0 -8 7 -4 7 4 0 8 -7 4 -7 -4ZM-7 -4 0 0 7 -4M0 0V8",
   light: "M0 -9 2 -2 9 0 2 2 0 9 -2 2 -9 0 -2 -2Z",
   brew: "M-7 -2H4V2Q4 7 -1 7Q-7 7 -7 2ZM4 -1Q11 -1 8 2Q7 4 4 4M-4 -5L-5 -8M0 -5L-1 -8",
@@ -172,162 +168,4 @@ export function pickMetro(u: number, v: number) {
   if (building) return building.name
   for (const p of parks) if (Math.abs(wx - p.x) < 50 && Math.abs(wz - p.z) < 42) return p.name
   return ""
-}
-
-export function paintMetroGuide(c: CanvasRenderingContext2D, page = 0) {
-  const paper = "#fff3cf",
-    ink = "#0b302e",
-    blue = "#7ef5df",
-    gold = "#ffc16f"
-  function card(x: number, y: number, w: number, h: number, color: string, r = 7) {
-    c.beginPath()
-    c.roundRect(x, y, w, h, r)
-    c.fillStyle = color
-    c.fill()
-  }
-  function text(
-    value: string,
-    x: number,
-    y: number,
-    size: number,
-    color: string,
-    stroke = true,
-    align: CanvasTextAlign = "center",
-    max = 1000,
-  ) {
-    c.fillStyle = color
-    c.font = "bold " + size + "px sans-serif"
-    c.lineWidth = 5
-    c.strokeStyle = ink
-    c.textAlign = align
-    c.textBaseline = "middle"
-    c.lineJoin = "round"
-    if (stroke) c.strokeText(value, x, y, max)
-    c.fillText(value, x, y, max)
-  }
-  function dot(x: number, y: number, number: number) {
-    const visited = page & stampFor(venues[number - 1].open!)
-    c.fillStyle = visited ? blue : ink
-    c.strokeStyle = visited ? ink : gold
-    c.lineWidth = 3
-    c.beginPath()
-    c.arc(x, y, 14.8, 0, 2 * Math.PI)
-    c.fill()
-    c.stroke()
-    text(String(number), x, y + 0.6, 21, visited ? ink : gold, false)
-  }
-  c.save()
-  card(0, 0, 1024, 101, "#092d31ed", 0)
-  text("BONIFACIO GLOBAL CITY", 37, 39, 37, paper, false, "left")
-  text("ERNESTO GLOBAL CITY    /    NORTH DISTRICT", 39, 76, 18, blue, false, "left")
-  text(
-    page === fullPage
-      ? "HIGH STREET    /    COMPLETE"
-      : "HIGH STREET    /    " + stampCount(page) + " OF 8 STAMPS",
-    770,
-    27,
-    20,
-    gold,
-    false,
-  )
-  text("N", 983, 28, 20, paper, false)
-  c.beginPath()
-  c.moveTo(983, 43)
-  c.lineTo(996, 79)
-  c.lineTo(983, 71)
-  c.lineTo(970, 79)
-  c.fillStyle = paper
-  c.fill()
-  for (const [i, b] of stampStops.entries()) {
-    const v = b.open!
-    if (v === "lift") continue
-    const visited = page & stampFor(v)
-    c.save()
-    c.translate(stampX(i), 66)
-    c.lineWidth = 2
-    c.fillStyle = visited ? (page === fullPage ? gold : blue) : ink
-    c.strokeStyle = visited ? ink : "#86b2ae"
-    c.beginPath()
-    c.arc(0, 0, 19, 0, Math.PI * 2)
-    c.fill()
-    c.stroke()
-    c.scale(1.35, 1.35)
-    c.lineWidth = 1.58
-    c.lineCap = "round"
-    c.stroke(new Path2D(stamps[v]))
-    c.restore()
-  }
-  for (const [i, x] of avenues.entries()) {
-    const n = px(x),
-      active = x === fifth
-    card(n - 37, 111, 74, 26, active ? gold : ink)
-    text(avenuesNS[i].name.replace("Avenue", "Av"), n, 125, 17, active ? ink : paper, false, "center", 68)
-  }
-  for (const [i, z] of streets.entries()) {
-    const active = z === highStreet
-    card(8, py(z) - 14, 57, 28, active ? gold : ink)
-    text(streetsEW[i].name.split(" ")[0], 36, py(z) + 1, 19, active ? ink : paper, false)
-  }
-  for (const p of parks) text(p.name, px(p.x), py(p.z), 20, paper, true, "center", 112)
-  c.beginPath()
-  c.moveTo(px(699), py(highStreet))
-  c.lineTo(px(1660), py(highStreet))
-  c.lineWidth = 8
-  c.strokeStyle = "#ffb83de0"
-  c.stroke()
-  for (const [i, p] of metroDoors.entries()) {
-    const b = venues[i]
-    c.strokeStyle = ink
-    c.lineWidth = 3.5
-    c.beginPath()
-    c.moveTo(px(p.x), py(p.z))
-    c.lineTo(px(b.x), py(b.z))
-    c.stroke()
-    dot(px(b.x), py(b.z), i + 1)
-  }
-  text("High Street", px(1504), py(1320), 24, gold)
-  text("5th Ave", px(956), py(1164), 24, paper)
-  text("Skyline Parkway", px(956), py(875), 21, paper)
-  text("Grand pool", px(condominium.x), py(condominium.z), 19, gold)
-  for (const [name, x, z, dx, dz] of [
-    ["The Portal", 1003, 1331, 0, -90],
-    ["Cat", 934, 1298, -105, 3],
-    ["Fountains", 1172, 1313, 58, 90],
-  ] as const) {
-    const u = px(x),
-      v = py(z)
-    c.beginPath()
-    c.moveTo(u, v)
-    c.lineTo(u + dx, v + dz)
-    c.lineWidth = 5
-    c.strokeStyle = ink
-    c.stroke()
-    c.lineWidth = 2
-    c.strokeStyle = blue
-    c.stroke()
-    c.beginPath()
-    c.arc(u, v, 6, 0, 2 * Math.PI)
-    c.fillStyle = blue
-    c.fill()
-    c.strokeStyle = ink
-    c.stroke()
-    text(name, u + dx, v + dz, 21, blue)
-  }
-  card(17, 812, 990, 156, "#092e32", 18)
-  for (const [i, p] of metroDoors.entries()) {
-    const { x, y } = indexCell(i)
-    dot(x, y, i + 1)
-    text(p.name, x + 27, y + 1, 23, paper, false, "left", 244)
-  }
-  text(
-    page === fullPage ? "Sky Parade · Meridian One · 80F" : "Press G at the eight displays",
-    176,
-    996,
-    19,
-    gold,
-    true,
-    "left",
-  )
-  text("Tap a shop to pin its door", 987, 996, 20, paper, true, "right")
-  c.restore()
 }

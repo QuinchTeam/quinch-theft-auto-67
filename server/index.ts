@@ -38,6 +38,8 @@ const server = new Server({
         : { url: config.url, publishableKey: config.publishableKey, online }
       res.set("Cache-Control", "no-store").json(data)
     })
+    // Only fingerprinted Vite assets are immutable. Keep the entry page and public art revalidating.
+    app.use("/assets/bundle", express.static("dist/client/assets/bundle", { maxAge: "1y", immutable: true }))
     app.use(express.static("dist/client"))
   },
 })

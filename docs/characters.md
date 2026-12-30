@@ -1,6 +1,6 @@
 # Characters
 
-Press **K** to choose Shabu, Camie, Quinch or Deniel. Click a card or use **Left**, **Right** and **Enter**. Press **K** again or **Esc** to cancel. On a touchscreen, tap the minimap and choose **Switch character**.
+Press **K** to choose Shabu, Camie, Quinch or Deniel. Click a card or use **Left**, **Right** and **Enter**. Press **K** again or **Esc** to cancel. On a touchscreen, tap **Inventory** and choose **Character**.
 
 Select a skin below Shabu or Camie to preview it, or press **Up** or **Down** on the card. Click the character or press **Enter** to equip the outfit. Choose **Default** to restore the original clothes. Closing the menu discards previews.
 
@@ -54,7 +54,7 @@ Opening the menu stops movement and cancels a held attack. Switching keeps your 
 
 [![Two players at the campfire with Shabu holding a sword and Camie carrying a bow](characters/weapons.png)](characters/weapons.png)
 
-Shabu is the default. Your browser remembers the last character and each character's equipped skin per account when local storage is available. Other players see the equipped outfit. Skins leave movement, health and weapons unchanged.
+Shabu is the default. Your [account](persistence.md) remembers the last character and each character's equipped skin across devices. Other players see the equipped outfit. Skins leave movement, health and weapons unchanged.
 
 [Watch Shabu and Camie in action](characters/switch.mp4) · [Compare their outfits at camp](characters/camp.png)
 

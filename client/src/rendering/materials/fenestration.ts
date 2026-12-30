@@ -84,6 +84,9 @@ export function roomWindow(
 }
 
 export const facadeVertex = `
+  // Pick the wall's light pattern before perspective interpolation. The
+  // same plane can otherwise round to either side of a cell as the eye pans.
+  facadeFace=floor(dot(vNormal,p.xyz)*.8+.5);
   if (color.a >= 60.) {
     boardUV = color.rg * 256.;
     vColor.rgb = mod(floor(color.b * vec3(256.,65536.,16777216.)), 256.) / 255.;
@@ -113,6 +116,13 @@ vec3 skyGlint(vec3 ray,float power){
 `
 
 export const facadeFragment = glassReflections + `
+varying float facadeFace;
+// Keep close-up paint aligned to the pixel tile. Once its texels are
+// smaller than a screen pixel, snapping the pane shifts its whole frame.
+vec2 facadeOffset(vec2 plane,vec2 delta) {
+  vec2 span=fwidth(plane);
+  return delta*(1.-smoothstep(.8,2.,max(span.x,span.y)));
+}
 vec3 portalSky(vec3 p,vec3 n){
   vec3 ray=reflect(normalize(p-cameraPosition),n);
   float bearing=atan(ray.x,ray.z);
@@ -192,28 +202,42 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   vec2 at=fract(cellUV);
   vec2 pane=(at-vec2(.5,apertureSize.z))/apertureSize.xy+.5;
   vec2 edge=.5-abs(pane-.5);
-  vec2 inGlass=smoothstep(-aa,aa,edge);
+  vec2 inGlass=smoothstep(-aa*1.45,aa*1.45,edge);
   float alpha=inGlass.x*inGlass.y;
   float shadeBand=min(edge.x,edge.y);
-  float clearDetail=1.-smoothstep(.053,.31,max(aa.x,aa.y));
-  float relief=1.-smoothstep(36.,165.,distanceToEye);
-  float face=floor(dot(normal,p)*.8+.5);
+  float footprint=max(aa.x,aa.y);
+  float clearDetail=1.-smoothstep(.032,.205,footprint);
+  float relief=(1.-smoothstep(36.,165.,distanceToEye))*clearDetail;
+  float face=floor(facadeFace+.5);
   float along=hash(vec2(face,cell.y));
   float seed=hash(cell+face*.071);
   float row=hash(vec2(face+37.1,cell.y));
   float warm=hash(vec2(cell.x+face,25.91));
   // A stable light map in room coordinates. Groups of three offices share
-  // a switch time, but individual rooms can stay dark. Fade to the average
-  // window coverage when several rooms occupy a single screen pixel.
+  // a switch time, but individual rooms can stay dark.
   float suite=hash(vec2(floor(cell.x/3.)+face,cell.y+(home?64.:kind)));
-  float dusk=smoothstep(.035+.37*suite,.59+.41*suite,cycle.z);
   float score=seed*.625+row*.375;
   float dayLit=step(home?.57:mill?.84:clear?.676:.625,score);
   float nightLit=step(home?.444:mill?.73:.532,score*.78+suite*.22);
-  float unresolved=smoothstep(.25,.75,max(aa.x,aa.y));
-  nightLit=mix(nightLit,home?.60:mill?.12:.44,unresolved);
+  float bright=step(.74,fract(seed*7.3+suite*1.8));
+  float cool=step(.656,seed);
+  // Filter the lighting as well as the frame. A hard switch between
+  // adjacent random rooms can make a single pixel flash during a slow pan.
+  // Use projected cell size so optical zoom brings back individual lights.
+  vec2 boundary=smoothstep(vec2(0.),aa,min(at,1.-at));
+  float variation=min(boundary.x,boundary.y)*(1.-smoothstep(.025,.28,footprint));
+  dayLit=mix(home?.39:mill?.05:clear?.22:.30,dayLit,variation);
+  nightLit=mix(home?.60:mill?.12:.44,nightLit,variation);
+  bright=mix(.26,bright,variation);
+  cool=mix(.344,cool,variation);
+  seed=mix(.5,seed,variation);
+  warm=mix(.5,warm,variation);
+  row=mix(.5,row,variation);
+  along=mix(.5,along,variation);
+  suite=mix(.5,suite,variation);
+  float dusk=smoothstep(.035+.37*suite,.59+.41*suite,cycle.z);
   float lit=mix(dayLit,nightLit,dusk);
-  vec3 lamp=mix(vec3(1.,.741,.438),vec3(.55,.892,1.),home?0.:step(.656,seed));
+  vec3 lamp=mix(vec3(1.,.741,.438),vec3(.55,.892,1.),home?0.:cool);
   vec3 bulb=mix(vec3(1.,.51,.163),vec3(1.,.815,.463),warm);
   if(!home)bulb=mix(bulb,vec3(.51,.826,1.),smoothstep(.58,.77,along*.69+suite*.31));
   lamp=mix(lamp,bulb,dusk);
@@ -225,10 +249,10 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   else if(home||mill)trim=stucco(trim,uv,grain,relief);
   else {
     float seam=1.-step(.032,min(at.x,1.-at.x));
-    trim*=1.05+fleck*.49-seam*.24*clearDetail-.13*step(.8,at.y);
+    trim*=1.05+fleck*.49-seam*.24*clearDetail-.13*mix(.2,step(.8,at.y),clearDetail);
     if(brass)trim=mix(trim,vec3(.74,.431,.243),.29+.15*warm);
     else if(clear)trim=mix(trim,vec3(.16,.213,.253),.6);
-    else if(ribbon)trim*=.86+.19*step(.13,at.y);
+    else if(ribbon)trim*=.86+.19*mix(.87,step(.13,at.y),clearDetail);
   }
   vec3 view=normalize(p-cameraPosition);
   vec3 tangent=vec3(-normal.z,0.,normal.x);
@@ -237,7 +261,6 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   vec3 glassTint=home?vec3(.15,.257,.295):brass?vec3(.396,.293,.232):mix(vec3(.064,.298,.355),vec3(.171,.224,.398),along);
   glassTint*=1.-.68*cycle.z;
   // Keep a few bright ceiling strips legible after the parallax room fades.
-  float bright=step(.74,fract(seed*7.3+suite*1.8));
   float ceiling=smoothstep(.48,.88,pane.y)*clearDetail;
   float intensity=.87+.27*row+.39*bright+.17*ceiling;
   vec3 room=glassTint*(.44+.47*seed)+lit*mix(vec3(.36,.282,.14),lamp*intensity,dusk);
@@ -260,7 +283,7 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   if(brass)glass*=vec3(1.18,.86,.714);
   float reflectivity=(home?.33:clear?.676:.528)+glancing*.32;
   glass=mix(room,glass,clamp(reflectivity-lit*((clear?.35:.226)+.24*dusk),.09,.97));
-  glass+=vec3(.065,.095,.126)*smoothstep(.09,.95,pane.y)*(1.-.8*cycle.z);
+  glass+=vec3(.065,.095,.126)*mix(.5,smoothstep(.09,.95,pane.y),clearDetail)*(1.-.8*cycle.z);
   glass*=.91+.12*along+grain.b*.056;
   vec2 glint=abs(pane-vec2(.5,home?.765:.84));
   float bar=1.-smoothstep(.007-aa.x,.026+aa.x,glint.x);
@@ -274,10 +297,9 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   glass*=1.-.55*clearDetail*(1.-smoothstep(.001,.087,shadeBand));
   float frame=1.-smoothstep(.017-max(aa.x,aa.y),.043+max(aa.x,aa.y),shadeBand);
   float detail=max(frame,max(bar,vent))*clearDetail;
-  vec3 frameColor=mix(vec3(.086,.129,.158),vec3(.429,.507,.524),step(.5,at.x)*.45);
+  vec3 frameColor=mix(vec3(.086,.129,.158),vec3(.429,.507,.524),smoothstep(.5-aa.x,.5+aa.x,at.x)*.45);
   glass=mix(glass,frameColor,detail);
-  float falloff=.13+.87*clearDetail;
-  float fill=mix(apertureSize.x*apertureSize.y,alpha,falloff);
+  float fill=mix(apertureSize.x*apertureSize.y,alpha,clearDetail);
   // Depth under a lintel and grime deposited below upper sills.
   float runoff=smoothstep(-.286,-.01,edge.y)*step(.023,edge.x);
   trim*=1.-.16*runoff*relief;

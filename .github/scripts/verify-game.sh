@@ -11,7 +11,7 @@ check_release() {
   get health | grep -qx OK || return 1
   get api/world | jq -e '.auth == "better-auth" and (.online | type == "number")' >/dev/null || return 1
   get '' | cmp - index.html || return 1
-  for file in assets/index-*.js assets/Game-*.js assets/*.css; do
+  for file in assets/bundle/{index,Game,city.worker,map.worker,survey.worker}-*.js assets/bundle/*.css; do
     get "$file" | cmp - "$file" || return 1
   done
 }

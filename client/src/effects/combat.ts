@@ -16,6 +16,7 @@ import { createRanged, timed } from "./ranged.js"
 import { createHeavy } from "./heavy.js"
 import { beaconEffects } from "./beacon.js"
 import { movementWave, runeMarks } from "./runes.js"
+import { createShards } from "./shards.js"
 
 type Actor = ReturnType<typeof createTraveler>
 type Impact = Extract<Effect, { kind: "impact" }>
@@ -80,6 +81,7 @@ function ribbon(material: Material, actor: Actor, attack: Attack, start: number)
     ? new Vector3(0, -0.127, -0.02)
     : new Vector3(0, attack.kind === "spin" ? 0.29 : 0.52, 0)
   function update(time: number) {
+    if (actor.root.isDisposed()) return false
     const t = (time - start) / duration
     if (whirl ? !actor.whirling : !actor.striking(start) || t > 1.15) return false
     if (heavy && !actor.greatsword.isVisible) {
@@ -185,6 +187,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
   const ranged = createRanged(material, glow, impact)
   const heavy = createHeavy(material, glow)
   const beacon = beaconEffects(glow)
+  const shards = createShards(material.getScene())
   const arcs = new Set<ReturnType<typeof ribbon>>()
   const whirls = new Set<Actor>()
   const marks = new WeakMap<TransformNode, Mesh>()
@@ -218,34 +221,8 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     mesh.rotation.y = time * (kind === "slow" ? -0.93 : kind === "frenzy" ? 4.63 : 1.9) - root.rotation.y
     mesh.position.y = kind === "slow" ? 0.15 : 0.35 + 0.076 * Math.sin(time * 6)
   }
-  // Each shard uses one velocity shared by its vertices. Short dust flakes and
-  // long diamond flashes are animated in the same draw call.
   function burst(position: Vector3, color: number, size: number, count: number, dust = false) {
-    const g = new Geometry()
-    const start = clock
-    for (let i = 0; i < count; i++) {
-      const a = i * 2.4
-      const radius = size * (0.38 + 0.69 * Math.random())
-      const x = Math.sin(a) * radius,
-        z = Math.cos(a) * radius
-      const y = dust ? 0.36 + Math.random() * 0.4 : (Math.random() - 0.27) * size
-      const tint = i % 3 === 0 ? white : color
-      const w = (0.009 + 0.021 * Math.random()) * Math.sqrt(size)
-      const base = g.positions.length / 3
-      const scale = dust ? 0.045 : i % 3 === 0 ? 0.41 : 0.155
-      g.tube([0, 0, 0], [x * scale, y * scale, z * scale], w, 0, tint, 4)
-      g.tube([0, 0, 0], [-x * scale * 0.56, -y * scale * 0.56, -z * scale * 0.56], w, 0, tint, 4)
-      for (let k = base; k < g.positions.length / 3; k++) {
-        g.normals[k * 3] = x
-        g.normals[k * 3 + 1] = y
-        g.normals[k * 3 + 2] = z
-        g.colors[k * 4 + 3] = start
-      }
-    }
-    const mesh = g.mesh("shards", glow)
-    mesh.position.copyFrom(position)
-    mesh.alwaysSelectAsActiveMesh = true
-    fading.set(mesh, start + 0.43)
+    shards.burst(position, color, size, count, dust, clock)
   }
 
   function impact(event: Impact) {
@@ -417,7 +394,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     for (const wake of wakes) {
       const { mesh, start, duration, air } = wake
       const t = (time - start) / duration
-      if (!wake.actor.striking(start) || t > 0.911) {
+      if (wake.actor.root.isDisposed() || !wake.actor.striking(start) || t > 0.911) {
         mesh.dispose()
         wakes.delete(wake)
         continue
@@ -435,7 +412,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     }
     for (const accent of accents) {
       const { actor, event, start } = accent
-      if (!actor.striking(start)) {
+      if (actor.root.isDisposed() || !actor.striking(start)) {
         accents.delete(accent)
         continue
       }
@@ -466,6 +443,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     ranged.update(time)
     heavy.update(time)
     beacon.update(time)
+    shards.update(time)
   }
   return {
     beacon,

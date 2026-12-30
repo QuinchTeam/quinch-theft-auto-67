@@ -1,6 +1,7 @@
 node_modules/
 server/generated/
 dist/
+client/src/ui/map/*.generated.webp
 .env
 .env.*
 !.env.example

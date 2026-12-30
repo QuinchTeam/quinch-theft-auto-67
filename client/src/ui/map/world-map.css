@@ -1,0 +1,321 @@
+.island-chart {
+  --chart-ink: #081922;
+  --chart-paper: #fff0cd;
+  --chart-gold: #ffce71;
+  --chart-mint: #81f3db;
+  --chart-step: polygon(
+    5px 0, calc(100% - 5px) 0, calc(100% - 5px) 2px, calc(100% - 2px) 2px,
+    calc(100% - 2px) 5px, 100% 5px, 100% calc(100% - 5px),
+    calc(100% - 2px) calc(100% - 5px), calc(100% - 2px) calc(100% - 2px),
+    calc(100% - 5px) calc(100% - 2px), calc(100% - 5px) 100%, 5px 100%,
+    5px calc(100% - 2px), 2px calc(100% - 2px), 2px calc(100% - 5px),
+    0 calc(100% - 5px), 0 5px, 2px 5px, 2px 2px, 5px 2px
+  );
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: var(--chart-paper);
+  background: var(--chart-ink);
+  container: island-chart / size;
+  font-family: "Manrope Variable", system-ui, sans-serif;
+}
+.chart-window {
+  position: relative;
+  isolation: isolate;
+  min-height: 0;
+  overflow: hidden;
+  background: #17566f;
+}
+.chart-surface,
+.chart-surface canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: auto;
+}
+.chart-surface,
+.chart-surface button {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.chart-surface {
+  cursor: grab;
+  outline: none;
+}
+.chart-loading { display: none }
+.chart-surface canvas[aria-busy="true"] + .chart-loading {
+  display: block;
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding: 6px 10px;
+  color: var(--chart-paper);
+  background: var(--chart-ink);
+  clip-path: var(--chart-step);
+  font-size: 12px;
+  pointer-events: none;
+}
+.chart-surface::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 32px #02192266;
+}
+.chart-surface:focus-visible::after {
+  box-shadow: inset 0 0 0 2px var(--chart-mint);
+}
+.chart-surface[data-dragging],
+.chart-surface[data-dragging] button {
+  cursor: grabbing;
+}
+.chart-surface .region-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--chart-paper);
+  stroke-width: 1.5;
+  filter: drop-shadow(0 1px 0 #061b27);
+}
+.region-lines rect {
+  fill: var(--chart-gold);
+  stroke: var(--chart-ink);
+  stroke-width: 2;
+}
+.island-chart .region-chip,
+.island-chart .place-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  font: inherit;
+  clip-path: var(--chart-step);
+}
+.island-chart .region-chip {
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.05;
+  background: #081b28ef;
+  color: var(--chart-paper);
+  box-shadow: inset 0 0 0 2px #aac6bb, inset 0 -5px #061420;
+  cursor: zoom-in;
+}
+.region-chip svg {
+  width: 17px;
+  height: 17px;
+  color: var(--chart-gold);
+}
+.map-regions[data-compact] .region-chip {
+  padding: 0 4px;
+  font-size: 11px;
+}
+.island-chart .place-label {
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff5dc;
+  background: #091c29df;
+}
+.island-chart .place-label[data-kind="door"] { color: var(--chart-gold) }
+.island-chart .place-label[data-kind="street"] {
+  background: #101e2596;
+  color: #e0ecf3;
+  font-size: 11px;
+  font-weight: 650;
+}
+.island-chart .place-label[data-kind="boss"] {
+  color: #ffccb5;
+  background: #46192afa;
+}
+.island-chart .place-label[data-kind="dive"],
+.island-chart .place-label[data-kind="pier"],
+.island-chart .place-label[data-stamped] { color: var(--chart-mint) }
+.island-chart .place-label[aria-pressed="true"] {
+  color: var(--chart-ink);
+  background: var(--chart-mint);
+}
+.island-chart .place-label:is(:hover, :focus-visible),
+.island-chart .region-chip:is(:hover, :focus-visible) {
+  color: var(--chart-ink);
+  background: var(--chart-gold);
+  box-shadow: inset 0 0 0 2px var(--chart-ink);
+  z-index: 1;
+}
+.island-chart .region-chip:is(:hover, :focus-visible) svg { color: inherit }
+.chart-north {
+  position: absolute;
+  top: 10px;
+  left: 13px;
+  font-size: 12px;
+  line-height: 1;
+  font-weight: 850;
+  color: var(--chart-paper);
+  filter: drop-shadow(0 1px 1px #00131b);
+  pointer-events: none;
+}
+.chart-north::after {
+  content: "";
+  display: block;
+  margin: 3px -2px 0;
+  height: 16px;
+  background: linear-gradient(to right, var(--chart-paper) 50%, var(--chart-gold) 50%);
+  clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%);
+}
+.chart-stamps,
+.chart-decks {
+  display: flex;
+  align-items: center;
+  position: absolute;
+  right: 9px;
+  top: 9px;
+  padding: 3px;
+  gap: 2px;
+  background: #081922f2;
+  clip-path: var(--chart-step);
+  max-width: calc(100% - 45px);
+}
+.chart-stamps {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--chart-gold);
+  display: block;
+}
+.chart-stamps summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 8px;
+  list-style: none;
+  cursor: pointer;
+}
+.chart-stamps summary::-webkit-details-marker { display: none }
+.chart-stamps summary::after { content: "+" }
+.chart-stamps[open] summary::after { content: "−" }
+.chart-stamps > div { display: flex; gap: 2px; padding: 2px }
+.chart-stamps button {
+  display: grid;
+  place-items: center;
+  background: #26404b;
+  color: var(--chart-paper);
+  width: 32px;
+  height: 31px;
+  min-width: 0;
+  padding: 0;
+}
+.chart-stamps button[data-visited] { color: var(--chart-mint); box-shadow: inset 0 -3px currentColor }
+.chart-stamps svg { width: 16px; height: 16px }
+.chart-stamps button svg { width: 20px; height: 20px }
+.chart-decks button {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 0 3px;
+  width: 39px;
+  height: 30px;
+  color: #ddede8;
+  background: #26404b;
+}
+.chart-decks button[data-pin] { box-shadow: inset 0 -3px var(--chart-gold) }
+.chart-decks button[aria-pressed="true"] { background: var(--chart-mint); color: var(--chart-ink) }
+.chart-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+  padding: 9px 11px;
+  background: var(--chart-ink);
+  border-top: 2px solid #526a72;
+}
+.chart-picker,
+.chart-zoom {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 35px;
+}
+.chart-picker {
+  flex: 1 1 420px;
+  max-width: 480px;
+  min-width: 0;
+  background: #112936;
+  box-shadow: inset 0 0 0 2px #42606e;
+}
+.chart-picker select {
+  cursor: pointer;
+  height: 100%;
+  color: var(--chart-paper);
+  color-scheme: dark;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  background: transparent;
+  font: 750 13px "Manrope Variable", system-ui, sans-serif;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.chart-picker select option,
+.chart-picker select optgroup { background: #0b202f; color: var(--chart-paper) }
+.chart-zoom {
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.chart-zoom span { width: 47px; text-align: center }
+.chart-tools button {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 100%;
+  width: 37px;
+  color: var(--chart-mint);
+  background: #183543;
+  box-shadow: inset 0 0 0 2px #42606e;
+}
+.chart-tools svg { width: 16px; height: 16px }
+.chart-picker button { color: var(--chart-gold) }
+.chart-tools button:disabled { color: #76929b; cursor: default }
+.chart-tools button:enabled:hover,
+.chart-stamps :is(summary, button):hover,
+.chart-decks button:hover {
+  background: var(--chart-gold);
+  color: var(--chart-ink);
+  box-shadow: none;
+}
+.island-chart :is(.chart-tools, .chart-decks, .chart-stamps) :focus-visible {
+  outline: 2px solid var(--chart-gold);
+  outline-offset: -2px;
+}
+@container island-chart ((width < 480px) and (height >= 300px)) or (width < 355px) {
+  .chart-tools { flex-wrap: wrap; gap: 6px; padding: 7px }
+  .chart-zoom { justify-content: space-between; width: 100% }
+  .chart-zoom button { flex: 1 }
+  .chart-decks { gap: 1px; right: 5px; top: 5px; max-width: calc(100% - 38px) }
+  .chart-decks button { padding: 0; font-size: 10px }
+}
+@container island-chart (height < 300px) {
+  .chart-tools { padding-block: 5px }
+  .chart-picker, .chart-zoom { height: 29px }
+  .chart-picker select { font-size: 12px }
+  .chart-tools button { width: 31px }
+  .chart-zoom span { width: 38px; font-size: 11px }
+  .chart-north { left: 7px; top: 6px }
+}

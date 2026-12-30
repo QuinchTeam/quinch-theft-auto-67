@@ -1,14 +1,14 @@
 # Runes
 
-Press **E** or tap **Runes**. Opening the dialog stops your movement and cancels held attacks. The island stays live, so find cover first. **G** operates the campfire, rides, elevators and viewing stations.
+Press **E** or choose **Runes** in Inventory. Opening the dialog stops your movement and cancels held attacks. The island stays live, so find cover first. **G** operates the campfire, rides, elevators and viewing stations.
 
 1. Pick a mini rune from the top row. Its path lights up.
 2. Choose the super rune directly below it.
 3. Pick one mini from any other path. There are **20** complete builds.
 
-[![Behemoth with Ward selected in the third slot, showing 2,750 HP and 725 shield](screenshots/runes.webp)](screenshots/runes.webp)
+[![Tailwind, Deadeye and Breakthrough selected, with the dash controls and speed bonus visible](screenshots/runes.webp)](screenshots/runes.webp)
 
-Hover or focus a rune to read its effect. The preview shows maximum HP, shield capacity, movement speed and critical chance. Click **Apply runes** to equip your choices. **E** or **Esc** discards edits. The browser remembers your last accepted build for this account.
+Hover or focus a rune to read its effect. The preview shows maximum HP, shield capacity, movement speed and critical chance. Click **Apply runes** to equip your choices. **E** or **Esc** discards edits. Your [account](persistence.md) remembers the last build the room accepted, including cleared slots.
 
 Choose another mini to replace the third slot. Remove an earlier pick to clear its dependent slots. **Clear** starts over. You can apply a partial build or clear all three slots. After dealing or taking damage, wait six seconds to apply changes. A Wild Card roll locks the build for its duration.
 

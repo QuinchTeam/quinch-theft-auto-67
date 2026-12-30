@@ -4,29 +4,17 @@
 [data-path="sharpshooter"] { --rune: #73dbff }
 [data-path="brute"] { --rune: #ffa575 }
 .rune-glyph { color: var(--rune); stroke-width: 0 }
-.veil.rune-veil {
-  padding: 12px;
-  background: radial-gradient(ellipse at center, #0b1e248c, #03151bd6);
-  backdrop-filter: none;
-}
 .rune-dialog {
-  --seal: clamp(52px, min(7vw, 9dvh), 72px);
+  --seal: clamp(45px, min(7vw, 12.4cqh), 72px);
   --space: clamp(15px, 2vw, 28px);
-  width: min(970px, 100%);
-  min-width: 0;
-  padding: 18px var(--space) 22px;
-  background: radial-gradient(ellipse at 50% -36%, #24504a, #102f30 52%, #091f27);
-  border: 1px solid #dbb677;
-  border-radius: 20px;
-  color: #fff0ca;
-  box-shadow:
-    inset 0 0 0 5px #091f24,
-    inset 0 0 0 6px #a3945e77,
-    0 18px 70px #00161fb0;
+  padding: 0 7px 5px;
+  color: var(--paper);
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto auto minmax(58px, 1fr) auto;
 }
 .rune-dialog button:focus-visible { outline-offset: 1px }
 .rune-dialog header,
-.rune-dialog h2,
 .rune-tools,
 .rune-tools button,
 .rune-slots,
@@ -36,51 +24,30 @@
   display: flex;
   align-items: center;
 }
-.rune-dialog header { justify-content: space-between; gap: 10px }
-.rune-dialog h2 {
+.rune-dialog header {
   justify-content: center;
-  flex: 1;
-  gap: 15px;
-  margin: 0;
-  font: 700 clamp(23px, 3vw, 31px)/1.25 var(--display);
-  text-transform: uppercase;
-  letter-spacing: .12em;
-  text-shadow: 0 2px 6px #03151b;
+  gap: 12px;
+  padding-block: 2px clamp(8px, 2.6cqh, 16px);
 }
-.rune-dialog h2::before, .rune-dialog h2::after {
-  content: "";
-  height: 8px;
-  width: 25%;
-  background: linear-gradient(90deg, transparent, var(--gold)) left center / calc(100% - 4px) 1px no-repeat,
-    conic-gradient(from 45deg, var(--gold) 25%, #bf9357 0 50%, #fff3c9 0 75%, #e5bb78 0) right center / 8px 8px no-repeat;
-  clip-path: polygon(0 0, calc(100% - 8px) 0, calc(100% - 8px) 50%, calc(100% - 4px) 0, 100% 50%, calc(100% - 4px) 100%, calc(100% - 8px) 50%, calc(100% - 8px) 100%, 0 100%);
+.rune-count {
+  flex-shrink: 0;
+  background: var(--ink);
+  padding: 3px 9px;
+  color: var(--mint);
+  font: 650 17px/1.25 var(--pixel);
 }
-.rune-dialog h2::after { transform: rotate(180deg) }
-.rune-count, .rune-close {
-  display: grid;
-  place-items: center;
-  width: 43px;
-  height: 36px;
-  color: var(--gold);
-  font-weight: 800;
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-}
-.rune-close { border-radius: 8px }
-.rune-close:hover, .rune-clear:enabled:hover { background: #ffffff14; color: #fff7e7 }
+.rune-clear:enabled:hover { background: #ffffff14; color: #fff7e7 }
 .rune-instruction {
-  color: #cbe4db;
-  text-align: center;
+  color: #d3e1e7;
   font-size: 14px;
   line-height: 1.4;
-  font-weight: 600;
-  margin: 4px 0 17px;
+  font-weight: 650;
 }
 .rune-tree {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   border-block: 1px solid #dbbf805e;
-  background: #041821a6;
+  background: #091827;
 }
 .rune-tree section {
   position: relative;
@@ -110,7 +77,7 @@
   font-size: clamp(12px, 1.4vw, 14px);
   font-weight: 750;
   line-height: 1.25;
-  border-radius: 8px;
+  border-radius: 2px;
   text-shadow: 0 2px 4px #03151b;
 }
 .rune-tree button:focus-visible { outline: none }
@@ -200,11 +167,14 @@
 .rune-check { color: #172b2b; border-color: #0b2428; background: #ffdd97; stroke-width: 3.5 }
 .rune-details {
   display: grid;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) var(--ink);
   grid-template-columns: minmax(0, 1fr) minmax(184px, 27%);
   gap: 20px;
   align-items: center;
   border-bottom: 1px solid #a3945e77;
-  min-height: 131px;
+
   padding: 12px 4px;
 }
 .rune-description h3 { margin: 0; font: 700 21px/1.25 var(--display); color: var(--rune) }
@@ -241,7 +211,7 @@
   min-height: 43px;
   justify-content: center;
   gap: 7px;
-  border-radius: 7px;
+  border-radius: 2px;
   font-size: 13px;
   font-weight: 750;
 }
@@ -255,7 +225,7 @@
   gap: 8px;
   background: linear-gradient(#8ca79b77 0 0) center / 100% 1px no-repeat;
 }
-.rune-slots li { flex: 1; min-width: 0; background: #0d262c }
+.rune-slots li { flex: 1; min-width: 0; background: #13283c }
 .rune-slots button, .rune-slots span {
   width: 100%;
   border: 1px dashed #799f95a3;
@@ -272,8 +242,8 @@
 .rune-tools .rune-apply {
   width: 152px;
   border: 1px solid #ffe5a4;
-  background: linear-gradient(#f7de9c, #d9ac62);
-  box-shadow: inset 0 -3px #80571f42, 0 2px #04191b;
+  background: var(--amber);
+  box-shadow: var(--highlight);
   font-size: 14px;
   color: #2b261b;
 }
@@ -281,8 +251,6 @@
 @media (prefers-reduced-motion: no-preference) {
   .rune-seal { transition: transform 140ms, filter 140ms }
   .rune-tree button[data-preview] .rune-seal { transform: translateY(-2px) }
-  .rune-dialog { animation: rune-reveal 170ms ease-out }
-  @keyframes rune-reveal { from { opacity: 0; transform: translateY(6px) } }
 }
 @media (max-width: 800px) {
   .rune-dialog { --space: 15px }
@@ -301,19 +269,16 @@
   .rune-clear { margin-right: auto }
 }
 @media (min-width: 581px) and (min-height: 571px) and (max-height: 665px) {
-  .rune-dialog { --seal: min(7vw, 7.7dvh); padding-block: 12px }
-  .rune-dialog h2 { font-size: 23px }
+  .rune-dialog { --seal: min(7vw, 7.7dvh) }
   .rune-instruction { margin: 0 0 9px; font-size: 13px }
   .rune-tree section { padding-block: 11px }
   .rune-tree h3 { margin-bottom: 12px }
-  .rune-details { min-height: 111px; padding-block: 7px }
+  .rune-details { padding-block: 7px }
   .rune-tools { padding-top: 9px; row-gap: 5px }
 }
 @media (max-width: 580px) and (min-height: 571px), (max-width: 499px) {
-  .veil.rune-veil { padding: 6px }
-  .rune-dialog { --space: 11px; --seal: min(12vw, 54px); padding-block: 10px 14px }
-  .rune-dialog h2 { gap: 8px; font-size: 21px }
-  .rune-instruction { font-size: 12px; min-height: 34px; margin: 2px 8px 9px; text-wrap: balance }
+  .rune-dialog { --space: 11px; --seal: min(12vw, 54px) }
+  .rune-instruction { font-size: 12px; min-height: 34px; text-wrap: balance }
   .rune-tree section { padding: 12px 1px 15px }
   .rune-tree h3 { font-size: clamp(8px, 2.43vw, 12px); margin-bottom: 14px; letter-spacing: -.03em }
   .rune-tree button { gap: 8px; font-size: clamp(9px, 2.48vw, 12px) }
@@ -332,32 +297,29 @@
   .rune-tools .rune-apply { width: 47%; font-size: 13px }
 }
 @media (max-width: 355px) {
-  .rune-tree button { font-size: 8.4px; letter-spacing: -.03em }
+  .rune-tree button { font-size: 8.4px; letter-spacing: -.04em }
+  .rune-tree button > span:last-child { width: 100%; overflow-wrap: anywhere }
   .rune-slots button { font-size: 10px; letter-spacing: -.02em; gap: 1px }
 }
 @media (max-height: 705px) and (max-width: 499px), (min-height: 571px) and (max-height: 705px) and (max-width: 580px) {
-  .rune-dialog { --seal: min(11vw, 38px); padding-block: 6px 11px }
-  .rune-instruction { margin-block: 0 3px; font-size: 11px; min-height: 26px; line-height: 1.2 }
+  .rune-dialog { --seal: min(11vw, 38px) }
+  .rune-instruction { font-size: 11px; min-height: 26px; line-height: 1.2 }
   .rune-tree section { padding-block: 7px }
   .rune-tree h3 { margin-bottom: 8px }
   .rune-tree button, .rune-tree [data-tier="superRune"] { gap: 5px }
   .rune-tree button > span:last-child { min-height: 2.2em }
   .rune-tree [data-tier="superRune"] { margin-top: 0 }
   .rune-details { padding-block: 6px; gap: 3px }
-  .rune-description { min-height: 95px }
+  .rune-description { min-height: min(95px, 18cqh) }
   .rune-description p { font-size: 12px; line-height: 1.35; margin-top: 2px }
   .rune-tools { padding-top: 7px; row-gap: 5px }
   .rune-tools button, .rune-slots span { min-height: 36px }
 }
 @media (max-height: 570px) and (min-width: 500px) {
-  .veil.rune-veil { padding: 5px }
-  .rune-dialog { --space: 13px; --seal: clamp(31px, 9dvh, 46px); padding-block: 8px 11px }
-  .rune-dialog header { position: relative; justify-content: start; gap: 6px }
-  .rune-dialog h2 { flex: none; font-size: 17px }
-  .rune-dialog h2::before, .rune-dialog h2::after { display: none }
-  .rune-count, .rune-close { width: 34px; height: 32px; font-size: 11px }
-  .rune-close { margin-left: auto }
-  .rune-instruction { margin: -32px 37px 4px 125px; font-size: 11px; line-height: 32px; white-space: nowrap }
+  .rune-dialog { --space: 13px; --seal: clamp(29px, 10.5cqh, 46px) }
+  .rune-dialog header { gap: 6px; padding: 0 0 4px }
+  .rune-instruction { font-size: 11px }
+  .rune-count { font-size: 13px }
   .rune-tree section { padding: 6px 2px }
   .rune-tree h3 { font: 800 11px/1.15 "Manrope Variable", sans-serif; margin-bottom: 6px }
   .rune-tree button { gap: 3px; font-size: 10px }
@@ -365,7 +327,7 @@
   .rune-tree [data-tier="superRune"]::before { height: 1.2em }
   .rune-tree [data-tier="superRune"]::after { top: .2em; width: 4px; height: 4px }
   .rune-lock, .rune-check { width: 15px; padding: 2px }
-  .rune-details { min-height: 84px; gap: 12px; padding: 5px 2px; grid-template-columns: minmax(0, 1fr) 154px }
+  .rune-details { gap: 12px; padding: 5px 2px; grid-template-columns: minmax(0, 1fr) 154px }
   .rune-description h3 { font-size: 14px }
   .rune-description h3 small { font-size: 9px }
   .rune-description p { margin-top: 1px; font-size: 11px; line-height: 1.3 }
@@ -384,17 +346,84 @@
   .rune-slots button .rune-glyph { display: none }
   .rune-slots button { font-size: 10px; gap: 2px }
 }
-@media (max-height: 350px) and (min-width: 500px) {
-  .veil.rune-veil { padding: 2px }
-  .rune-dialog { --seal: 30px; padding-block: 6px 9px }
-  .rune-count, .rune-close { height: 27px }
-  .rune-instruction { line-height: 27px; margin-block: -27px 3px; font-size: 10px }
+@media (max-height: 387px) and (min-width: 500px) {
+  .rune-dialog { --seal: 30px }
+  .rune-instruction { font-size: 10px }
   .rune-tree section { padding-block: 4px }
   .rune-tree h3 { margin-bottom: 4px }
   .rune-description p { line-height: 1.24 }
-  .rune-details { min-height: 77px; padding-block: 4px; grid-template-columns: minmax(0, 1fr) 133px }
+  .rune-details { padding-block: 4px; grid-template-columns: minmax(0, 1fr) 133px }
   .rune-stats { padding-left: 8px }
   .rune-tools { padding-top: 4px }
   .rune-tools button, .rune-slots span { min-height: 30px }
   .rune-tools .rune-apply { width: 99px; font-size: 12px }
+}
+
+/* Keep the loadout controls in reach when browser chrome shortens the menu. */
+@container inventory (min-width: 545px) and (min-height: 355px) and (max-height: 535px) {
+  .rune-dialog { --seal: min(6.6cqw, 10cqh) }
+  .rune-dialog header { padding-block: 0 6px }
+  .rune-instruction { margin: 0; font-size: 13px }
+  .rune-tree section { padding-block: 8px }
+  .rune-tree h3 { margin-bottom: 10px; font-size: 15px }
+  .rune-tree button { gap: 6px; font-size: 12px }
+  .rune-tree [data-tier="superRune"] { margin-top: 4px; padding-top: 19px; gap: 8px }
+  .rune-tree [data-tier="superRune"]::before { height: 17px }
+  .rune-details { padding-block: 7px }
+  .rune-description h3 { font-size: 18px }
+  .rune-description p { font-size: 13px; line-height: 1.35 }
+  .rune-tools { padding-top: 8px }
+}
+@container inventory (max-height: 338px) {
+  .rune-tools { padding-top: 4px }
+  .rune-dialog { --seal: clamp(26px, 9cqh, 32px); padding: 0 4px 2px }
+  .rune-tree section { padding-block: 4px }
+  .rune-tree h3 { margin-bottom: 4px }
+  .rune-tools button, .rune-slots span { min-height: 31px }
+}
+
+@container inventory (max-width: 452px) and (max-height: 460px) {
+  .rune-dialog { padding: 0 3px 3px; --seal: min(9cqh, 32px) }
+  .rune-dialog header { padding: 0 0 4px; gap: 5px }
+  .rune-count { font-size: 13px }
+  .rune-tree section { padding-block: 4px }
+  .rune-tree button, .rune-tree [data-tier="superRune"] { gap: 3px }
+  .rune-tree [data-tier="superRune"] { padding-top: 1.4em }
+  .rune-tree [data-tier="superRune"]::before { height: 1.3em }
+  .rune-details { align-content: start; padding: 3px; gap: 5px }
+  .rune-stats dd { font-size: 13px }
+  .rune-stats dt { font-size: 9px }
+  .rune-description h3 { font-size: 15px }
+  .rune-description p { font-size: 11px }
+  .rune-description { min-height: min(74px, 16cqh) }
+  .rune-tools { padding: 4px 0 0; row-gap: 4px }
+  .rune-tools button, .rune-slots span { min-height: 32px }
+}
+@container inventory (max-width: 452px) and (max-height: 385px) {
+  .rune-tree button > span:last-child { display: none }
+  .rune-description { min-height: 0 }
+  .rune-tree section { padding-block: 6px }
+  .rune-tree h3 { margin-bottom: 6px }
+}
+@container inventory (min-width: 453px) and (max-height: 282px) {
+  .rune-dialog { --seal: 26px; padding-inline: 2px }
+  .rune-dialog header { padding-bottom: 3px }
+  .rune-tree h3 { margin-bottom: 3px }
+  .rune-tree button, .rune-tree [data-tier="superRune"] {
+    grid-template-columns: 32px minmax(0, 1fr);
+    min-height: 35px;
+    gap: 1px;
+    margin-top: 0;
+    padding: 0;
+    font-size: clamp(9px, 1.74cqw, 11px);
+    letter-spacing: -.02em;
+  }
+  .rune-tree [data-tier="superRune"]::before, .rune-tree [data-tier="superRune"]::after { display: none }
+  .rune-tree button:focus-visible .rune-seal { outline-offset: 1px }
+  .rune-stats { gap: 1px 6px; line-height: 1.2 }
+  .rune-stats dd { font-size: 12px }
+  .rune-description { align-self: safe center }
+  .rune-description p { font-size: 11px }
+  .rune-description h3 { font-size: 13px }
+  .rune-details { align-items: safe center; padding: 3px 2px }
 }

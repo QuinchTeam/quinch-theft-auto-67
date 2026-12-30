@@ -2,7 +2,7 @@
 
 [Play on quinchy.dev](https://quinch-theft-auto-67.quinchy.dev) · [Local setup](../README.md#run-locally)
 
-Cloudflare Workers serves the Vite build. A single named [Durable Object](https://developers.cloudflare.com/durable-objects/) runs the Colyseus room and the simulation for up to ten players. A second object handles Better Auth requests so password hashing stays out of the game loop. The objects use Cloudflare's SQLite-backed class format. The game keeps accounts, sessions, player positions, floor heights, private spawn beacons and the shared fire in PostgreSQL through Prisma. The room releases its timers when empty. An update can disconnect active players, so check `/api/world` before deploying.
+Cloudflare Workers serves the Vite build. A single named [Durable Object](https://developers.cloudflare.com/durable-objects/) runs the Colyseus room and the simulation for up to ten players. A second object handles Better Auth requests so password hashing stays out of the game loop. The objects use Cloudflare's SQLite-backed class format. The game keeps accounts, sessions, [player settings and progress](persistence.md), positions, floor heights, private spawn beacons and the shared fire in PostgreSQL through Prisma. The room releases its timers when empty. An update can disconnect active players, so check `/api/world` before deploying.
 
 Anyone can register with a traveler name, email address and password. Registration signs players in immediately. There is no outgoing mail provider, email ownership check or password reset service. Do not grant privileges based on an unverified address. The browser sends a same-origin session cookie to reserve a seat. Colyseus uses a short-lived, single-use seat for its WebSocket upgrade.
 
@@ -43,9 +43,9 @@ gh secret set CLOUDFLARE_ACCOUNT_ID --env production
 gh secret set CLOUDFLARE_API_TOKEN --env production
 ```
 
-The database URL and authentication secret stay in Cloudflare. Apply production database migrations separately before deploying code that needs them.
+The database URL and authentication secret stay in Cloudflare. The publishing workflow runs migrations only against a disposable test database. Verify the production target and run `pnpm db:migrate` separately **before pushing code that needs the new columns to main**.
 
-For existing worlds, apply [the spawn beacon migration](../prisma/migrations/20261228000000_spawn_beacon/migration.sql) with `pnpm db:migrate` before publishing the server. It adds four nullable columns to `travelers` and preserves existing positions. Players who lost a beacon before this update need to place one again.
+For existing worlds, the [spawn beacon migration](../prisma/migrations/20261228000000_spawn_beacon/migration.sql) adds four nullable columns to `travelers` and preserves existing positions. Players who lost a beacon before that update need to place one again. The [preferences migration](../prisma/migrations/20261230000000_traveler_preferences/migration.sql) preserves both positions and beacons. Players can [import their previous choices](persistence.md#existing-accounts) on their first visit.
 
 ## Run and publish the Worker
 
@@ -76,4 +76,4 @@ For a **Better Auth world**, move the whole database. Pause writes after everyon
 
 For the **existing local Supabase world**, the default [local commands](../README.md#run-locally) keep the original Supabase credentials, migrations and user IDs. No production service key is required. The Node server can use the original Supabase login with another PostgreSQL database by setting `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `DATABASE_URL` while omitting both Better Auth settings. This legacy mode requires `FRIEND_EMAILS` in production.
 
-Only when retaining the same external identity provider, migrate an empty destination and use `pnpm db:copy` with `SOURCE_DATABASE_URL` and `TARGET_DATABASE_URL`. It copies traveler UUIDs and the fire in one transaction and refuses an occupied destination. It leaves users and passwords with the original provider. A new Better Auth account with the same email has a different UUID. Never match accounts by unverified email.
+Only when retaining the same external identity provider, migrate both the source and an empty destination to the current schema. Use `pnpm db:copy` with `SOURCE_DATABASE_URL` and `TARGET_DATABASE_URL`. It copies traveler UUIDs, positions, beacons, settings and the fire in one transaction and refuses an occupied destination. It leaves users and passwords with the original provider. A new Better Auth account with the same email has a different UUID. Never match accounts by unverified email.

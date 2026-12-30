@@ -3,7 +3,6 @@ import { expect, test, type Page } from "@playwright/test"
 import { veranda } from "../shared/passages.js"
 import { places } from "../shared/places.js"
 import { buildings } from "../shared/terrain.js"
-import { islandMap } from "../client/src/ui/map/minimap.js"
 import type { weaponNames } from "../client/src/input/weapon-wheel.js"
 import { bossSpecs } from "../shared/bosses.js"
 import { mayon } from "../shared/province/relief.js"
@@ -32,6 +31,25 @@ async function equip(page: Page, name: (typeof weaponNames)[number] | "Sniper") 
   await wheel.getByRole("button", { name, exact: true }).click()
   await expect(wheel).toBeHidden()
   await expect(page.locator(".weapon-chip")).toContainText(name)
+}
+
+async function touchControls(page: Page) {
+  const session = await page.context().newCDPSession(page)
+  const finger = async (name: string, id: number) => {
+    const button = page.getByRole("button", { name, exact: true })
+    await expect(button).toBeVisible()
+    const rect = (await button.boundingBox())!
+    return { id, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  }
+  type Finger = Awaited<ReturnType<typeof finger>>
+  const touch = (type: "touchStart" | "touchEnd", ...touchPoints: Finger[]) =>
+    session.send("Input.dispatchTouchEvent", { type, touchPoints })
+  async function tapWhileHolding(first: Finger, name: string) {
+    const second = await finger(name, 2)
+    await touch("touchStart", first, second)
+    await touch("touchEnd", second)
+  }
+  return { finger, touch, tapWhileHolding }
 }
 
 test("rune paths preview stats, survive re-entry and turn the rifle into a variable scope", async ({ page, request }) => {
@@ -118,6 +136,22 @@ test("touch controls let a sniper aim, shoot and dash independently", async ({ b
   await visit(page, request, { x: -2, z: -3 }, async () => {
     await expect(page.getByLabel(/^World time /)).toBeInViewport()
     const button = (name: string) => page.getByRole("button", { name, exact: true })
+    const { finger, touch, tapWhileHolding } = await touchControls(page)
+    for (const [open, title, close] of [
+      ["Open inventory", "Inventory", "Close inventory"],
+      ["Open map", "Island map", "Close map"],
+      ["Open game menu", "Game menu", "Resume"],
+      ["Show all players", "Leaderboard", "Close leaderboard"],
+    ]) {
+      const sprint = await finger("Sprint forward", 1)
+      await touch("touchStart", sprint)
+      await tapWhileHolding(sprint, open)
+      await touch("touchEnd")
+      const panel = page.getByRole("dialog", { name: title, exact: true })
+      await expect(panel).toBeVisible()
+      await panel.getByRole("button", { name: close, exact: true }).tap()
+      await expect(panel).toBeHidden()
+    }
     await button("Runes").tap()
     const dialog = page.getByRole("dialog", { name: "Runes" })
     for (const name of [/Sharpshooter mini rune/, /Sharpshooter super rune/, /Brute mini rune/, /Apply runes/])
@@ -175,6 +209,11 @@ test("world entry keeps the HUD hidden and controls inactive through the first 3
 test("entry works without workers and a WebGL failure returns to the title", async ({ page, request }) => {
   await page.addInitScript(() => Object.defineProperty(window, "Worker", { value: undefined }))
   await visit(page, request, { x: 0, z: -3 }, async () => {
+    await page.keyboard.press("m")
+    const chart = page.locator('canvas[data-map="island"]')
+    await expect(chart).toHaveAttribute("aria-busy", "false")
+    await expect(page.getByText("Drawing terrain…")).toBeHidden()
+    await page.keyboard.press("Escape")
     await leave(page)
     await page.evaluate(() => {
       const canvas = HTMLCanvasElement.prototype
@@ -284,7 +323,7 @@ test("the island map marks four boss zones and a player can attack the Windmill 
     const pin = page.getByLabel("Pin an island destination")
     await expect(pin.locator("optgroup[label='World bosses'] option")).toHaveCount(4)
     await pin.selectOption("Maiden of Burnham")
-    await page.keyboard.press("m")
+    await page.keyboard.press("Escape")
     await expect(page.locator(".pinned")).toContainText("Maiden of Burnham")
   })
 })
@@ -304,12 +343,12 @@ test("two players fight, respawn on a private pin, break it and share standings"
     })
   }
   const hasPin = (page: Page) => page.locator("canvas[data-map=island]").evaluate((map: HTMLCanvasElement, data) => {
-    const n = map.width / 2
-    const x = n + (data.start.x - data.frame.x) * n / data.frame.radius
-    const y = n - (data.start.z - data.frame.z) * n / data.frame.radius - 28
+    const scale = Number(map.dataset.scale)
+    const x = map.width / 2 + (data.x - Number(map.dataset.centerX)) * scale * map.width / map.clientWidth
+    const y = map.height / 2 - ((data.z - Number(map.dataset.centerZ)) * scale + 14) * map.height / map.clientHeight
     const sample = map.getContext("2d")!.getImageData(x - 3, y - 3, 6, 6).data
     return sample.some((r, i) => i % 4 === 0 && r === 89 && sample[i + 1] === 255 && sample[i + 2] === 225)
-  }, { start, frame: islandMap })
+  }, start)
   await visit(host, request, { x: -2, z: -3 }, async () => {
     await expect(hp(host)).toHaveAttribute("value", "750")
     await visit(guest, request, start, async () => {
@@ -407,8 +446,8 @@ test("two players fight, respawn on a private pin, break it and share standings"
       // The finished island survey must still show land behind the live
       // markers. An empty atlas could otherwise pass the missing-pin check.
       const land = await guest.locator("canvas[data-map=island]").evaluate((map: HTMLCanvasElement) => {
-        const size = map.width / 2
-        const { data } = map.getContext("2d")!.getImageData(size / 2, size / 2, size, size)
+        const size = Math.floor(Math.min(map.width, map.height) / 2)
+        const { data } = map.getContext("2d")!.getImageData((map.width - size) / 2, (map.height - size) / 2, size, size)
         let green = 0
         for (let i = 0; i < data.length; i += 4) {
           if (data[i + 1] > data[i + 2] + 20 && data[i + 1] > data[i]) green++
@@ -446,17 +485,17 @@ test("two players fight, respawn on a private pin, break it and share standings"
   }, "Alon")
 })
 
-test("MOA guide follows destinations across floors and restores the rooftop pitch", async ({ page, request }) => {
+test("The map follows MOA destinations across floors and restores the rooftop pitch", async ({ page, request }) => {
   const start = { ...atMall(18, 12), floorY: levelY(4) }
   await visit(page, request, start, async (saved) => {
     await expect(page.locator(".location")).toContainText("Mall of Asia")
     await expect(page.locator(".street")).toHaveText("Football Pitch")
     await page.keyboard.press("m")
     const dialog = page.getByRole("dialog", { name: "Island map" })
-    await dialog.getByRole("button", { name: "MOA guide" }).click()
+    await dialog.getByRole("button", { name: "Center on me" }).click()
     const map = dialog.locator("canvas")
     await expect(map).toHaveAttribute("data-mall-floor", "4")
-    const list = dialog.getByLabel("Pin a MOA destination")
+    const list = dialog.getByLabel("Pin an island destination")
     for (const [name, floor] of [["Lower concourse", "0"], ["IMAX", "2"], ["Ice Skating", "3"]]) {
       await list.selectOption(name)
       await expect(map).toHaveAttribute("data-destination", name)
@@ -531,14 +570,11 @@ test("Metro Manila preserves the upper market floor and private spawn point acro
     const map = dialog.locator("canvas")
     await dialog.getByLabel("Pin an island destination").selectOption("Metro Manila")
     await expect(map).toHaveAttribute("data-destination", "Metro Manila")
-    await dialog.getByRole("button", { name: "Metro Manila guide" }).click()
-    await expect(map).toHaveAttribute("data-map", "manila")
-    const size = (await map.boundingBox())!
-    // The upper-left route badge in the six-route key selects the main skyway.
-    await map.click({ position: { x: size.width * 0.265, y: size.height * 0.89 } })
+    await expect(map).not.toHaveAttribute("data-zoom", "1")
+    await dialog.getByLabel("Pin an island destination").selectOption("Mabuhay Skyway")
     await expect(map).toHaveAttribute("data-destination", "Mabuhay Skyway")
-    await dialog.getByLabel("Pin a Metro Manila destination").selectOption("Estero East sewer stairs")
-    await page.keyboard.press("m")
+    await dialog.getByLabel("Pin an island destination").selectOption("Estero East sewer stairs")
+    await page.keyboard.press("Escape")
     await expect(page.locator(".pinned")).toHaveText("Estero East sewer stairs")
     await leave(page)
     await expect.poll(async () => (await saved()).floorY).toBeCloseTo(upperSquare.y)
@@ -601,7 +637,7 @@ test("Metro Manila condo stairs lead to a roof terrace that survives rejoining",
   })
 })
 
-test("Bonifacio guide, shared sky lift, rooftop save and return ride", async ({ page, request }) => {
+test("Bonifacio map, shared sky lift, rooftop save and return ride", async ({ page, request }) => {
   test.setTimeout(165_000)
   await visit(page, request, { x: lift.x, z: lift.landZ }, async (saved) => {
     const action = page.locator(".action")
@@ -612,10 +648,11 @@ test("Bonifacio guide, shared sky lift, rooftop save and return ride", async ({ 
     await island.selectOption("Smokey Mountain")
     const map = dialog.locator("canvas")
     await expect(map).toHaveAttribute("data-destination", "Smokey Mountain")
-    await dialog.getByRole("button", { name: "BGC guide" }).click()
-    await expect(map).toHaveAttribute("data-map", "bgc")
-    await dialog.getByRole("combobox", { name: "Pin a BGC destination" }).selectOption("The Portal")
-    await page.keyboard.press("m")
+    await dialog.getByRole("button", { name: "Whole island" }).click()
+    await dialog.getByRole("button", { name: "Zoom to Bonifacio Global City" }).click()
+    await expect(map).not.toHaveAttribute("data-zoom", "1")
+    await island.selectOption("The Portal")
+    await page.keyboard.press("Escape")
     await expect(page.locator(".pinned")).toHaveText("The Portal")
     await page.keyboard.press("g")
     await expect(page.getByLabel("Elevator floor")).toBeVisible()
@@ -656,7 +693,11 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     const close = dialog.getByRole("button", { name: "Close character menu" })
     await expect(close).toBeFocused()
     await page.keyboard.press("Shift+Tab")
+    await expect(dialog.getByRole("tab", { name: "Character" })).toBeFocused()
+    await page.keyboard.press("Shift+Tab")
     await expect(dialog.getByRole("button", { name: "Rotate" })).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(dialog.getByRole("tab", { name: "Character" })).toBeFocused()
     await page.keyboard.press("Tab")
     await expect(close).toBeFocused()
     await page.keyboard.press("k")
@@ -666,6 +707,8 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     await dialog.getByRole("button", { name: "Rotate" }).click()
     await dialog.getByRole("button", { name: "Full outfit" }).click()
     await page.keyboard.press("r")
+    await expect(page.getByRole("tab", { name: "Weapon wheel" })).toHaveAttribute("aria-selected", "true")
+    await page.keyboard.press("k")
     await page.keyboard.press("ArrowRight")
     await expect(camie).toBeFocused()
     await page.keyboard.press("Enter")
@@ -676,7 +719,8 @@ test("K switches travelers, keeps the equipped weapon and remembers the choice o
     await play(page)
     await expect(current).toContainText("Camie")
     await page.keyboard.press("Escape")
-    await page.getByRole("button", { name: "Switch character" }).click()
+    await page.getByRole("button", { name: "Inventory", exact: true }).click()
+    await page.getByRole("tab", { name: "Character" }).click()
     await expect(camie).toHaveAttribute("aria-pressed", "true")
     await page.keyboard.press("ArrowLeft")
     await expect(shabu).toBeFocused()
@@ -758,19 +802,18 @@ test("a swimmer can pin a volcano and resume inside Taal's elevated crater lake"
     const map = page.getByRole("dialog", { name: "Island map" })
     const canvas = map.getByLabel("Whole island, players and landmarks")
     await expect(canvas).toBeVisible()
-    const box = (await canvas.boundingBox())!
-    await canvas.click({
-      position: {
-        x: box.width * (0.5 + (mayon.x - islandMap.x) / (2 * islandMap.radius)),
-        y: box.height * (0.5 - (mayon.z - islandMap.z) / (2 * islandMap.radius)),
-      },
-    })
+    await map.getByRole("button", { name: "Zoom to Province" }).click()
+    const summit = await canvas.evaluate((node, point) => ({
+      x: node.clientWidth / 2 + (point.x - Number(node.dataset.centerX)) * Number(node.dataset.scale),
+      y: node.clientHeight / 2 - (point.z - Number(node.dataset.centerZ)) * Number(node.dataset.scale),
+    }), { x: mayon.x, z: mayon.z })
+    await canvas.click({ position: summit })
     const pin = map.getByLabel("Pin an island destination")
     await expect(pin).toHaveValue("Mayon")
     await pin.selectOption("BGC Beach Park")
     await expect(canvas).toHaveAttribute("data-destination", "BGC Beach Park")
     await page.mouse.move(0, 0)
-    await page.keyboard.press("m")
+    await page.keyboard.press("Escape")
     await expect(page.locator(".pinned")).toHaveText("BGC Beach Park")
     await page.keyboard.down("w")
     await page.waitForTimeout(1500)
@@ -783,7 +826,7 @@ test("a swimmer can pin a volcano and resume inside Taal's elevated crater lake"
   })
 })
 
-test("the Baguio guide opens and a swimmer saves and resumes on Burnham Lake", async ({ page, request }) => {
+test("the map zooms to Baguio and a swimmer saves and resumes on Burnham Lake", async ({ page, request }) => {
   const start = { x: 884, z: -89 }
   await visit(page, request, start, async (saved) => {
     await expect(page.locator(".location")).toContainText("Baguio")
@@ -791,9 +834,9 @@ test("the Baguio guide opens and a swimmer saves and resumes on Burnham Lake", a
     await expect(page.locator(".street")).toHaveText("Burnham Lake")
     await page.keyboard.press("m")
     const dialog = page.getByRole("dialog", { name: "Island map" })
-    await dialog.getByRole("button", { name: "Baguio guide" }).click()
-    await expect(dialog.getByLabel(/Ernesto Global City/)).toBeVisible()
-    const select = dialog.getByRole("combobox", { name: "Pin a Baguio destination" })
+    await dialog.getByRole("button", { name: "Zoom to Baguio" }).click()
+    await expect(dialog.getByRole("button", { name: "Pin Baguio Landing" })).toBeVisible()
+    const select = dialog.getByRole("combobox", { name: "Pin an island destination" })
     await select.selectOption("Alpenglow")
     await expect(dialog.locator("canvas")).toHaveAttribute("data-destination", "Alpenglow")
     await dialog.getByRole("button", { name: "Clear pin" }).click()
@@ -966,7 +1009,8 @@ test("friends join the same island, share the fire and resume after sign-in", as
     await expect(menu).toBeVisible()
     await expect(menu.locator(".roster")).toHaveText("Fern · Birch")
     await expect(menu.getByRole("button", { name: "Enter fullscreen" })).toBeVisible()
-    await menu.getByRole("button", { name: "Island map" }).click()
+    await menu.getByRole("button", { name: "Inventory", exact: true }).click()
+    await first.getByRole("tab", { name: "Map" }).click()
     await expect(atlas).toBeVisible()
     await first.mouse.move(0, 0)
     await atlas.getByRole("button", { name: "Close map" }).press("Enter")
@@ -1010,18 +1054,19 @@ test("friends join the same island, share the fire and resume after sign-in", as
     // S moved the traveler south of camp. On the full map, scan across
     // the western tip so a fractional Y offset doesn't sample its outline.
     const westTip = () =>
-      first.locator("canvas[data-map]").evaluate((map: HTMLCanvasElement, frame) => {
-        const center = map.width / 2
+      first.locator("canvas[data-map]:visible").evaluate((map: HTMLCanvasElement) => {
         const full = map.dataset.map === "island"
-        const x = center - (full ? Math.round((frame.x * center) / frame.radius) + 14 : 10)
-        const y = center + (full ? Math.round((frame.z * center) / frame.radius) : 0)
-        const column = map.getContext("2d")!.getImageData(x, y, 1, full ? 6 : 1).data
+        const k = full ? map.width / map.clientWidth : map.width / 320
+        const offset = full ? Number(map.dataset.centerX) * Number(map.dataset.scale) : 0
+        const x = map.width / 2 - k * (offset + (full ? 6 : 10))
+        const y = map.height / 2 + (full ? k * Number(map.dataset.centerZ) * Number(map.dataset.scale) : 0)
+        const column = map.getContext("2d")!.getImageData(x, y - 1, 2, full ? 6 : 3).data
         for (let i = 0; i < column.length; i += 4) {
           if (column[i] === 250 && column[i + 1] === 85 && column[i + 2] === 53 && column[i + 3] === 255)
             return true
         }
         return false
-      }, islandMap)
+      })
     await expect.poll(westTip).toBe(true)
     await first.mouse.move(160, 180)
     await first.mouse.move(430, 180)
@@ -1052,15 +1097,7 @@ test("friends join the same island, share the fire and resume after sign-in", as
 
 test("a second thumb can change weapon and recall without releasing Sprint", async ({ browser, request }) => {
   const page = await browser.newPage({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } })
-  const session = await page.context().newCDPSession(page)
-  const finger = async (name: string, id: number) => {
-    const button = page.getByRole("button", { name, exact: true })
-    await expect(button).toBeVisible()
-    const rect = (await button.boundingBox())!
-    return { id, x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
-  }
-  const touch = (type: "touchStart" | "touchEnd", ...touchPoints: Awaited<ReturnType<typeof finger>>[]) =>
-    session.send("Input.dispatchTouchEvent", { type, touchPoints })
+  const { finger, touch, tapWhileHolding } = await touchControls(page)
   let moves = 0
   page.on("websocket", (socket) => socket.on("framesent", ({ payload }) => {
     if (payload.includes("input") && payload.includes("move")) moves++
@@ -1077,11 +1114,7 @@ test("a second thumb can change weapon and recall without releasing Sprint", asy
     await expect(page.locator(".spawn-hint")).toContainText("2000 HP")
     await touch("touchEnd")
     const sprint = await finger("Sprint forward", 1)
-    const tap = async (name: string) => {
-      const second = await finger(name, 2)
-      await touch("touchStart", sprint, second)
-      await touch("touchEnd", second)
-    }
+    const tap = (name: string) => tapWhileHolding(sprint, name)
     await touch("touchStart", sprint)
     await tap("Weapon wheel")
     await expect(page.getByRole("dialog", { name: "Weapon wheel" })).toBeVisible()

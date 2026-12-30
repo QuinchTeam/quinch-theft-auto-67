@@ -21,6 +21,9 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 
 ## Playing together
 
+- Press **I** or tap [**Inventory**](docs/screenshots/mobile-inventory.webp) for 36 empty item slots, your character, runes, weapon wheel and map. Select a tab or use **I**, **K**, **E**, **R** or **M**. Closing the menu discards unapplied changes. **Esc** during play opens the [game menu](docs/screenshots/game-menu.webp).
+- Open the [map](docs/map.md) with **M** or tap the minimap. Select a region or zoom with the wheel, a pinch or **+** and **−**. Drag or use the arrow keys to pan. Select a destination to pin it. **Home** on the map restores the island view.
+- Your [account settings](docs/persistence.md) include equipment, skins, runes, High Street stamps, game audio, camera distance, scope magnification and your named map pin. On your first visit after the update, use the browser where you last played to import any older settings.
 - The minimap shows [island time](docs/daylight.md) in AM and PM. Everyone shares one 20-minute day. Look east at **6 AM** for sunrise and west at **6 PM** for sunset.
 - Press **K** to choose [Shabu, Camie, Quinch or Deniel](docs/characters.md). Preview a skin under Shabu or Camie, then select the character to equip it. All four share the same movement controls. Names appear above nearby travelers and their cars.
 - Press **R** to open the [weapon wheel](docs/weapons.md). Choose fists, bow, sword, AK-47, wand, Claymore or Bomb while moving with **WASD** and sprinting with **Shift**. Hold **R**, flick toward a weapon and release to switch quickly.
@@ -38,24 +41,27 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - You can watch a full day from one spot. The server warns after 20½ minutes of inactivity and disconnects after 21 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
 - Open **M** and pin the nearest available car. Press **F** to drive or join a stopped car as one of three passengers. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. Press **F** again to exit or request the next stop.
 - Press **F** where **Climb** appears on a building. Hold **W** to pull onto the roof, **S** to descend or **A/D** to move sideways. Press **F** again to let go.
-- Head east through BGC to [SM Mall of Asia](docs/bay-city.md). Open **M**, choose **MOA guide** and pick a floor or destination. Press **G** at a seaside ride gate to board or leave.
-- Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Press **M** and choose **Metro Manila guide**. Pin **Pier 06** for the docks, **Duyan** for the rooftop court or **Mabuhay Skyway** for the highway ramp.
+- Head east through BGC to [SM Mall of Asia](docs/bay-city.md). Zoom into **Bonifacio Global City** on **M** and select a mall destination or floor. Press **G** at a seaside ride gate to board or leave.
+- Cross any of the three bridges west of BGC to [Metro Manila](docs/metro.md). Open **M** and select **Metro Manila**. Pin **Pier 06** for the docks, **Duyan** for the rooftop court or **Mabuhay Skyway** for the highway ramp.
 - For [the coast and countryside](docs/province/README.md), pin **Tinago Falls**, **Taal** or **Mayon**. Follow the highway west of Camp and look for the signed turnouts. **BGC Beach Park** is at the north end of Fifth Avenue.
-- Open **M** and choose **Palawan guide**. Pin **Pantalan Pier** or **Baguio Landing** and press **G** beside the boatman for a ride to [Palawan Grand](docs/palawan/README.md).
+- Open **M**. Pin **Pantalan Pier** in Pantalan or **Baguio Landing** in Baguio and press **G** beside the boatman for a ride to [Palawan Grand](docs/palawan/README.md).
 - Press **F** to board a [four-seat speedboat or tandem kayak](docs/watercraft.md). Find speedboats along the coast and kayaks in Palawan.
-- Swim with **WASD**. Hold **Shift** for freestyle. At sea, press **Z** to dive, **C** to hold depth and **Space** to surface. The gem pins on the Palawan guide mark underwater passages.
+- Swim with **WASD**. Hold **Shift** for freestyle. At sea, press **Z** to dive, **C** to hold depth and **Space** to surface. Zoom into Palawan to find underwater passages.
 - Swim out to the dashed line on the map. Along [Smokey Mountain](docs/smokey-mountain/README.md), push through loose rubbish or climb onto the compacted rafts.
 - At speed, a crest can launch the car. Steering and braking resume on landing. You can cross rough ground and shallows. Deep water floods the engine. Press **F** to swim out.
 
 ## Project layout and asset checks
 
 The [project guide](docs/project-structure.md) maps the game folders and shows [landscape and water examples](docs/project-structure.md#adding-scenery-or-water). The [vegetation guide](docs/vegetation.md) covers city grass and leaf painting.
-Run `pnpm assets` to check asset registration, repeatable geometry, pixel paint and triangle budgets before building.
+Check [render and multiplayer performance](docs/performance.md) when adding scenery, players or effects. Run `pnpm assets` to check asset registration, repeatable geometry, pixel paint and triangle budgets before building.
 Run `pnpm trees` for placement counts, triangle counts and texture sizes. The [tree catalog](client/src/world/vegetation/trees/README.md) shows all 18 designs and their rendering layers.
 
 ## Screenshots
 
 <p align="center">
+  <a href="docs/screenshots/inventory.webp"><img src="docs/screenshots/inventory.webp" alt="Inventory with Shabu, 36 empty slots, equipped sniper, runes and stamp count" width="49%"></a>
+  <a href="docs/map.md"><img src="docs/screenshots/island-map.webp" alt="Island overview with seven selectable regions" width="49%"></a>
+  <br>
   <a href="docs/daylight.md"><img src="docs/screenshots/west-coast-sunset.webp" alt="Orange and violet clouds over the west coast at 5:33 PM" width="49%"></a>
   <a href="docs/daylight.md"><img src="docs/screenshots/bgc-night.webp" alt="Streetlights and lit tower windows along Fifth Avenue at 8:24 PM" width="49%"></a>
   <br>

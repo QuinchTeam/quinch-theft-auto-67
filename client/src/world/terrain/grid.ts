@@ -307,13 +307,13 @@ type SurveyStream = {
 // grid rebuild fills any missing tiles and releases the temporary survey.
 // Subsequent swaps can keep drawing the old matched set while the same
 // worker surveys the next ring, including its channels and paddy levels.
-export function prepareTerrain(signal: AbortSignal) {
+export function prepareTerrain(signal: AbortSignal, workerUrl: string) {
   if (signal.aborted || typeof Worker === "undefined" || navigator.hardwareConcurrency < 3) return
   const samples = new Map<string, Survey>()
   let wanted = new Set<string>()
   let stopped = false, progress = 0
   try {
-    const worker = new Worker(new URL("./survey.worker.ts", import.meta.url), { type: "module" })
+    const worker = new Worker(workerUrl, { type: "module" })
     function stop() {
       stopped = true
       worker.terminate()

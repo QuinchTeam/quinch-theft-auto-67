@@ -33,7 +33,7 @@ The four-lane parkway descends about 101 m over 1.3 km. It becomes Fifth Avenue 
 
 ## High Street stamp walk
 
-Open **M** and select **BGC guide**. Tap a shop, its number in the directory or one of the eight stamp icons. Follow the pin to the door. Press **G** at the display inside to try it and add its stamp to the guide. Friends see the display change. Your stamp book is saved in this browser for your account.
+Open **M** and zoom into **Bonifacio Global City**. Tap a shop label or choose a High Street destination from the list. Follow the pin to the door. Press **G** at the display inside to try it and collect its stamp. Friends see the display change. Your [account](../persistence.md) keeps the stamps. Check your total in Inventory.
 
 [![The BGC street grid, open doors and stamp book](district.png)](district.png)
 
@@ -57,7 +57,7 @@ Continue east for the [dancing fountains](wet.jpg). Head southwest to Discovery 
 
 ## Ride up to level 80
 
-Pin **Meridian elevator** in the guide. Take the south entrance of Meridian One, north of Central Square. Follow the arrows inside. Press **G** at the doors and stay there. If the elevator is upstairs, it will come down to collect you. Leaving the landing cancels your call.
+Pin **Meridian elevator** on the map. Take the south entrance of Meridian One, north of Central Square. Follow the arrows inside. Press **G** at the doors and stay there. If the elevator is upstairs, it will come down to collect you. Leaving the landing cancels your call.
 
 [![View over the city and Smokey Mountain on the way up](lift.jpg)](lift.jpg)
 
@@ -65,7 +65,7 @@ Step out onto the [sky deck](rose.jpg), 320 m above sea level. The telescope loo
 
 ## Explore Skyline Hills and the coast
 
-In **BGC guide**, pin **Bonifacio Grand pool**. Enter from the south, take the lobby stairs and turn right at the top. Six submerged steps lead into the pool. The terrace has loungers and cabanas. Street-facing windows elsewhere in BGC reveal showrooms, cafés and dining rooms. Some displays sit behind closed glass.
+On the map, pin **Bonifacio Grand pool**. Enter from the south, take the lobby stairs and turn right at the top. Six submerged steps lead into the pool. The terrace has loungers and cabanas. Street-facing windows elsewhere in BGC reveal showrooms, cafés and dining rooms. Some displays sit behind closed glass.
 
 ![The Bonifacio Grand pool deck above the street](grand.webp)
 

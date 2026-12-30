@@ -48,7 +48,7 @@ export function WorldLoading({ stage }: { stage: LoadingStage }) {
       ) : (
         <>
           <p className="loading-tip">Press <kbd>M</kbd> to open the island map.</p>
-          <p className="loading-tip touch-tip">Tap the minimap to open the menu.</p>
+          <p className="loading-tip touch-tip">Tap the minimap to open the map.</p>
         </>
       )}
     </>

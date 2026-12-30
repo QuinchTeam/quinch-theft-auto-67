@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react"
-import { Check, Mars, Play, RotateCw, ScanFace, UserRound, Venus, X } from "lucide-react"
+import { Check, Mars, Play, RotateCw, ScanFace, UserRound, Venus } from "lucide-react"
 import { characters, skins, type Character, type Skin } from "../../../shared/characters.js"
 import { characterPreview } from "../characters/preview.js"
 import "./character-menu.css"
 
 type Props = {
-  open: boolean
+  preview: RefObject<Preview | null>
+  outfits: Record<Character, Skin>
+  previewSkin: (name: Character, skin: Skin) => void
   active: Character
   skinsByCharacter: Record<Character, Skin>
   onChoose: (name: Character, skin: Skin) => void
-  onClose: () => void
 }
 
 function Mountains() {
@@ -72,26 +73,15 @@ function PreviewTools({ preview }: { preview: RefObject<Preview | null> }) {
   )
 }
 
-export function CharacterMenu({ open, ...props }: Props) {
-  const preview = useRef<Preview | null>(null)
-  useEffect(() => {
-    return () => {
-      preview.current?.dispose()
-      preview.current = null
-    }
-  }, [])
-  return open ? <CharacterDialog {...props} preview={preview} /> : null
-}
-
 // Draft outfits last only until this dialog closes. Keep the WebGL stage across visits.
-function CharacterDialog({
+export function CharacterMenu({
   active,
   skinsByCharacter,
   onChoose,
-  onClose,
   preview,
-}: Omit<Props, "open"> & { preview: RefObject<Preview | null> }) {
-  const [outfits, setOutfits] = useState(skinsByCharacter)
+  outfits,
+  previewSkin,
+}: Props) {
   const container = useRef<HTMLDivElement>(null)
   const cards = useRef<(HTMLButtonElement | null)[]>([])
   useEffect(() => {
@@ -109,16 +99,6 @@ function CharacterDialog({
   function navigate(event: KeyboardEvent) {
     if (event.altKey || event.ctrlKey || event.metaKey) return
     if (event.target instanceof HTMLInputElement) return
-    if (event.key === "Tab") {
-      const buttons = event.currentTarget.querySelectorAll("button")
-      const first = buttons[0]
-      const last = buttons[buttons.length - 1]
-      if (document.activeElement === (event.shiftKey ? first : last)) {
-        event.preventDefault()
-        ;(event.shiftKey ? last : first).focus()
-      }
-      return
-    }
     const index = cards.current.findIndex((button) => button === document.activeElement)
     if (index >= 0 && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
       event.preventDefault()
@@ -127,7 +107,7 @@ function CharacterDialog({
       if (options.length === 1) return
       const direction = event.key === "ArrowDown" ? 1 : -1
       const next = (options.indexOf(outfits[name]) + direction + options.length) % options.length
-      setOutfits({ ...outfits, [name]: options[next] })
+      previewSkin(name, options[next])
     }
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault()
@@ -138,78 +118,63 @@ function CharacterDialog({
   }
 
   return (
-    <div className="veil character-veil">
-      <div
-        className="character-menu"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="character-title"
-        onKeyDown={navigate}
-      >
-        <button className="character-close" aria-label="Close character menu" onClick={onClose}>
-          <X />
-        </button>
-        <header>
-          <img src="/assets/ui/crest.svg" alt="" />
-        </header>
-        <h2 id="character-title">Choose your character</h2>
-        <div className="characters" ref={container}>
-          {characters.map((name, i) => {
-            const Gender = name === "Quinch" ? null : name === "Camie" ? Venus : Mars
-            const changed = outfits[name] !== skinsByCharacter[name]
-            const current = active === name && !changed
-            return (
-              <div key={name} className="character-slot">
-                <button
-                  ref={(node) => {
-                    cards.current[i] = node
-                  }}
-                  className="character-card"
-                  autoFocus={active === name}
-                  aria-pressed={current}
-                  aria-label={name}
-                  aria-description={outfits[name]}
-                  onClick={() => onChoose(name, outfits[name])}
-                >
-                  <Mountains />
-                  {(current || changed) && (
-                    <span className="current-character">
-                      {current ? <Check /> : <Play />} {current ? "Current" : "Play"}
-                    </span>
-                  )}
-                  <span className="character-name">
-                    {name}
-                    {Gender && <Gender aria-hidden="true" />}
+    <div className="character-menu" onKeyDown={navigate}>
+      <div className="characters" ref={container}>
+        {characters.map((name, i) => {
+          const Gender = name === "Quinch" ? null : name === "Camie" ? Venus : Mars
+          const changed = outfits[name] !== skinsByCharacter[name]
+          const current = active === name && !changed
+          return (
+            <div key={name} className="character-slot">
+              <button
+                ref={(node) => {
+                  cards.current[i] = node
+                }}
+                className="character-card"
+                autoFocus={active === name}
+                aria-pressed={current}
+                aria-label={name}
+                aria-description={outfits[name]}
+                onClick={() => onChoose(name, outfits[name])}
+              >
+                <Mountains />
+                {(current || changed) && (
+                  <span className="current-character">
+                    {current ? <Check /> : <Play />} {current ? "Current" : "Play"}
                   </span>
-                </button>
-                {skins[name].length > 1 && (
-                  <div className="character-skins" role="radiogroup" aria-label={`${name} skin`}>
-                    {skins[name].map((skin) => (
-                      <label key={skin}>
-                        <input
-                          type="radio"
-                          name={`skin-${name}`}
-                          aria-label={`${skin} ${name}`}
-                          checked={outfits[name] === skin}
-                          onChange={() => setOutfits({ ...outfits, [name]: skin })}
-                          onKeyDown={(event) => {
-                            if (event.key !== "Enter") return
-                            event.preventDefault()
-                            event.stopPropagation()
-                            if (!event.repeat) onChoose(name, skin)
-                          }}
-                        />
-                        <span>{skin}</span>
-                      </label>
-                    ))}
-                  </div>
                 )}
-              </div>
-            )
-          })}
-        </div>
-        <PreviewTools preview={preview} />
+                <span className="character-name">
+                  {name}
+                  {Gender && <Gender aria-hidden="true" />}
+                </span>
+              </button>
+              {skins[name].length > 1 && (
+                <div className="character-skins" role="radiogroup" aria-label={`${name} skin`}>
+                  {skins[name].map((skin) => (
+                    <label key={skin}>
+                      <input
+                        type="radio"
+                        name={`skin-${name}`}
+                        aria-label={`${skin} ${name}`}
+                        checked={outfits[name] === skin}
+                        onChange={() => previewSkin(name, skin)}
+                        onKeyDown={(event) => {
+                          if (event.key !== "Enter") return
+                          event.preventDefault()
+                          event.stopPropagation()
+                          if (!event.repeat) onChoose(name, skin)
+                        }}
+                      />
+                      <span>{skin}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
       </div>
+      <PreviewTools preview={preview} />
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { grid } from "../../../../shared/baguio/roads.js"
 import { manilaLots, type Business, type Lot } from "../../../../shared/metro/blocks.js"
 import { branches, branchAt } from "../../../../shared/metro/chains.js"
 import { crossingAt, linkCenter, linkLevel, riverLinks } from "../../../../shared/metro/crossings.js"
-import { canalZ, culvert, floodway, streetHeight } from "../../../../shared/metro/estero.js"
+import { canalZ, culvert, streetHeight } from "../../../../shared/metro/estero.js"
 import { baywalk, fishPort, gardenAt, luntian, pier } from "../../../../shared/metro/gardens.js"
 import { residenceFloor, residenceName, stairEntry } from "../../../../shared/metro/residences.js"
 import { manilaClearance, manilaDistricts, manilaRoad, plazas } from "../../../../shared/metro/roads.js"
@@ -165,10 +165,6 @@ export function manilaAddress(x: number, z: number, height: number) {
   return tag(district.name, route?.name ?? "Street level")
 }
 
-const background = "#0c1b31",
-  ice = "#70f5e8",
-  cream = "#fff1d4",
-  coral = "#ff819f"
 const numberAt = (i: number) => ({ x: 201 + (i % 3) * 277, y: 912 + Math.floor(i / 3) * 61 })
 const badgeAt = (i: number) => {
   const a = express[i].points[0]
@@ -200,118 +196,4 @@ export function pickManila(u: number, v: number) {
     }
   }
   return best
-}
-
-export function paintManilaGuide(c: CanvasRenderingContext2D, directions: () => void) {
-  c.save()
-  c.fillStyle = "#00132d80"
-  c.fillRect(0, 0, 1024, 1024)
-  c.lineCap = c.lineJoin = "round"
-  c.textBaseline = "middle"
-  function label(title: string, x: number, y: number, size: number, color = cream, center = true) {
-    c.textAlign = center ? "center" : "left"
-    c.font = "800 " + size + 'px "Manrope Variable", sans-serif'
-    c.lineWidth = 6
-    c.strokeStyle = background
-    c.strokeText(title, x, y)
-    c.fillStyle = color
-    c.fillText(title, x, y)
-  }
-  function path(points: Point[], color: string, width: number) {
-    c.beginPath()
-    for (const p of points) c.lineTo(px(p.x), py(p.z))
-    c.lineWidth = width
-    c.strokeStyle = color
-    c.stroke()
-  }
-  function dot(x: number, y: number, tint: string, radius: number) {
-    c.fillStyle = tint
-    c.strokeStyle = background
-    c.lineWidth = 3
-    c.beginPath()
-    c.arc(x, y, radius, 0, Math.PI * 2)
-    c.fill()
-    c.stroke()
-  }
-  function badge(i: number, x: number, y: number) {
-    const tint = "#" + express[i].color.toString(16).padStart(6, "0")
-    dot(x, y, tint, 18)
-    c.textAlign = "center"
-    c.fillStyle = background
-    c.font = "bold 22px sans-serif"
-    c.fillText(String(i + 1), x, y + 1)
-  }
-
-  const trainLine = [
-    { x: -1491, z: lineZ },
-    { x: -70, z: lineZ },
-  ]
-  path(trainLine, background, 10)
-  path(trainLine, coral, 6)
-  for (const route of skyways) {
-    path(route.points, background, 8)
-    path(route.points, "#" + route.color.toString(16).padStart(6, "0"), route.fork ? 3 : 4.5)
-  }
-  const channel = [
-    { x: culvert.west, z: canalZ },
-    { x: culvert.east, z: canalZ },
-  ]
-  const lower = [
-    { x: floodway.west, z: canalZ },
-    { x: floodway.west, z: floodway.z },
-    { x: floodway.east, z: floodway.z },
-    { x: floodway.east, z: canalZ },
-  ]
-  c.setLineDash([7, 9])
-  for (const line of [channel, lower]) {
-    path(line, background, 7)
-    path(line, ice, 3.5)
-  }
-  c.setLineDash([])
-  directions()
-  for (const p of manilaDoors) dot(px(p.x), py(p.z), "#ffcf72", 6)
-  for (const p of plazas) dot(px(p.x), py(p.z), cream, 5)
-  for (const b of exits) {
-    dot(px(b.x), py(b.z), ice, 13)
-    c.fillStyle = background
-    c.textAlign = "center"
-    c.font = "bold 22px sans-serif"
-    c.fillText("↓", px(b.x), py(b.z) - 1)
-  }
-  for (const b of bridgeStops) label("BGC ›", 980, py(b.z), 18, ice)
-  for (const p of manilaDistricts) {
-    const row = p.z > 1540 ? 1740 : p.z < 900 ? 872 : p.z > canalZ ? 1477 : 1093
-    label(p.name, px(p.x), py(row), 23, p.z === canalZ ? ice : cream)
-  }
-  for (const stop of stations) {
-    dot(px(stop.x), py(lineZ), "#ffe2e8", 9)
-    label(stop.name, px(stop.x), py(lineZ) - 24, 17, "#ffcfdb")
-  }
-  for (const p of shoreStops) {
-    const x = px(p.x),
-      y = py(p.z)
-    dot(x, y, ice, 7)
-    label(p.name, x, p.name === "Luntian Park" || p.name === "Kalakal Fish Port" ? y + 23 : y - 21, 18, ice)
-  }
-  c.fillStyle = background
-  c.fillRect(0, 0, 1024, 142)
-  c.fillRect(0, 875, 1024, 149)
-  c.fillStyle = ice
-  c.fillRect(0, 138, 1024, 4)
-  c.fillRect(0, 875, 1024, 4)
-  label("METRO MANILA", 32, 53, 48, cream, false)
-  label("Linya Dos", 32, 106, 24, coral, false)
-  label("↓  Sewer access", 204, 106, 23, ice, false)
-  label("●  Open doors", 439, 106, 23, "#ffcf72", false)
-  label("Three crossings to BGC  ›", 657, 106, 22, cream, false)
-  label("N ↑", 959, 51, 29, ice)
-  label("SKYWAYS", 20, 913, 22, ice, false)
-  for (const [i, road] of express.entries()) {
-    const legend = numberAt(i),
-      end = badgeAt(i)
-    badge(i, end.x, end.y)
-    badge(i, legend.x, legend.y)
-    label(road.name, legend.x + 28, legend.y, 22, cream, false)
-  }
-  c.restore()
 }

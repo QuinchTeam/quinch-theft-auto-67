@@ -1,10 +1,10 @@
 # Palawan
 
-[Whole island](island.webp) · [Palawan chart](chart.webp) · [Speedboat routes](../watercraft.md#sail-to-the-resort) · [Boat controls](../watercraft.md#boarding-and-steering)
+[Whole island](../screenshots/island-map.webp) · [Palawan chart](chart.webp) · [Speedboat routes](../watercraft.md#sail-to-the-resort) · [Boat controls](../watercraft.md#boarding-and-steering)
 
-Open **M** and select **Palawan guide**. Tap a marker or pick a destination from the list. The islands fill the southeast of the shared world. Their arrangement is fictional, inspired by [El Nido](https://philippines.travel/destinations/palawan-el-nido/index) and [Coron](https://philippines.travel/destinations/coron/index).
+Open **M** and select **Palawan**. Tap a marker or pick a destination from the list. The islands fill the southeast of the shared world. Their arrangement is fictional, inspired by [El Nido](https://philippines.travel/destinations/palawan-el-nido/index) and [Coron](https://philippines.travel/destinations/coron/index).
 
-[![Palawan guide showing the mainland piers, resort and three dive sites](chart.webp)](chart.webp)
+[![Palawan map showing the mainland piers, resort and three dive sites](chart.webp)](chart.webp)
 
 ## Take the ferry
 

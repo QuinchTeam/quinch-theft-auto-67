@@ -32,7 +32,7 @@ import { slopeRocks } from "./baguio/coast.js"
 import { cut } from "./baguio/roads.js"
 import { basins, springBed } from "./basins.js"
 import { plantings } from "./baguio/pines.js"
-import { metroClearance, metroGrade } from "./bgc/roads.js"
+import { cityY, downtownEdge, metroClearance, metroGrade } from "./bgc/roads.js"
 import { manilaClearance, manilaGrade } from "./metro/roads.js"
 import { crossingAt, sideWidth } from "./metro/crossings.js"
 import { waterfrontClearance, waterfrontGrade } from "./waterfront/survey.js"
@@ -149,6 +149,10 @@ function landHeight(x: number, z: number, shore: number, course: Watercourse | u
     }
     return ground
   }
+  // Inside BGC, the street survey fully replaces the hills beyond both
+  // shoreline blends. Keep the later waterfront, bridge and mall grades.
+  if (shore >= 54 && edge >= 22 && downtownEdge(x, z) <= 0)
+    return districtHeight(x, z, shore, edge, cityY)
   // Bound slopes at the beach and on both banks, including where a mountain meets water.
   const high = Math.max(2.3, provinceRelief(x, z, relief(x, z), shore))
   // The usual beach grade would shave off the west-facing crater wall.
@@ -201,7 +205,11 @@ function landHeight(x: number, z: number, shore: number, course: Watercourse | u
     base += (approach - base) * (1 - smooth(4, 17, spur)) * smooth(-576, -573, z)
   }
   const planned = metroGrade(x, z, base)
-  const grade = ashGrade(x, z, base + (planned - base) * smooth(16, 54, shore) * smooth(0, 22, edge))
+  return districtHeight(x, z, shore, edge, base + (planned - base) * smooth(16, 54, shore) * smooth(0, 22, edge))
+}
+
+function districtHeight(x: number, z: number, shore: number, edge: number, level: number) {
+  const grade = ashGrade(x, z, level)
   const city = manilaGrade(x, z, approachGrade(x, z, grade), shore)
   const district = bayGrade(x,z,waterfrontGrade(x, z, city, shore),shore)
   const link = crossingAt(x, z, 18)

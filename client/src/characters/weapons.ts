@@ -1,6 +1,6 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
-import { Geometry, type XYZ } from "../rendering/geometry.js"
+import { fixedMesh, Geometry, type XYZ } from "../rendering/geometry.js"
 import type { Character } from "../../../shared/characters.js"
 import { rifle, sniperRifle, wand } from "./ranged.js"
 import { claymore, grenade } from "./heavy.js"
@@ -392,6 +392,19 @@ export function quiverSling(character: Character) {
   return strap
 }
 
+// The bow itself flexes by rewriting its vertices. Only the rigid pieces
+// can be shared by travelers on the same scene.
+const bladeMesh = fixedMesh("wrapped steel sword", sword)
+const greatswordMesh = fixedMesh("jade claymore", claymore)
+const grenadeMesh = fixedMesh("hand grenade", grenade)
+const gunMesh = fixedMesh("AK-47", rifle)
+const sniperMesh = fixedMesh("Deadeye sniper rifle", sniperRifle)
+const staffMesh = fixedMesh("crystal wand", wand)
+const sheathMesh = fixedMesh("hip scabbard", scabbard)
+const bagMesh = fixedMesh("back quiver", quiver)
+const shaftMesh = fixedMesh("nocked arrow", arrow)
+const iceMesh = fixedMesh("nocked ice arrow", () => arrow(false, true))
+
 export function weapons(
   material: Material,
   left: TransformNode,
@@ -399,19 +412,19 @@ export function weapons(
   body: TransformNode,
   pivot: TransformNode,
 ) {
-  const blade = sword().mesh("wrapped steel sword", material, right)
-  const greatsword = claymore().mesh("jade claymore", material, right)
-  const bomb = grenade().mesh("hand grenade", material, right)
+  const blade = bladeMesh(material, right)
+  const greatsword = greatswordMesh(material, right)
+  const bomb = grenadeMesh(material, right)
   bomb.position.set(0, 0.059, 0.078)
-  const gun = rifle().mesh("AK-47", material, right)
+  const gun = gunMesh(material, right)
   let sniper: typeof gun | undefined
   function firearm(scoped: boolean) {
     if (!scoped) return gun
-    return (sniper ??= sniperRifle().mesh("Deadeye sniper rifle", material, right))
+    return (sniper ??= sniperMesh(material, right))
   }
-  const staff = wand().mesh("crystal wand", material, right)
-  const sheath = scabbard().mesh("hip scabbard", material, pivot)
-  const bag = quiver().mesh("back quiver", material, body)
+  const staff = staffMesh(material, right)
+  const sheath = sheathMesh(material, pivot)
+  const bag = bagMesh(material, body)
   bag.position.set(-0.121, 0.052, -0.208)
   bag.rotation.z = -0.67
   bag.rotation.x = -0.084
@@ -422,12 +435,12 @@ export function weapons(
   const thread = new Geometry()
   for (const s of [-1, 1]) thread.tube([0, 0.808 * s, 0], [0.024, 0.049, -0.48], 0.004, 0.004, 0xe4d9b8, 5)
   const string = thread.mesh("bowstring", material, stave)
-  const nocked = arrow().mesh("nocked arrow", material, stave)
+  const nocked = shaftMesh(material, stave)
   let pair: (typeof nocked)[] | undefined
   function nock(visible: boolean, blue = false) {
     nocked.isVisible = visible && !blue
     if (visible && blue && !pair) {
-      const first = arrow(false, true).mesh("nocked ice arrow", material, stave)
+      const first = iceMesh(material, stave)
       pair = [first, first.clone("second ice arrow", stave)]
     }
     if (pair) for (const shaft of pair) shaft.isVisible = visible && blue

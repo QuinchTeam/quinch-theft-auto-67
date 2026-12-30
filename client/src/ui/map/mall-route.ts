@@ -89,8 +89,22 @@ function survey() {
   return { open, links, nearest }
 }
 
+export type MallRouteRequest = { kind: "route"; id: number; from: Point; floor: number; target: string }
+export type MallRouteResult = { kind: "route"; id: number; path: ReturnType<typeof point>[] }
+
+// Check the two-metre cell before asking the worker for new directions.
+// Never send a live room object (or its network schema) across the boundary.
+export function routeRequest(me: Point, floor: number, target: MallStop, last?: MallRouteRequest): MallRouteRequest | undefined {
+  const local = estateEdge(me.x, me.z) < 6
+  const { x, z } = local ? me : mallEntry
+  if (!local) floor = 1
+  if (last && target.name === last.target &&
+    address(x - mallX, z - mallZ, floor) === address(last.from.x - mallX, last.from.z - mallZ, last.floor)) return
+  return { kind: "route", id: (last?.id ?? 0) + 1, from: { x, z }, floor, target: target.name }
+}
+
 // Build one reverse breadth-first search for a destination. The minimap
-// and the full floor guide can then share it while the player moves.
+// and the full map can then share it while the player moves.
 export function mallPathfinder() {
   const { open, links, nearest } = survey()
   const queue = new Int32Array(count),
