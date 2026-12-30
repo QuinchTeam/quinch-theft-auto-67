@@ -16,7 +16,7 @@ import type { WorldConnection } from "../network/room.js"
 import { RuneGlyph } from "./RuneGlyph.js"
 import "./runes.css"
 
-type Props = { room: WorldConnection; onClose: () => void }
+type Props = { room: WorldConnection; onClose: () => void; onSelect?: () => void }
 type Tier = "mini" | "superRune"
 type Detail = { path: Rune; tier: Tier }
 const slots = ["mini", "superRune", "extra"] as const
@@ -80,7 +80,7 @@ function navigate(event: KeyboardEvent<HTMLDivElement>) {
   })
 }
 
-export function RuneDialog({ room, onClose }: Props) {
+export function RuneDialog({ room, onClose, onSelect }: Props) {
   const tree = useRef<HTMLDivElement>(null)
   const [saved] = useState(() => readRunes(room.state.players.get(room.sessionId)) ?? emptyRunes)
   const [draft, setDraft] = useState(saved)
@@ -170,7 +170,10 @@ export function RuneDialog({ room, onClose }: Props) {
                     onPointerEnter={(event) => {
                       if (event.pointerType === "mouse") inspect()
                     }}
-                    onClick={(event) => choose(event, path, tier)}
+                    onClick={(event) => {
+                      onSelect?.()
+                      choose(event, path, tier)
+                    }}
                   >
                     <span className="rune-seal">
                       <RuneGlyph path={path} superRune={major} />

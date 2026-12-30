@@ -46,7 +46,9 @@ async function listener(page: Page) {
     const connect = AudioNode.prototype.connect
     Object.defineProperty(AudioNode.prototype, "connect", {
       value(this: AudioNode, target: AudioNode | AudioParam, ...args: number[]) {
-        if (target instanceof AudioDestinationNode) {
+        // Voice connects first. Keep the analyser on it when the scene
+        // later opens an independent output for music and effects.
+        if (target instanceof AudioDestinationNode && !window.levels) {
           const analyser = this.context.createAnalyser()
           analyser.smoothingTimeConstant = 0
           this.connect(analyser)

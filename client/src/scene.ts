@@ -11,6 +11,7 @@ import { ridePose } from "../../shared/by-the-bay/rides.js"
 import { ferries } from "../../shared/palawan/ports.js"
 import { createByTheBay } from "./world/districts/by-the-bay/district.js"
 import type { WorldConnection } from "./network/room.js"
+import type { GameAudio } from "./audio/index.js"
 import type { LoadingStage } from "./ui/WorldLoading.js"
 import { playerNames } from "./ui/player-names.js"
 import { beacons } from "./world/props/beacons.js"
@@ -97,7 +98,11 @@ export async function mountScene(
   room: WorldConnection,
   makeMap: () => (heading: number, time: number) => void,
   labels: HTMLDivElement,
-  { signal, progress }: { signal: AbortSignal; progress: (stage: LoadingStage) => Promise<void> },
+  { signal, progress, audio }: {
+    signal: AbortSignal
+    progress: (stage: LoadingStage) => Promise<void>
+    audio?: { current: GameAudio | null }
+  },
   sightings?: { current: BeaconView[] },
 ) {
   const survey = prepareTerrain(signal)
@@ -563,6 +568,9 @@ export async function mountScene(
         session === room.sessionId ? localDraw : undefined,
       )
       if (avatar.focus > 0) effects.charge(avatar)
+      if (avatar.contactEvent && last && !recalled && last.deaths === player.deaths) {
+        audio?.current?.contact(session === room.sessionId, player, ground, water, avatar.contactEvent)
+      }
       const wet = ground < water && player.dive < 0.4 && !player.climbing && (root.position.y <= water || !!step)
       if (step && !wet) effects.dust(avatar, step)
       waters.contacts.touch(session, x, z, water, wet, root.rotation.y, speed, !!step, avatar.swimContact)
@@ -689,15 +697,18 @@ export async function mountScene(
 
   return {
     switchFeed() {
+      audio?.current?.play("exhibit.window", 0.53)
       feed = (feed + 1) % 3
     },
     scope(value: boolean, parade = false) {
+      if (value && !scope) audio?.current?.play("exhibit.lens", 0.54)
       scope = value
       watching = value && parade
     },
     scoped: () => scope,
     sniper(zoom: number) {
       if (sniperZoom === zoom) return
+      if (zoom) audio?.current?.play(sniperZoom ? "gun.zoom" : "gun.scope", 0.4)
       // The wheel adjusts the optic instead of changing the orbit radius.
       // A menu can interrupt the shot and still own the pointer on release.
       if (!sniperZoom) camera.detachControl()

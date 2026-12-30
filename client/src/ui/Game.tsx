@@ -25,6 +25,8 @@ import {
   Sunset,
   UserRound,
   UsersRound,
+  Volume2,
+  VolumeX,
   X,
 } from "lucide-react"
 import { nearFire, WORLD_NAME } from "../../../shared/world.js"
@@ -41,6 +43,9 @@ import { defaultCharacter, defaultSkin, type Character, type Skin } from "../../
 import type { Player } from "../../../server/state.js"
 import type { WorldConnection } from "../network/room.js"
 import { mountScene, type WorldScene } from "../scene.js"
+import type { GameAudio } from "../audio/index.js"
+import { readMix, saveMix, type Mix } from "../audio/settings.js"
+import { SoundMenu } from "./SoundMenu.js"
 import type { LoadingStage } from "./WorldLoading.js"
 import { bindGame, type ChatMode, type GameOverlay } from "../input/bindings.js"
 import type { WheelState } from "../input/weapon-wheel.js"
@@ -56,14 +61,13 @@ import { SniperScope } from "./SniperScope.js"
 import { WeaponWheel } from "./WeaponWheel.js"
 import { preferredSkins, rememberCharacter } from "../preferences/character-preference.js"
 import { readPlayerSetting, writePlayerSetting } from "../preferences/player-storage.js"
-import { addressAt } from "./map/pantalan-map.js"
-import { dives, palawanAddress, palawanSites, pickPalawan } from "./map/palawan-map.js"
-import { provinceAddress } from "./map/province-map.js"
-import { baguioAddress, guidePick, guideSites, shopDoors } from "./map/baguio-map.js"
+import { worldAddress, type Address } from "./map/address.js"
+import { dives, palawanSites, pickPalawan } from "./map/palawan-map.js"
+import { guidePick, guideSites, shopDoors } from "./map/baguio-map.js"
 import { vehiclePins, createMap, islandDestinations, pickIsland } from "./map/minimap.js"
-import { metroAddress, pickMetro, metroDoors, metroSites, stampCount, stampStops } from "./map/bgc-map.js"
-import { mountainAddress, mountainStops } from "./map/smokey-map.js"
-import { manilaAddress, manilaDoors, manilaSites, pickManila } from "./map/manila-map.js"
+import { pickMetro, metroDoors, metroSites, stampCount, stampStops } from "./map/bgc-map.js"
+import { mountainStops } from "./map/smokey-map.js"
+import { manilaDoors, manilaSites, pickManila } from "./map/manila-map.js"
 import {
   floorNames,
   floorTitles,
@@ -176,13 +180,23 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   const map = useRef<HTMLCanvasElement>(null)
   const controls = useRef<ReturnType<typeof bindGame> | null>(null)
   const voice = useRef<ReturnType<typeof connectVoice> | null>(null)
+  const audio = useRef<GameAudio | null>(null)
+  const [mix, setMix] = useState(() => readMix(account ?? "guest"))
+  const levels = useRef(mix)
+  const [soundMenu, setSoundMenu] = useState(false)
+  function changeMix(next: Mix) {
+    levels.current = next
+    audio.current?.configure(next)
+    saveMix(account ?? "guest", next)
+    setMix(next)
+  }
   const [mic, setMic] = useState<MicState>("muted")
   const toggleMic = useCallback(() => void voice.current?.toggle(), [])
   const writeChat = useCallback(() => controls.current?.writeChat(), [])
   const closeChat = useCallback(() => controls.current?.finishChat(), [])
   const [roster, setRoster] = useState<Roster>(() => new Map())
   const [minute, setMinute] = useState(() => minuteOfDay(room.state?.dayTick ?? 0))
-  const [address, setAddress] = useState<ReturnType<typeof addressAt> | ReturnType<typeof baguioAddress>>()
+  const [address, setAddress] = useState<Address>()
   const [lit, setLit] = useState(false)
   const [near, setNear] = useState(false)
   const [climb, setClimb] = useState("")
@@ -236,6 +250,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
   function pin(name: string) {
     const target = mallDestinations.get(name)
     if (guide === "moa" && target) setMallFloor(target.floor)
+    if (name && name !== destination) audio.current?.play("ui.pin", 0.4)
     setDestination(name)
   }
   const landmarks = chart?.sites ?? islandDestinations
@@ -311,18 +326,9 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       const level = me ? elevation(me.x, me.z) + me.lift : 0
       setCanDive(!!me && !car && !me.ride && !me.ridingLift && !me.climbing && swimming(me.x, me.z, level + me.jump))
       setDiveDepth(Math.round((me?.dive ?? 0) * 10) / 10)
-      setAddress(
-        me
-          ? (mallAddress(me.x, me.z, level) ??
-              manilaAddress(me.x, me.z, level) ??
-              mountainAddress(me.x, me.z, level) ??
-              metroAddress(me.x, me.z, me.lift) ??
-              palawanAddress(me.x, me.z, me.dive) ??
-              baguioAddress(me.x, me.z) ??
-              addressAt(me.x, me.z, me.lift) ??
-              provinceAddress(me.x, me.z))
-          : undefined,
-      )
+      const address = me && worldAddress(me.x, me.z, level, me.lift, me.dive)
+      setAddress(address)
+      if (me && world) audio.current?.update(me, address, level, world.view().yaw)
       if (car) setDestination((previous) => (pickups.includes(previous) ? "" : previous))
       const target = me ? prompt(me, state) : undefined
       if (world?.scoped() && (!target || (target.key === "parade" && showRunning && !state.paradeTime))) {
@@ -364,7 +370,7 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         room,
         () => createMap(map.current!, room, sightings),
         labels.current!,
-        { signal, progress },
+        { signal, progress, audio },
         sightings,
       )
       if (signal.aborted) return
@@ -374,16 +380,29 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         world,
         (page) => {
           if (page !== "map") setGuide(null)
+          audio.current?.play(page ? "ui.open" : "ui.close", 0.31)
+          setSoundMenu(false)
           setOverlay(page)
         },
         setDrawing,
         setScope,
         setChat,
-        setWheel,
+        (state) => {
+          if (state && state.selected !== state.equipped) audio.current?.play("ui.tick", 0.26)
+          setWheel(state)
+        },
         setSniperZoom,
         toggleMic,
       )
       onStage()
+      // Audio downloads and decoder startup must never gate the first frame.
+      void import("../audio/index.js").then(async ({ connectSound }) => {
+        const sound = await connectSound(room, levels.current, signal)
+        if (signal.aborted) return sound?.dispose()
+        audio.current = sound
+        sound?.configure(levels.current)
+        update()
+      }).catch(() => {})
     }
     void start().catch((error) => {
       if (signal.aborted) return
@@ -396,6 +415,8 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       document.removeEventListener("fullscreenchange", sync)
       room.onStateChange.remove(update)
       removeNotice()
+      audio.current?.dispose()
+      audio.current = null
       voice.current?.dispose()
       voice.current = null
       controls.current?.dispose()
@@ -648,7 +669,13 @@ export default function Game({ room, account, loading, onStage, onError }: Props
       />
       <BossHud room={room} />
       {overlay === "weapons" && wheel && <WeaponWheel controls={controls} state={wheel} power={power} />}
-      {overlay === "runes" && <RuneDialog room={room} onClose={() => controls.current?.menu(false)} />}
+      {overlay === "runes" && (
+        <RuneDialog
+          room={room}
+          onSelect={() => audio.current?.play("rune.choose", 0.39)}
+          onClose={() => controls.current?.menu(false)}
+        />
+      )}
       {!overlay && !stunned && (
         <>
           {scope && use?.key === "lens" && <div className="scope" aria-label="Telescope" />}
@@ -861,7 +888,10 @@ export default function Game({ room, account, loading, onStage, onError }: Props
         onChoose={chooseCharacter}
         onClose={() => controls.current?.menu(false)}
       />
-      {overlay === "menu" && (
+      {overlay === "menu" && soundMenu && (
+        <SoundMenu mix={mix} change={changeMix} back={() => setSoundMenu(false)} />
+      )}
+      {overlay === "menu" && !soundMenu && (
         <div className="veil">
           <div role="dialog" aria-modal="true" aria-label="Game menu" className="pause-menu">
             <header>
@@ -887,6 +917,10 @@ export default function Game({ room, account, loading, onStage, onError }: Props
                 Runes
               </button>
               <Microphone mic={mic} speaking={speaking} toggleMic={toggleMic} menu />
+              <button onClick={() => setSoundMenu(true)}>
+                {mix.muted ? <VolumeX /> : <Volume2 />}
+                Game audio
+              </button>
               <button disabled={!document.fullscreenEnabled} onClick={toggleFullscreen}>
                 {fullscreen ? <Minimize /> : <Maximize />}
                 {fullscreen ? "Exit fullscreen" : "Enter fullscreen"}

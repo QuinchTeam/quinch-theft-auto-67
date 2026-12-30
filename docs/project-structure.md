@@ -31,6 +31,7 @@ Most models in this game are TypeScript builders. [The scene](../client/src/scen
 | Camera, controls and local settings | [camera](../client/src/camera/), [input](../client/src/input/), [preferences](../client/src/preferences/) |
 | Joining the world and drawing the first frame | [entry](../client/src/App.tsx), [loading steps](../client/src/ui/WorldLoading.tsx), [scene](../client/src/scene.ts), [terrain worker](../client/src/world/terrain/survey.worker.ts) |
 | Menus, HUD and maps | [ui](../client/src/ui/), [ui/map](../client/src/ui/map/) |
+| Music, ambience and effects | [Sound sheet and map audit](audio/README.md), [audio engine](../client/src/audio/), [mastering scripts](../scripts/audio/) |
 | Static menu art served at `/assets/ui/` | [client/public/assets/ui](../client/public/assets/ui/) |
 | Account and room connections | [network](../client/src/network/) |
 | Proximity voice chat | [capture and playback](../client/src/voice/), [distance and audio format](../shared/voice.ts), [room relay](../server/room.ts) |

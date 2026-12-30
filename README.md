@@ -34,6 +34,7 @@ Select **Create account** at [127.0.0.1:5173](http://127.0.0.1:5173).
 - Press **T** or tap the microphone beside **Chat** to talk or mute yourself. You start muted on every visit. You can still hear others if you deny microphone access. Switching tabs mutes your mic.
 - Each name has a crossed-out mic when muted, a white mic when unmuted and quiet, and green sound bars while speaking. The same icons appear in the player list and pause menu.
 - Everyone within 6 metres hears you at full volume. Voices fade gradually and cut off at 64 metres, even between floors. Dive underwater and your voice turns into a muffled gurgle.
+- Open **Esc** and choose **Game audio** to set music, ambience and effects separately. Muting the game leaves voice chat on. The [sound sheet](docs/audio/README.md) lists the day and night themes, boss phases and effects.
 - You can watch a full day from one spot. The server warns after 20½ minutes of inactivity and disconnects after 21 minutes. Moving, looking around or chatting keeps you connected. Holding a direction against a wall does not.
 - Open **M** and pin the nearest available car. Press **F** to drive or join a stopped car as one of three passengers. Use **W/S** to accelerate or reverse, **A/D** to steer and **B** to brake. Press **F** again to exit or request the next stop.
 - Press **F** where **Climb** appears on a building. Hold **W** to pull onto the roof, **S** to descend or **A/D** to move sideways. Press **F** again to let go.

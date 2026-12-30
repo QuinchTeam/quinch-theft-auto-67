@@ -101,6 +101,7 @@ export function createTraveler(
   const diveMotor = new Spring(15, 0.95)
   const swimStroke = new SwimStroke()
   let swimContact: SwimContact | undefined
+  let contactEvent: "step" | "climb" | "jump" | "land" | "hard" | "stroke" | undefined
   const drive = new Spring(15)
   const bank = new Spring(16)
   let descent = 0,
@@ -338,6 +339,7 @@ export function createTraveler(
       gripAcross = mix(gripAcross, across / distance, followGrip)
       gripRise = mix(gripRise, rise / distance, followGrip)
     }
+    const lastClimbPhase = climbPhase
     climbPhase = (climbPhase + distance / 1.4) % 1
     const climbCycle = Math.sin(2 * Math.PI * climbPhase)
     const climbMotion = Math.min(1, Math.hypot(climbSide, climbUp))
@@ -520,7 +522,17 @@ export function createTraveler(
     // Shorten Camie's steps at the same travel speed. Contact paths use this same clock.
     const lightStep = camie && !action ? grounded * (1 - lowered) * (1 - Math.max(guard, bowPose)) : 0
     const frequency = cadence * (1 + lightStep * (0.092 - 0.048 * pace))
+    const lastPhase = phase
     phase = (phase + dt * frequency * stride * (1 - air * 0.75) * (1 - swim)) % 1
+    // Emit only at the support handoff, on the same clock as the planted feet.
+    contactEvent = undefined
+    if (p.climbing) {
+      if ((lastClimbPhase < 0.5) !== (climbPhase < 0.5)) contactEvent = "climb"
+    } else if (launch) contactEvent = "jump"
+    else if (landed) contactEvent = descent > 12 ? "hard" : "land"
+    else if (swim < 0.2 && !p.jump && !settling && speed > 0.35 && (lastPhase < 0.5) !== (phase < 0.5)) {
+      contactEvent = "step"
+    }
     // Arrive on the leading foot, irrespective of the stride at takeoff.
     if (landed || (descent > 1 && jump < 0.8 && jump > 0)) phase = 0.5
     const gait = phase * 2 * Math.PI
@@ -927,6 +939,7 @@ export function createTraveler(
     if (stowed !== swimmingFree) changeGrip(time - dt, 0.15)
     stowed = swimmingFree
     if (swimContact && ((p.weapon && !stowed) || action || guard > 0.2)) swimContact = "glide"
+    if (swimContact && swimContact !== "glide" && !contactEvent) contactEvent = "stroke"
     const hasSword = p.weapon === 2 && !p.climbing && !stowed
     const hasBow = p.weapon === 1 && !p.climbing && !stowed
     // A strike can arrive with the equip snapshot. Give it priority.
@@ -1197,6 +1210,9 @@ export function createTraveler(
   return {
     root,
     head: rig.crown.node,
+    get contactEvent() {
+      return contactEvent
+    },
     get swimContact() {
       return swimContact
     },

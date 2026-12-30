@@ -1,6 +1,6 @@
 import type { Character } from "../../../shared/characters.js"
 
-type Setting = "character" | "stamps" | "runes" | `skin:${Character}`
+type Setting = "character" | "stamps" | "runes" | "audio" | `skin:${Character}`
 
 const key = (account: string, setting: Setting) => `quinch-theft-auto-67:${setting}:${account}`
 
