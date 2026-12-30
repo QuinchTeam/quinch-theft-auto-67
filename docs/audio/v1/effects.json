@@ -1,0 +1,418 @@
+{
+  "version": 1,
+  "pitchedAccents": {
+    "move.double": ["bamboo"],
+    "wand.draw": ["vibes"],
+    "status.kill": ["prepared", "bandurria"],
+    "status.restore": ["vibes"],
+    "status.heal": ["felt"],
+    "status.full": ["nylon"],
+    "status.buff": ["bandurria"],
+    "status.stack": ["bandurria"],
+    "status.max": ["bandurria"],
+    "status.clear": ["nylon"],
+    "status.expire": ["felt"],
+    "status.ready": ["vibes"],
+    "rune.apply": ["electric"],
+    "rune.arcane": ["vibes"],
+    "rune.behemoth": ["agung"],
+    "rune.brute": ["bass"],
+    "rune.sharpshooter": ["bandurria"],
+    "rune.jackpot": ["kulintang"],
+    "beacon.recall": ["vibes"],
+    "beacon.arrive": ["electric"],
+    "status.death": ["cello"],
+    "status.respawn": ["upright", "nylon"],
+    "maiden.guard": ["vibes"],
+    "lift.arrive": ["vibes"],
+    "exhibit.sound": ["electric"],
+    "ui.pin": ["bandurria"],
+    "ui.chat": ["felt"],
+    "ui.enter": ["bandurria"]
+  },
+  "banks": {
+    "ground": {
+      "slot": 0.9,
+      "takes": ["left heel, light", "right sole, medium", "left toe scuff, quick", "right heel, weighty"],
+      "cues": {
+        "step.grass": "One shoe compresses springy grass with a soft leafy swish",
+        "step.earth": "One compact dull footfall on a packed dirt trail, slight dry grit",
+        "step.gravel": "One sharp shifting crunch of small loose pebbles under a shoe",
+        "step.sand": "One soft sandy foot sink and grain release, very little impact",
+        "step.mud": "One shoe pressed in paddy mud and unstuck with a short wet suction"
+      }
+    },
+    "street": {
+      "slot": 0.9,
+      "takes": ["left heel, light", "right sole, medium", "left toe scuff, quick", "right heel, weighty"],
+      "cues": {
+        "step.stone": "Single hard shoe tap on uneven stone with a small dry scrape",
+        "step.road": "One rubber tread strike on coarse dusty asphalt",
+        "step.tile": "One close sneaker contact on polished interior tile with a very short squeak",
+        "step.wood": "A single footfall with a hollow wooden pier plank flex",
+        "step.roof": "One thin corrugated metal roof flex under a shoe, short tin rattle"
+      }
+    },
+    "wild": {
+      "slot": 0.9,
+      "takes": ["left heel, light", "right sole, medium", "left toe scuff, quick", "right heel, weighty"],
+      "cues": {
+        "step.shallow": "Single ankle-deep wading splash, bright droplets and wet sole contact",
+        "step.snow": "One foot compresses soft cold snow with a fine squeaking crunch",
+        "step.ice": "One shoe skids slightly on smooth hard ice with a dry rasp",
+        "step.scrap": "One footstep through crinkled plastic and light metal refuse",
+        "step.metal": "Single solid metal grating footfall with short low steel clink"
+      }
+    },
+    "body": {
+      "slot": 1.1,
+      "takes": ["nimble", "firm", "slightly heavier"],
+      "cues": {
+        "move.jump": "Knees spring, rubber shoe releases and a very short upward cloth puff",
+        "move.land": "Body weight settles in a soft low sole thump and clothing jostle",
+        "move.hard": "Heavy double sole landing, jacket buckle rattles and dies",
+        "move.crawl": "Sleeve and knee drag across ground for one short movement",
+        "move.stance": "Clothes compress with a small belt buckle tick as knees bend",
+        "move.grip": "Hands catch a gritty ledge abruptly with a dry palm slap",
+        "move.climb": "One close gloved handhold and shoe scrape up a wall",
+        "move.drop": "Fingers slip free of stone, sleeve slips down with air"
+      }
+    },
+    "water": {
+      "slot": 1.5,
+      "takes": ["small rippling", "brisk splashing", "deep cupped"],
+      "cues": {
+        "water.enter": "Body breaks the lake surface in a broad downward splash",
+        "water.stroke": "One front crawl arm stroke slaps then pulls through water",
+        "water.dive": "Waterline sweeps over the ears with a short pressure thump and bubbles",
+        "water.rise": "Quick bright upward break through the surface, water drains away",
+        "water.fin": "One underwater arm pull, low swish of water and tiny bubble trail",
+        "water.paddle": "Single wooden kayak blade enters water, pulls, lifts and drips"
+      }
+    },
+    "agility": {
+      "slot": 1.2,
+      "takes": ["tight", "broader", "light and fast"],
+      "cues": {
+        "move.double": "Air step with a tiny bamboo flute chirrup suspended in a quick updraft",
+        "move.dash": "Abrupt compressed rush of air and shoe scrape on release",
+        "sword.dash": "Fast forward air cut edged with a short steel zing",
+        "sword.airDash": "Rising air rush crossed by a downward thin blade whisk",
+        "sword.plunge": "Heavy descending blade whoosh with accelerating low wind",
+        "hit.plunge": "Wide hard stone slam with small chips scattering in a tight burst"
+      }
+    },
+    "punch": {
+      "slot": 0.8,
+      "takes": ["compact", "forceful"],
+      "cues": {
+        "punch.jab": "Quick close lead-hand fabric snap and thin air puff",
+        "punch.straight": "Direct straight fist whoosh with a taut sleeve",
+        "punch.hook": "Sideways rounded fist swish with a jacket flap",
+        "punch.uppercut": "Accelerating upward sleeve whip, ends sharply",
+        "punch.body": "Short low torso turn with a muted cloth snap",
+        "punch.overhand": "Descending overhead fist throw with a wide rush of air",
+        "hit.punch": "Glove hits a padded body, tight dull leather thock"
+      }
+    },
+    "blades": {
+      "slot": 1.3,
+      "takes": ["clean close", "weightier"],
+      "cues": {
+        "sword.cut": "Fine steel edge cuts air left to right, tapered high whisper",
+        "sword.back": "Backhand slash with quick reversed swish and hilt tick",
+        "sword.up": "High rising sword hiss with a short thin ring",
+        "sword.down": "Diagonal chopping swish with a weighted snap",
+        "sword.spin": "Blade thrust then one full quick circular singing air sweep",
+        "sword.cleave": "Two-handed heavy steel arc with a deep trailing hiss",
+        "sword.whirl": "One broad claymore revolution, heavy air displacement and low metallic ring",
+        "hit.blade": "Hard edged metal strike on armor with a muted body thud, no gore"
+      }
+    },
+    "archery": {
+      "slot": 1.2,
+      "takes": ["tight", "resonant", "swift"],
+      "cues": {
+        "bow.draw": "Short leather creak and increasing bow limb tension with a dry string pull",
+        "bow.arrow": "One taut bowstring twang with wooden limb snap and feather hiss",
+        "bow.fireArrow": "Single arrow release with a brief bright flame flare trailing the string",
+        "bow.frostArrow": "Two close unison bowstring snaps with an icy glasslike flick",
+        "bow.frostFireArrow": "Doubled string release with cold crackle and a trailing blue flame rush",
+        "hit.arrow": "Arrowhead bites with a percussive tick, shaft shivers briefly in the target",
+        "hit.wall": "Arrow shaft glances off masonry and rattles once on stone"
+      }
+    },
+    "firearms": {
+      "slot": 1.4,
+      "takes": ["dry direct", "full-bodied", "slightly distant"],
+      "cues": {
+        "gun.bullet": "Single sharp compact rifle report, mechanical action at the front and a very short low tail, no burst",
+        "gun.sniper": "Single punchy long rifle crack with a rounded low body and distant short reflection",
+        "gun.reload": "Metallic rifle bolt pulls and locks with two close clicks",
+        "gun.scope": "Rubber lens cap flick and a quiet optical switch clack",
+        "gun.zoom": "One small damped lens detent tick",
+        "hit.bullet": "Tight blunt impact of one fast round on a padded plate",
+        "hit.ricochet": "Sharp tap on stone with one short falling metallic whine"
+      }
+    },
+    "arcane": {
+      "slot": 1.6,
+      "takes": ["focused", "airy"],
+      "cues": {
+        "wand.draw": "Air gathers in a steady rising glassy vibraphone overtone then holds briefly",
+        "wand.orb": "Short soft spherical energy pop with a forward air trail",
+        "wand.beam": "Clean sustained energy lance, a firm onset and half-second resonant air tail",
+        "wand.lightning": "Short snapping electrical arc, quick double spark",
+        "wand.storm": "Wide charged surge, tearing electrical snap into a round low roll",
+        "wand.sky": "Vertical crack with a tightly controlled thunder bloom",
+        "hit.orb": "Round hollow magical burst scattering three sparkling particles",
+        "hit.beam": "Focused electrical sizzle bites and extinguishes quickly"
+      }
+    },
+    "bombs": {
+      "slot": 2.2,
+      "takes": ["tight", "deep", "bright attack"],
+      "cues": {
+        "bomb.draw": "Metal pin flexes with a little coil tension and faint rising fuse fizz",
+        "bomb.throw": "Arm swings overhand and a metal latch flips away",
+        "bomb.launch": "Small heavy metal projectile tumbling away with an air flutter",
+        "bomb.super": "Charged grenade shoots forward with a short explosive air jet",
+        "bomb.fuse": "Grenade bounces once, then a short hot sputter, no detonation",
+        "hit.bomb": "Round compact outdoor explosion, fast crack over low thud and short grit tail",
+        "hit.superBomb": "Large layered detonation followed by rolling debris, controlled low end, fast decay"
+      }
+    },
+    "vitality": {
+      "slot": 1.1,
+      "takes": ["soft and compact", "clear attack"],
+      "cues": {
+        "status.hurt": "Sudden low padded impact and brief muffling of air",
+        "status.critical": "Sharp bright split of steel over a tight muted body thump, clearly distinct from a normal hit",
+        "status.confirm": "Small close dry wooden knock for a confirmed hit",
+        "status.kill": "Two decisive low prepared piano strikes resolving into a high muted bandurria pluck",
+        "status.low": "A single pair of muffled heartbeat pulses, gentle low warning",
+        "status.shield": "Rounded glass shield flex, soft metallic rebound",
+        "status.break": "A light crystalline shield snaps into small falling fragments",
+        "status.restore": "Shield reassembles in one smooth rising vibraphone shimmer",
+        "status.heal": "Two soft felt piano notes rising with a clean water bloom",
+        "status.full": "A single warm sustained open guitar harmonic settling gently"
+      }
+    },
+    "ailments": {
+      "slot": 1.4,
+      "takes": ["restrained", "brisk"],
+      "cues": {
+        "status.buff": "Short rising bright bandurria roll, energized but rounded",
+        "status.stack": "Tiny picked string tick pushing upward, very dry",
+        "status.max": "Three tight plucks bloom into one open ringing chord of bandurria",
+        "status.slow": "Rubbery downward pitch drag like a weighted foot sticking",
+        "status.stun": "Short static pinch and two uneven muted metallic knocks",
+        "status.burn": "Sudden ignition and a brief close crackle on cloth",
+        "status.clear": "Warm outward air release, one quiet plucked harmonic, sense of relief",
+        "status.expire": "A short falling pair of muted felt key taps, no alarm",
+        "status.ready": "One tiny high vibraphone touch with a tightly damped tail"
+      }
+    },
+    "runes": {
+      "slot": 1.6,
+      "takes": ["delicate", "bright"],
+      "cues": {
+        "rune.choose": "Small engraved stone clicks into a wood socket",
+        "rune.apply": "Three fitted stone pieces slide and lock with a gentle electric piano chord",
+        "rune.roll": "A pair of dice rattling and settling on felt",
+        "rune.arcane": "Brief dry electric crackle curls into a high vibraphone touch",
+        "rune.behemoth": "Two deep stone plates sliding together, low damped gong",
+        "rune.brute": "A tightly accelerating steel rasp resolves in a plucked bass accent",
+        "rune.sharpshooter": "A light feather whistle spirals upward to a single clear string ping",
+        "rune.jackpot": "Bright sprinkling of small coins, three lightly syncopated kulintang notes, joyous but quiet"
+      }
+    },
+    "beacon": {
+      "slot": 1.9,
+      "takes": ["light", "fuller"],
+      "cues": {
+        "beacon.cast": "Opening a folding tripod, faint rising energy at the base",
+        "beacon.place": "Metal spike plants firmly, soft glassy pulse blooms above it",
+        "beacon.cancel": "Tripod folds with a brief inward air suck",
+        "beacon.hit": "Energy shield around a small metal device vibrates under a strike",
+        "beacon.lost": "Mechanical column buckles with a descending brittle electric discharge",
+        "beacon.recall": "Soft ascending spiral of vibraphone over rushing air, gathers for about a second",
+        "beacon.interrupt": "Swirling air stops with a short rejected static click",
+        "beacon.arrive": "Hollow pop of air resolving into one mellow bright key",
+        "status.death": "Low filtered air collapse and a short dark bowed cello sigh",
+        "status.respawn": "Gentle lift from a plucked bass into a clear ringing nylon guitar harmonic"
+      }
+    },
+    "ogre": {
+      "slot": 2,
+      "takes": ["low", "rough and forceful"],
+      "cues": {
+        "ogre.wake": "Huge nonverbal bison-like throat bellow with a woody chest resonance",
+        "ogre.hit": "Brief blunt beast grunt through closed jaws, low and dry",
+        "ogre.death": "Great animal rumble falling into a last exhale and heavy body settling",
+        "ogre.rage": "Intense double snort and rising animal growl behind one agung impact",
+        "ogre.step": "A massive bare foot compresses earth with loose clods scattering",
+        "ogre.smash": "A thick wooden club lifts with a rope creak and a deep warning grunt",
+        "ogre.leap": "Heavy springing legs push dirt away with an upward gust",
+        "ogre.charge": "Quick pair of snorting breaths and hooves scraping into a run",
+        "ogre.strike": "Heavy earth-shaking club crash and a short shower of dirt"
+      }
+    },
+    "maiden": {
+      "slot": 2,
+      "takes": ["close and clear", "hollow and deep"],
+      "cues": {
+        "maiden.wake": "Nonverbal ethereal water creature call made of bowed glass and a whale-like upward glide, no human voice",
+        "maiden.hit": "Sharp wet glass chirp folding down into a ripple",
+        "maiden.death": "Falling glassy whale call breaking apart into a receding wave",
+        "maiden.guard": "Resonant water dome seals with a clear vibraphone-like ring",
+        "maiden.bolt": "Three gathering water droplets pull into a crystalline tension squeak",
+        "maiden.beam": "Single straight focused glass tone rises and steadies over a watery hiss",
+        "maiden.sweep": "Round pulsating water vortex swelling in two distinct warning surges",
+        "maiden.release": "Bright pressure jet tears out in a narrow continuous spray",
+        "maiden.strike": "Water bolt hits with a percussive splash and a handful of tiny glassy reflections"
+      }
+    },
+    "cyborg": {
+      "slot": 1.6,
+      "takes": ["tight mechanical", "heavier metallic"],
+      "cues": {
+        "cyborg.wake": "A machine growls to life with a servo whine and three low self-test ticks, no speech",
+        "cyborg.hit": "Brief metal chest clang followed by short circuit crackle",
+        "cyborg.death": "Servo spins down into a shower of sparks and a steel collapse",
+        "cyborg.rage": "Sudden overload surge, fan accelerates and locking clamps snap",
+        "cyborg.barrage": "Rotary barrel spins up with a rattling belt feed",
+        "cyborg.missile": "Low radar lock pulse, launcher hatch opens with a dry pneumatic pop",
+        "cyborg.pulse": "An electrical capacitor charges in tight upward pulses",
+        "cyborg.pierce": "A high blade slides out on a mechanical rack with a thrust hiss",
+        "cyborg.spin": "Two rotating blades unfold in a circular steel whirl",
+        "cyborg.dodge": "Quick lateral jet and a soft servo catch"
+      }
+    },
+    "hazards": {
+      "slot": 1.4,
+      "takes": ["controlled", "fast"],
+      "cues": {
+        "hazard.bullet": "A single fast mechanical turret crack with a small gear click",
+        "hazard.missile": "Rocket exhaust erupts abruptly then streaks away",
+        "hazard.lock": "Two clear distinct high dry sensor pips marking the instant to dodge",
+        "hazard.shock": "Low expanding pressure thump with a crisp electric tail",
+        "hazard.bolt": "A small bright jet of water breaks away with a wet tick",
+        "hazard.fire": "Rounded forward rush of a spinning fireball with ember snaps",
+        "hazard.ember": "Short miniature flame spit with a high cinder hiss",
+        "hazard.blast": "Volatile impact of a fireball with a muted hot crack and low whoomp"
+      }
+    },
+    "phoenix": {
+      "slot": 2.1,
+      "takes": ["soaring", "fierce"],
+      "cues": {
+        "phoenix.wake": "Majestic giant raptor cry rises over one fiery wing beat",
+        "phoenix.hit": "Brief strained raptor rasp with a tiny ember burst",
+        "phoenix.death": "Large bird cry falls and disperses into ash, distant wing collapse",
+        "phoenix.revive": "Roaring flame rises into a piercing but rounded high raptor call",
+        "phoenix.flame": "Short intake and hot breath warning, three quick kindling snaps",
+        "phoenix.summon": "High twin avian whistle with a broad wing sweep, flock call",
+        "phoenix.heatwave": "Dense rushing intake and swelling deep furnace roar",
+        "phoenix.strike": "A broad ring of fire bursts outward with a descending low air thump"
+      }
+    },
+    "fledgling": {
+      "slot": 1.2,
+      "takes": ["small", "midsized", "bright"],
+      "cues": {
+        "chick.wake": "Small young falcon peep and rapid papery wing flutter",
+        "chick.flap": "Quick pair of tiny feather beats shedding a crackling ember",
+        "chick.hit": "Short startled fledgling squeak with one rustle",
+        "chick.death": "Small falling bird trill vanishing into a brief puff of ash"
+      }
+    },
+    "transit": {
+      "slot": 1.5,
+      "takes": ["near", "muted"],
+      "cues": {
+        "car.door": "Car door latch opens and closes with a solid soft cabin thump",
+        "car.start": "Ignition tick followed by a compact engine turning over",
+        "car.brake": "Short tyre scrub on tarmac with a soft brake squeal",
+        "car.crash": "Front suspension thump with a brief bumper crunch and glass rattle",
+        "car.land": "Tyres slap ground and suspension compresses then settles",
+        "car.water": "Heavy vehicle plunges into water with a muffled bubbling tail",
+        "boat.board": "Shoe boards a small fiberglass boat, rope tightens against wood",
+        "boat.wake": "Boat hull slaps a short wave, loose spray tails behind",
+        "boat.ferry": "One distant round ferry horn over a brief rush of parting water"
+      }
+    },
+    "ride": {
+      "slot": 1.5,
+      "takes": ["light", "weightier"],
+      "cues": {
+        "ride.queue": "Turnstile rotates with a close ticket punch and soft mechanical stop",
+        "ride.seat": "Padded safety bar descends and locks in two distinct clicks",
+        "ride.exit": "Buckle releases with a spring snap and opening gate swing",
+        "lift.call": "Small close plastic elevator button depresses with a single dry confirmation pip",
+        "lift.doors": "Double sliding metal doors glide briefly and settle into a rubber stop",
+        "lift.arrive": "Warm two-note vibraphone elevator chime with short decay",
+        "world.kick": "Soft rubber soccer ball struck by a shoe, tiny hollow ping",
+        "world.goal": "A ball hits taut netting with a soft fast swish and post knock"
+      }
+    },
+    "exhibits": {
+      "slot": 1.3,
+      "takes": ["small", "full"],
+      "cues": {
+        "exhibit.gallery": "Heavy polished sculpture pivots on a precise ball bearing, gentle catch",
+        "exhibit.light": "A row of soft electrical switches flickers on from left to right",
+        "exhibit.brew": "Coffee stream fills a ceramic cup and stops with a drip",
+        "exhibit.sneakers": "Rubber sole squeaks and a shoebox lid clicks shut",
+        "exhibit.books": "A stiff pop-up page flips and a folded paper form springs open",
+        "exhibit.garden": "Tightly folded leaves open in a rapid delicate rustle",
+        "exhibit.noodle": "Ceramic bowl settles onto a counter with a small liquid swish",
+        "exhibit.sound": "Short electric piano chord opens through a filter and mutes quickly"
+      }
+    },
+    "landmarks": {
+      "slot": 1.7,
+      "takes": ["quiet", "distinct"],
+      "cues": {
+        "exhibit.cat": "One playful short cat chirrup and purr",
+        "exhibit.fountain": "A bank of fountain jets sprays upward and falls back on stone",
+        "exhibit.orrery": "Layered brass gears rotate with a tiny ratchet ending",
+        "exhibit.parade": "A few miniature drone rotors briefly whirl up at a distance",
+        "exhibit.lens": "Telescope collar rotates into a soft focus click",
+        "exhibit.window": "A short airy aperture opening with two glass ticks",
+        "world.light": "Kindling catches with a bright small crackle and quick flame puff",
+        "world.extinguish": "A cup of water hisses briefly on burning wood"
+      }
+    },
+    "spots": {
+      "slot": 2.1,
+      "takes": ["distant", "nearby", "off to one side"],
+      "cues": {
+        "spot.carabao": "Low soft water buffalo grunt followed by a short nasal breath",
+        "spot.gull": "Distant seabird calls twice above open water",
+        "spot.bird": "Small tropical garden bird chirrup in a short irregular phrase",
+        "spot.rooster": "Brief far-off rooster crow with a soft tail",
+        "spot.train": "Distant elevated train wheels clack over a rail join and pass",
+        "spot.horn": "A short two-pip polite traffic horn from far down the road",
+        "spot.mill": "Slow windmill vanes pass overhead with a wood bearing creak",
+        "spot.ice": "Fine dry ice cracks in the distance with a granular fall of snow"
+      }
+    },
+    "interface": {
+      "slot": 0.8,
+      "takes": ["soft", "crisp"],
+      "cues": {
+        "ui.open": "A folded map opens with a dry paper flick",
+        "ui.close": "Paper folds back with a muffled brush",
+        "ui.tick": "One close wooden selector tick, very quiet",
+        "ui.pin": "Map pin presses into cork with a short high pluck",
+        "ui.equip": "Leather keeper slides and a metal clasp fits snugly",
+        "ui.switch": "Tiny wardrobe fabric flick with a clean wood click",
+        "ui.stamp": "A rubber passport stamp lands on paper with a soft spring return",
+        "ui.chat": "One extremely quiet rounded felt piano tap on receipt of a message",
+        "ui.warning": "Two dry low wooden taps, clear denial without a harsh buzz",
+        "ui.enter": "Gentle single bandurria harmonic and a soft cloth flutter"
+      }
+    }
+  }
+}

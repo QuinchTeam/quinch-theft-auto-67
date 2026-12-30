@@ -1,0 +1,128 @@
+{
+  "version": 1,
+  "source": "Sound generated all original recordings. Every source key refers to an entry in prompts.json.",
+  "selection": "Select the original by default. Take both halves from revised ambience, and only the named side for music. Use both ground reels.",
+  "revisions": {
+    "bed.meadow.revision": "Remove crowd-like calls from the camp, leaving songbirds by day and crickets at night.",
+    "fx.ground.revision": "Combine the firm sole attacks of the first recording with the gravel, scuff and wet sounds from the second. Rebuild the missing dirt step.",
+    "fx.gun.bullet.revision": "Clearer single reports for fast firing.",
+    "fx.bow.arrow.revision": "A shorter and more distinct bowstring release.",
+    "bed.pine.revision": "Remove the high siren-like tone.",
+    "bed.roof.revision": "Replace sustained musical tones with wind and distant traffic.",
+    "bed.bridge.revision": "Keep passing tyres and the sound of water underneath the bridge.",
+    "bed.rail.revision": "Keep rolling wheels and clatter under the elevated track.",
+    "score.bgc.garden.night.revision": "Give the night its own sparse electric piano, mallet and guitar arrangement.",
+    "score.bgc.channel.night.revision": "Replace the repeated daytime section with a half-time nighttime groove."
+  },
+  "score": "Keep the musical attacks. Taper travel endings for a rest and shorten the taper on repeating combat cues. Reduce upper frequencies and level for the lagoon at night. Play the games floor night cue at eight ninths speed and soften the upper frequencies.",
+  "ambience": "Trim the perspective change, overlap both ends with equal power and protect the encoded seam. Cut passing conversation in the park, soften two garage drips and retain ventilation. Cut the rooster at camp and lower insect levels to leave room for the fire. Trim acceleration, ignition and doors from continuous ride and vehicle sounds.",
+  "effects": "Align attacks and reserve guards at both ends. Use the loudest 50 ms for gain. Add reflections from the source to gunfire and explosions, short resonant repeats to the bow and a shorter release to draw and crawl.",
+  "layers": {
+    "step.grass": "fx.ground, plus fx.ground.revision for takes 2 and 4",
+    "step.earth": "fx.ground",
+    "step.gravel": "fx.ground and fx.ground.revision",
+    "step.mud": "fx.ground and fx.ground.revision",
+    "step.sand": "fx.ground and fx.ground.revision",
+    "water.stroke": "fx.water.stroke and fx.water.enter",
+    "water.paddle": "fx.water.paddle and fx.water.enter",
+    "bed.garage.night": "bed.garage day ventilation under the darker second half"
+  },
+  "alternates": "One-based take numbers below identify speed and gain edits of another usable take of the same cue. The performer labels in effects.json describe the request.",
+  "borrowedSlots": {
+    "step.wood": [
+      1,
+      3
+    ],
+    "step.shallow": [
+      2,
+      4
+    ],
+    "step.metal": [
+      1
+    ],
+    "move.drop": [
+      1,
+      2
+    ],
+    "water.enter": [
+      3
+    ],
+    "water.rise": [
+      3
+    ],
+    "sword.airDash": [
+      2
+    ],
+    "sword.cut": [
+      2
+    ],
+    "sword.cleave": [
+      2
+    ],
+    "sword.whirl": [
+      2
+    ],
+    "bow.arrow": [
+      2
+    ],
+    "bow.frostFireArrow": [
+      2
+    ],
+    "hit.bullet": [
+      2
+    ],
+    "wand.draw": [
+      2
+    ],
+    "wand.sky": [
+      2
+    ],
+    "hit.orb": [
+      2
+    ],
+    "status.restore": [
+      2
+    ],
+    "status.full": [
+      2
+    ],
+    "status.clear": [
+      2
+    ],
+    "maiden.guard": [
+      2
+    ],
+    "maiden.beam": [
+      2
+    ],
+    "cyborg.death": [
+      2
+    ],
+    "phoenix.wake": [
+      2
+    ],
+    "phoenix.death": [
+      2
+    ],
+    "chick.death": [
+      1
+    ],
+    "exhibit.brew": [
+      2
+    ],
+    "exhibit.lens": [
+      2
+    ],
+    "spot.gull": [
+      2,
+      3
+    ],
+    "spot.rooster": [
+      1,
+      3
+    ],
+    "ui.equip": [
+      2
+    ]
+  }
+}

@@ -1,0 +1,1601 @@
+{
+  "summary": {
+    "version": 1,
+    "files": 227,
+    "takes": 513,
+    "bytes": 92177067,
+    "seconds": 6409.35,
+    "maxTruePeak": -3.13
+  },
+  "files": {
+    "bed.arcade.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.51,
+      "dBTP": -6.26,
+      "sha256": "538467c1e3eb40d983ce897af34fa63ebae435ec48c5d2826f458f1e296e37d2"
+    },
+    "bed.arcade.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -6.74,
+      "sha256": "52a8ed165e190786f548d8945e64bdb513bac9e47f67feb9712acd602e6abf7c"
+    },
+    "bed.bridge.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.54,
+      "dBTP": -6.53,
+      "sha256": "8cf5cf3392e9d58c224177114349e888b2c5241f231aa96b337c7ffb47d017f9"
+    },
+    "bed.bridge.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.59,
+      "dBTP": -5.37,
+      "sha256": "4f1bb9816052e26ba293d63971232c4c4d954afe14a20720c66a8f7086c57459"
+    },
+    "bed.cafe.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.39,
+      "dBTP": -13.42,
+      "sha256": "e9b778ab1791ffed110dbd1a497656e10616b09c8a715aae4c59d50fbc3db97e"
+    },
+    "bed.cafe.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -27.67,
+      "dBTP": -5.91,
+      "sha256": "9800fe67e5665bb94d38cf8d90fc898157ed8ff8d2b934f3c7dd420e3cb35701"
+    },
+    "bed.cave.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -12.51,
+      "sha256": "332ff4a7d0a3661daefd5aadd61f7ea713f4e4b495a905fbdabe9ec737bd5813"
+    },
+    "bed.cave.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.45,
+      "dBTP": -11.16,
+      "sha256": "745d06e4a0b49571bae60deac7599a6f812a33e7438b1c770098092cd89e9f1e"
+    },
+    "bed.chapel.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.47,
+      "dBTP": -11.44,
+      "sha256": "3113f2508080ca2b17a3b84129295552256dd816b66d91d737fd5b28233763b8"
+    },
+    "bed.chapel.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.46,
+      "dBTP": -11.94,
+      "sha256": "54568168bd2df42b283880e02851a350281d6f645e90de3b49080807c54ac758"
+    },
+    "bed.city.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -25.81,
+      "dBTP": -5.37,
+      "sha256": "2029700fda9078aa8d89c4b1ba1542e28657c3cf4b9b6fd3220641fc88fba195"
+    },
+    "bed.city.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.66,
+      "dBTP": -6.57,
+      "sha256": "b90f00c2b7e444877526b679257801086e3bcf2b5b37ab4b4012dda1f24e2eb2"
+    },
+    "bed.fair.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -7.65,
+      "sha256": "4d07e4bcb7de78572bad1f9e1b7105e938082de4ceb92da0958acbe75b59782a"
+    },
+    "bed.fair.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.4,
+      "dBTP": -5.63,
+      "sha256": "605d1eb97ace4cba70f07e1e91fa9ac441c752e68395ee1fe3d46d4647c14dce"
+    },
+    "bed.falls.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.04,
+      "dBTP": -7.63,
+      "sha256": "3c8939779efeabfac6828d70bd2aa7a8493dfa2be82e24b16b04f54058417790"
+    },
+    "bed.falls.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.34,
+      "dBTP": -12.63,
+      "sha256": "65cc3910336d1cd6e29646255ec4231c5d956d2ee2c8d668d474f79e506a966d"
+    },
+    "bed.garage.day": {
+      "seconds": 20.9,
+      "bytes": 251900,
+      "lufs": -24.37,
+      "dBTP": -8.77,
+      "sha256": "36340cba093d312cb0a12e9e231da5acc7eb1cb3130bd21d0b2a1308bad737d6"
+    },
+    "bed.garage.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.34,
+      "dBTP": -9.12,
+      "sha256": "4f8876ba95e697fce71a4b87cf4dfe233644652ac2426f901387d55f07143ceb"
+    },
+    "bed.grove.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.08,
+      "dBTP": -5.6,
+      "sha256": "41119c8720f7e056535d178df79524190ae1f18205cffe8fc4b6f102be44cb53"
+    },
+    "bed.grove.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.16,
+      "dBTP": -9.17,
+      "sha256": "f98087984964474377bc9a5ac8fbcb624bcf3d94cd8aa719b246ae58f362eb7a"
+    },
+    "bed.harbor.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -25.25,
+      "dBTP": -4.39,
+      "sha256": "96a6a2f09c967548b8f08574df9f83b532f936cb4d7c9365e9a212b541480f67"
+    },
+    "bed.harbor.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.72,
+      "dBTP": -5.55,
+      "sha256": "dd2cdd6574bab283ac72132c1e59060ca6547eb69bcb6b79fd84b7cb77a4f16e"
+    },
+    "bed.haul.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -5.97,
+      "sha256": "fd1c855ab15bb9cc47b9a7f96f5e4225aa58ffd17ebcb84b76df5314e6d87254"
+    },
+    "bed.haul.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -9.34,
+      "sha256": "a291c2b6e9a56732a9b8b589b3922533024a99795e1b039c1bccd2d82a1dd9bd"
+    },
+    "bed.lagoon.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.4,
+      "dBTP": -6.78,
+      "sha256": "22a2de802a2d6e2b55c30c8da50fcb487eeb8fa4299211b99092b7659d5e2dbf"
+    },
+    "bed.lagoon.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.57,
+      "dBTP": -7.0,
+      "sha256": "4fafb65128137029c5c82de1aec78171dd7524f90ac458d28ec72fb3e7635bf3"
+    },
+    "bed.lake.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -25.25,
+      "dBTP": -5.44,
+      "sha256": "e6e2154bb8b88fa6015a60090c914e65a7af1f7c704a41b1dfb230ab399a2580"
+    },
+    "bed.lake.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -25.12,
+      "dBTP": -5.53,
+      "sha256": "c072b7238ec0138ae1ea6e85319a39545df34f9b66905bc443fa037d6e2c8902"
+    },
+    "bed.lobby.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.41,
+      "dBTP": -8.85,
+      "sha256": "d45deecb43c712038597a32b0c230f1eda598673a47362769136824af0ecb510"
+    },
+    "bed.lobby.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.38,
+      "dBTP": -6.24,
+      "sha256": "fac86a0a9fbcd36f221bd67919a734b29b7704f15864a65997ba85ec41ee3692"
+    },
+    "bed.mall.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.39,
+      "dBTP": -8.0,
+      "sha256": "4ee62e70f6b0f07b87f80fb556fdeab359cdd7245f32d3d2a66c1638a085dc9b"
+    },
+    "bed.mall.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.59,
+      "dBTP": -6.25,
+      "sha256": "2592db6c8624f9c57c9cf419cd5051852c433d6a22a83c7c78fe6acee7907aaf"
+    },
+    "bed.market.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.38,
+      "dBTP": -10.48,
+      "sha256": "db5637ceb718d548bbbcf85fe65dda3f5b68a32e9e72ee0f5c88eedcb9e7a002"
+    },
+    "bed.market.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.38,
+      "dBTP": -9.8,
+      "sha256": "5c7d3c3bfb24ec9b07e511a49761b6c851c92a3c960e4103896e4e7fa05fc2e3"
+    },
+    "bed.meadow.day": {
+      "seconds": 11.7,
+      "bytes": 141308,
+      "lufs": -27.81,
+      "dBTP": -15.98,
+      "sha256": "7b3a86b942b440ffe009432dffd4ca06660a084cc2cc7d9065ccbf6cffe15590"
+    },
+    "bed.meadow.night": {
+      "seconds": 18.8,
+      "bytes": 226844,
+      "lufs": -28.35,
+      "dBTP": -13.9,
+      "sha256": "24df16c9f36a94b45eca9f4d61729326382414cbf8053c5833ade9c8796a2842"
+    },
+    "bed.paddy.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.05,
+      "dBTP": -4.17,
+      "sha256": "9360b5e62cd462ad9fe354b0386116b53590a455cd77f3e7c5e3d21c9b6f8ad3"
+    },
+    "bed.paddy.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.86,
+      "dBTP": -7.03,
+      "sha256": "a0fb85cb837cc79959e41ca93dc34daeac116fc7cbf4a8cf8bf4b8af8680c839"
+    },
+    "bed.park.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.45,
+      "dBTP": -11.65,
+      "sha256": "3c24729e3d0291b93cb1c808242c1ec24640ec3166899ef110f2236351dd527b"
+    },
+    "bed.park.night": {
+      "seconds": 12.9,
+      "bytes": 155996,
+      "lufs": -24.43,
+      "dBTP": -12.86,
+      "sha256": "c1b57e3f86dc68bdd0d24bbeaa4349520b4b87c9247f56a3575965d5e0d64da5"
+    },
+    "bed.pine.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.3,
+      "dBTP": -13.87,
+      "sha256": "10c9d340460cbd6dd5627a9121b9901b04f01d7f180b208511c239e4dca696b9"
+    },
+    "bed.pine.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.3,
+      "dBTP": -14.16,
+      "sha256": "a8e41bc8eb4102b45d7cb0258970aeaaddcc6c949307e406c38fdc11c0d8217e"
+    },
+    "bed.rail.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.41,
+      "dBTP": -6.92,
+      "sha256": "b8345c791e99d88f101a187b9d1388cfcbf1fcb8a667261043f4fd09c2f0420a"
+    },
+    "bed.rail.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -8.31,
+      "sha256": "38594bc2f4a6dac1cbc1368b0a0da3b1ca4ab4b464dd180e545b3f947d99216e"
+    },
+    "bed.ridge.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.41,
+      "dBTP": -11.92,
+      "sha256": "fe6eb224a2e85cf2e1c27c6ce1e128a1ef594b7b5c8ebb37adc07c6a8f3bf444"
+    },
+    "bed.ridge.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -10.78,
+      "sha256": "2946731098b786f2841ca348afa62b8775c0a9e7bd851890cdddc708877c26a2"
+    },
+    "bed.river.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.04,
+      "dBTP": -7.53,
+      "sha256": "02cabe25a9db6e96080914a80030ae4502732bde41c58cfd0b1a90f1ea44324c"
+    },
+    "bed.river.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.42,
+      "dBTP": -12.91,
+      "sha256": "8c7227f2431b6609932c5da4e3117e9f5585f32fa654dcd4b4d98ebf4ae37747"
+    },
+    "bed.road.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.39,
+      "dBTP": -8.12,
+      "sha256": "2dc8e611b393a28e95ed851dba6376d7643efdc67708c244923a453a51aa8088"
+    },
+    "bed.road.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.42,
+      "dBTP": -7.59,
+      "sha256": "f449737e4cf00de697f064d3a7b27e7413dfd94ba792835a7e452db1621ea6cf"
+    },
+    "bed.roof.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -12.61,
+      "sha256": "e5633a77e576d3c821ee4cd2e9102fe48199c4f425d039d49250cf658340acec"
+    },
+    "bed.roof.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -12.67,
+      "sha256": "12da81a60fc623fb1de102e43f6dc7c3d613e1fb345a8f7954ce1b34688aa60d"
+    },
+    "bed.sea.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.96,
+      "dBTP": -6.08,
+      "sha256": "8310f57826f5e7fec4a0371485ff256b95ff7e324959eb3bd1501dd44115dd94"
+    },
+    "bed.sea.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -25.04,
+      "dBTP": -6.01,
+      "sha256": "8ea3b5852c3b29faad5334deaebe61a6da5cedd1e7823bbf10634e7254b69fcd"
+    },
+    "bed.sewer.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.34,
+      "dBTP": -6.3,
+      "sha256": "454104c6c7a05d7c431c72b465f5439fb99da227b66ad1ca4903d449bb1e58b2"
+    },
+    "bed.sewer.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -7.79,
+      "sha256": "28df5cf6c895bf43db53aa21b7759c0bf2143562c8ba5e3509a2272e56c12528"
+    },
+    "bed.spring.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -26.17,
+      "dBTP": -3.42,
+      "sha256": "9c0fabb6da0fb5cd143793c35c26146b5d1122922151bc76684725bec810ddde"
+    },
+    "bed.spring.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.11,
+      "dBTP": -10.49,
+      "sha256": "7e43801ae3bad5be5dc5538f83ae16ca29b13565101f298851bec4e968f6ff91"
+    },
+    "bed.street.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -9.21,
+      "sha256": "47b5078c0326bd0fa66adab1fa0ae832fd01dde1bf2d6d180b84ce75d00450f8"
+    },
+    "bed.street.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.76,
+      "dBTP": -7.45,
+      "sha256": "3bfbb45a08cbe5265db36fe5983611a589c284358a611df502fc96dba808404c"
+    },
+    "bed.summit.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.65,
+      "dBTP": -6.86,
+      "sha256": "6635ad6d8f2d5beae2b0542e238e608963df3ebe79543227b013cd45a03c0931"
+    },
+    "bed.summit.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.47,
+      "dBTP": -8.58,
+      "sha256": "f74d95171d6f3d465828a8b4f221d9b0051624ef33e3b75edccc42c3b61ac7e3"
+    },
+    "bed.surf.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -23.93,
+      "dBTP": -6.69,
+      "sha256": "265c35e4817b7b9596ff156bc190f075f4911f1c4c51a54e4f6d6c6b53ed1ee3"
+    },
+    "bed.surf.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.28,
+      "dBTP": -6.51,
+      "sha256": "dd7ffa57bd238778e967b0560ae3348b5f6ec2bd6c3651723711f63a13293139"
+    },
+    "bed.village.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.56,
+      "dBTP": -7.5,
+      "sha256": "a1ff43ca16c2ea0b572b8709b4a0d51d5d38f22afa4abe5cccff82e288c1e2b2"
+    },
+    "bed.village.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.79,
+      "dBTP": -7.39,
+      "sha256": "f31c36531beb3dda936e846b3d48ecf05acda99f0643b70687c7214398d6360c"
+    },
+    "bed.works.day": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.43,
+      "dBTP": -5.81,
+      "sha256": "143979f8590d85b55eb0280fe0388ddec973e4a7acf9df2769bbdc5d453ea97c"
+    },
+    "bed.works.night": {
+      "seconds": 21.9,
+      "bytes": 263996,
+      "lufs": -24.72,
+      "dBTP": -5.82,
+      "sha256": "a0a25b5917cf9d51e139130a8463f75bc0032fef9da78db11c33ff24946ffd60"
+    },
+    "boss.cyborg.first": {
+      "seconds": 37.5,
+      "bytes": 601068,
+      "lufs": -20.98,
+      "dBTP": -6.87,
+      "sha256": "70ce16f6bc980bb0d92d760dd3cae2dc941a06ae61949ae7d1fdcced1ac7a5dd"
+    },
+    "boss.cyborg.second": {
+      "seconds": 37.5,
+      "bytes": 601068,
+      "lufs": -20.45,
+      "dBTP": -7.21,
+      "sha256": "d4eb50f750027acc71ac665facf0cebcf1223d1d1b2b9583cca741459ee9fd6c"
+    },
+    "boss.maiden.first": {
+      "seconds": 50.0,
+      "bytes": 801270,
+      "lufs": -20.45,
+      "dBTP": -6.09,
+      "sha256": "348f7671a088980c7dc91b0916c6d4d4af6ee69f1eff44a8398951d3ff154956"
+    },
+    "boss.maiden.second": {
+      "seconds": 50.0,
+      "bytes": 801270,
+      "lufs": -20.45,
+      "dBTP": -6.21,
+      "sha256": "640082c17990cf2284617978a05b71cb61f3fa7ccad0529b2e42e68f072a5910"
+    },
+    "boss.ogre.first": {
+      "seconds": 42.9,
+      "bytes": 687585,
+      "lufs": -20.94,
+      "dBTP": -7.43,
+      "sha256": "1e08c282d9450bfa8fb4d3517eca9913affc77b8d9c5c6c55bd14474c138956a"
+    },
+    "boss.ogre.second": {
+      "seconds": 42.9,
+      "bytes": 687585,
+      "lufs": -21.17,
+      "dBTP": -7.42,
+      "sha256": "035a59031a818820612f5ef83a2a20a0d53dd976ede6b4c0e43fa8eb3857d6aa"
+    },
+    "boss.phoenix.first": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.44,
+      "dBTP": -8.5,
+      "sha256": "bc6c321bfa6eee27ffd3807981e610fba9e72ad9524755c032e9c7ec1848b0bd"
+    },
+    "boss.phoenix.second": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.43,
+      "dBTP": -8.83,
+      "sha256": "6e813b5507976a296fdd593160b463da0acdbc6959aa514e2681fdfe2531e1ec"
+    },
+    "fx.agility": {
+      "seconds": 21.6,
+      "bytes": 216764,
+      "lufs": -22.83,
+      "dBTP": -5.01,
+      "sha256": "8c618783061ea91f1422f5d9d649fc0bbb9d0f2a1229e6d87857a4ef626971cf"
+    },
+    "fx.ailments": {
+      "seconds": 25.2,
+      "bytes": 252764,
+      "lufs": -24.58,
+      "dBTP": -4.34,
+      "sha256": "308fe28a53ba8e298de8359d284b291f5113be3f576634ca695dabaa6d82181d"
+    },
+    "fx.arcane": {
+      "seconds": 25.6,
+      "bytes": 257084,
+      "lufs": -23.02,
+      "dBTP": -4.7,
+      "sha256": "c396d98783aaf48280af45cad1c52f00c01ad1660975e8e272d03a73b6170bb1"
+    },
+    "fx.archery": {
+      "seconds": 25.2,
+      "bytes": 252764,
+      "lufs": -25.47,
+      "dBTP": -4.93,
+      "sha256": "211b820bcd3e8b2b13dd38ccfe932895f1566a76b15e154a2b7d34ed09bdf699"
+    },
+    "fx.beacon": {
+      "seconds": 38.0,
+      "bytes": 380924,
+      "lufs": -23.64,
+      "dBTP": -4.32,
+      "sha256": "0fca2b7c171fa776817e2b5d544a7ac8d1495614ec9c16f69e7f323493547d40"
+    },
+    "fx.blades": {
+      "seconds": 20.8,
+      "bytes": 208844,
+      "lufs": -23.63,
+      "dBTP": -5.0,
+      "sha256": "8bd10e0a327c096fa8a0c440bce24e3ee62820ed74969b0d987b62a0c0369ca3"
+    },
+    "fx.body": {
+      "seconds": 26.4,
+      "bytes": 265004,
+      "lufs": -26.69,
+      "dBTP": -5.34,
+      "sha256": "1088364129ba90ab41533de4b464c18427c7741699038c0716442dbb8bb94002"
+    },
+    "fx.bombs": {
+      "seconds": 46.2,
+      "bytes": 463004,
+      "lufs": -26.2,
+      "dBTP": -4.29,
+      "sha256": "322641b5bf976e11c285fbd0ca9b7765690a7f62ba9b01b14803151a8ec07c72"
+    },
+    "fx.cyborg": {
+      "seconds": 32.0,
+      "bytes": 320804,
+      "lufs": -23.25,
+      "dBTP": -5.05,
+      "sha256": "448bac7e6f5e66a939691f5ad7803f2b1e40352d4585c4eeaeac0adc612b102e"
+    },
+    "fx.exhibits": {
+      "seconds": 20.8,
+      "bytes": 208844,
+      "lufs": -25.25,
+      "dBTP": -4.31,
+      "sha256": "c2e232d5b90414c8095cea8155425ab5763c587bb450dcfc838eafa473ae2449"
+    },
+    "fx.firearms": {
+      "seconds": 29.4,
+      "bytes": 294884,
+      "lufs": -26.5,
+      "dBTP": -4.13,
+      "sha256": "41d9c7f91228fa66aa95a7a0f78a8f7bd62d6e1753fac38cefbb1cdb8203184d"
+    },
+    "fx.fledgling": {
+      "seconds": 14.4,
+      "bytes": 144764,
+      "lufs": -23.38,
+      "dBTP": -4.0,
+      "sha256": "af4743f069215582191083be96c210bc85c2595fd5f52781b9cd33632a0d2807"
+    },
+    "fx.ground": {
+      "seconds": 18.0,
+      "bytes": 180764,
+      "lufs": -27.35,
+      "dBTP": -5.7,
+      "sha256": "d0e7930872957fadc5c71e7b8cc94051425401b0c68634bf5d5449470f105ee2"
+    },
+    "fx.hazards": {
+      "seconds": 22.4,
+      "bytes": 225044,
+      "lufs": -24.53,
+      "dBTP": -4.35,
+      "sha256": "d1509d7c98e6bfdd5a84cab5e35c649e2ed3a218db04a0f553211d802865a390"
+    },
+    "fx.interface": {
+      "seconds": 16.0,
+      "bytes": 160964,
+      "lufs": -26.13,
+      "dBTP": -5.04,
+      "sha256": "11b0c33935af6e8393f648ba0aa00cdfa1340d9ac97a3ed5da8c29ad2cf7078a"
+    },
+    "fx.landmarks": {
+      "seconds": 27.2,
+      "bytes": 272924,
+      "lufs": -23.17,
+      "dBTP": -4.48,
+      "sha256": "40066d546ba54b80a61c9315c26be42eed916f6c409761fff9452c910573be00"
+    },
+    "fx.maiden": {
+      "seconds": 36.0,
+      "bytes": 360764,
+      "lufs": -22.82,
+      "dBTP": -5.46,
+      "sha256": "048dd8cad5e350b71059912ba5bae6cd37c43fd4a692db3d3c5d56d4c8001f5e"
+    },
+    "fx.ogre": {
+      "seconds": 36.0,
+      "bytes": 360764,
+      "lufs": -25.67,
+      "dBTP": -5.82,
+      "sha256": "2b1ee5b5a899f699440f671cb87d71a5e75327a5f1e17f9669523b6d8814b903"
+    },
+    "fx.phoenix": {
+      "seconds": 33.6,
+      "bytes": 337004,
+      "lufs": -21.8,
+      "dBTP": -5.64,
+      "sha256": "8abe5dce410a8185825f1c54339cc45f2b5445b8dde5249a7d2a4c5e68e95a49"
+    },
+    "fx.punch": {
+      "seconds": 11.2,
+      "bytes": 113084,
+      "lufs": -25.56,
+      "dBTP": -5.49,
+      "sha256": "b0bfb50cfa2325b4ee3bbe261b3ee1ccec6ab8da592688261212a9173f9ba483"
+    },
+    "fx.ride": {
+      "seconds": 24.0,
+      "bytes": 240884,
+      "lufs": -24.71,
+      "dBTP": -4.78,
+      "sha256": "e9be9142f61cf0ef7be206766956871d96728ceac9997d83126d5fa8e18fafd1"
+    },
+    "fx.runes": {
+      "seconds": 25.6,
+      "bytes": 257084,
+      "lufs": -23.88,
+      "dBTP": -4.71,
+      "sha256": "5408155b902ac70fd0060dd43a85a0311921470d13bbda2b40ed81941c163fce"
+    },
+    "fx.spots": {
+      "seconds": 50.4,
+      "bytes": 504764,
+      "lufs": -23.56,
+      "dBTP": -4.84,
+      "sha256": "a21050ee4e15fc370c51671bb93e3d69072ac4486d5b4c705b7a14ac2b420e66"
+    },
+    "fx.street": {
+      "seconds": 18.0,
+      "bytes": 180764,
+      "lufs": -27.19,
+      "dBTP": -5.44,
+      "sha256": "d44d7fcadb52b23d5f50d3f284b8ad80931d5a2733ab160e4abb69b9b903b8c9"
+    },
+    "fx.transit": {
+      "seconds": 27.0,
+      "bytes": 270764,
+      "lufs": -24.06,
+      "dBTP": -4.49,
+      "sha256": "c44c6fde31c64adb9c7bc088faa173b446fada909427626026962710a170db44"
+    },
+    "fx.vitality": {
+      "seconds": 22.0,
+      "bytes": 221084,
+      "lufs": -23.48,
+      "dBTP": -3.13,
+      "sha256": "3e87d43ae59c5f9ffc30a8fd08abdb18950e7da4f24dc147de82831878a3a17c"
+    },
+    "fx.water": {
+      "seconds": 27.0,
+      "bytes": 270764,
+      "lufs": -26.13,
+      "dBTP": -3.67,
+      "sha256": "bb477c4f3f5f07da92b91b9c602ff26bb8ea414b6e4d38c0f24590139871000e"
+    },
+    "fx.wild": {
+      "seconds": 18.0,
+      "bytes": 180764,
+      "lufs": -26.28,
+      "dBTP": -4.62,
+      "sha256": "455e220bde7d5f72a74d7e8ae1d0bb68c1079bba0585cea9d064b2403c3a1f8a"
+    },
+    "loop.carousel": {
+      "seconds": 7.66,
+      "bytes": 92924,
+      "lufs": -24.69,
+      "dBTP": -5.93,
+      "sha256": "601aae3d6dc7b4182ea55c26213da5f43f853e608c86e5149f9bebf8182d92bd"
+    },
+    "loop.coaster": {
+      "seconds": 5.26,
+      "bytes": 64412,
+      "lufs": -24.41,
+      "dBTP": -9.45,
+      "sha256": "2e2573c6ada23e4e1d7f8e643ce8fbd764ab80220a471d3bc2f27f889412a403"
+    },
+    "loop.engine": {
+      "seconds": 2.19,
+      "bytes": 27260,
+      "lufs": -24.45,
+      "dBTP": -16.0,
+      "sha256": "6c4500aeb1cd6ea4028a5c21f2b2dd74d766db84757446055045efdab7525b6b"
+    },
+    "loop.eye": {
+      "seconds": 7.66,
+      "bytes": 92924,
+      "lufs": -24.43,
+      "dBTP": -12.07,
+      "sha256": "2973e6f294d6d4c4737032bef84ba98b92acdb513372a5fc0dad86bf9a04eaa6"
+    },
+    "loop.fire": {
+      "seconds": 11.66,
+      "bytes": 140876,
+      "lufs": -26.68,
+      "dBTP": -3.16,
+      "sha256": "ed4a85aa0bd267858a88c4c1c4cf6cace27bccb7475c630bc51e1fb41bab649c"
+    },
+    "loop.flyers": {
+      "seconds": 4.51,
+      "bytes": 55340,
+      "lufs": -24.39,
+      "dBTP": -6.73,
+      "sha256": "46eb0a26d677b89fdea34bea885cf3cf5fffff6a9db9b1547bafdb783aaf83c1"
+    },
+    "loop.lift": {
+      "seconds": 4.56,
+      "bytes": 55772,
+      "lufs": -24.43,
+      "dBTP": -14.56,
+      "sha256": "87b83042fb19a2c33c99e266dda1242b1b1fc99208657e7ea94e55d9cc93f90c"
+    },
+    "loop.propeller": {
+      "seconds": 6.51,
+      "bytes": 79100,
+      "lufs": -24.43,
+      "dBTP": -11.64,
+      "sha256": "f6c1082bfafb5a7ed1d8d2c8257cb3a2c664312a219b4cef8abcdf76459bc7c4"
+    },
+    "loop.ship": {
+      "seconds": 6.51,
+      "bytes": 79100,
+      "lufs": -24.38,
+      "dBTP": -11.17,
+      "sha256": "2cf2ed51a61103e7ac70b8e704fbbcd58f7f6d09ece8e80543176d354d9158b4"
+    },
+    "loop.stream": {
+      "seconds": 11.66,
+      "bytes": 140876,
+      "lufs": -26.09,
+      "dBTP": -3.75,
+      "sha256": "4a7d69a0630fe9955a5b5bb793c4c0fb72bc6d22c508483680fcb4af6358f9ba"
+    },
+    "loop.submerged": {
+      "seconds": 14.66,
+      "bytes": 177164,
+      "lufs": -25.61,
+      "dBTP": -5.2,
+      "sha256": "3b4f59f9203ac5f762fc45f7c23241013e0fb792b6ad2d5e6a79ebebd8f1c42c"
+    },
+    "score.baguio.bazaar.day": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.45,
+      "dBTP": -6.49,
+      "sha256": "d7b0aff878d8b7883242291ee802c6339b6c19078e1e6b851acd07303c7f434b"
+    },
+    "score.baguio.bazaar.night": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.46,
+      "dBTP": -6.59,
+      "sha256": "d387e0f049656548418cb97178e11c4ced4c2d9d9f81a65d93321ee9a156aa7a"
+    },
+    "score.baguio.bell.day": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -21.13,
+      "dBTP": -5.78,
+      "sha256": "82a0326c2deb0e8baf20082652df41e2d276c8b5521e513a78328af85d5e4282"
+    },
+    "score.baguio.bell.night": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.91,
+      "dBTP": -6.41,
+      "sha256": "723b52453949f9a0d424812927c676cd15529fb3e5bd0e9e5524747391b88fd7"
+    },
+    "score.baguio.climb.day": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.44,
+      "dBTP": -9.08,
+      "sha256": "9506edf4c9b5db6c59196f8c7a77b58bcb66685fbc7dbf017ec2c0bce9cd99de"
+    },
+    "score.baguio.climb.night": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.45,
+      "dBTP": -6.56,
+      "sha256": "be81bc59001a8b685abb296c1835d6206f59125a50777dcd21b5f239bc6f61f1"
+    },
+    "score.baguio.lake.day": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.45,
+      "dBTP": -7.55,
+      "sha256": "803f81deba1ebdac9e8f91f399f70909b633d0669f0b911ceeaacf50b3f2d4e5"
+    },
+    "score.baguio.lake.night": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.43,
+      "dBTP": -7.94,
+      "sha256": "a6308247b7a5f6d8c45441a4fbb92da3e72d50e14ab211e9d27cfdad252bc103"
+    },
+    "score.baguio.landing.day": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.45,
+      "dBTP": -9.4,
+      "sha256": "e5217112edf9ef1570e47cec1019b9534d9e32eb48a462230281bebffbbd812f"
+    },
+    "score.baguio.landing.night": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.9,
+      "dBTP": -6.94,
+      "sha256": "79170dab8297b73c2a3275c953ae75178ec3a4b85ee232732faf2dca03973d3a"
+    },
+    "score.baguio.pines.day": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.44,
+      "dBTP": -6.29,
+      "sha256": "72c6ae95bbb8ee8475c859c8cbdd5145887bf91ae1cf945d7c32f736b87d878e"
+    },
+    "score.baguio.pines.night": {
+      "seconds": 37.9,
+      "bytes": 607337,
+      "lufs": -20.69,
+      "dBTP": -5.41,
+      "sha256": "838fba3482451aec1c3edcd5e141073ea4676140237fabd509389a88f3952316"
+    },
+    "score.baguio.town.day": {
+      "seconds": 50.5,
+      "bytes": 809212,
+      "lufs": -20.84,
+      "dBTP": -6.86,
+      "sha256": "dd1e780448b58a86321578151803c3e260edbbe116eecbb681a40d265d15e6a6"
+    },
+    "score.baguio.town.night": {
+      "seconds": 50.5,
+      "bytes": 809212,
+      "lufs": -20.44,
+      "dBTP": -5.49,
+      "sha256": "4c0c53ea7cb35a11bd4f98c34564337ef5a6d4b371216f940c8d18a4f4456718"
+    },
+    "score.battle.duel.day": {
+      "seconds": 32.0,
+      "bytes": 512878,
+      "lufs": -20.44,
+      "dBTP": -6.3,
+      "sha256": "56a69dec8a959189f198bddd8a50d18e981d4daf52928ad01b9cac1ceb2dcf89"
+    },
+    "score.battle.duel.night": {
+      "seconds": 32.0,
+      "bytes": 512878,
+      "lufs": -20.78,
+      "dBTP": -6.77,
+      "sha256": "c099435006c9d680704fe497171a81cb9895c6749edf41fbca2b092f579d55d7"
+    },
+    "score.bay.cinema.day": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.68,
+      "dBTP": -7.53,
+      "sha256": "5a430ad5530445382e9b3c5a086d6499f0e9babccdea7b91ee4b5b1bbc264a94"
+    },
+    "score.bay.cinema.night": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.45,
+      "dBTP": -9.31,
+      "sha256": "37cf5f2fca1e47101640fe19e8ec86b67c7c8b2b56feb99160d3bd65afefa586"
+    },
+    "score.bay.games.day": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.45,
+      "dBTP": -7.7,
+      "sha256": "ad5b9ea9b6087d7e69ebefd5b5e7680fc26a4ec29108b04e486ea3dd50f92e45"
+    },
+    "score.bay.games.night": {
+      "seconds": 28.913,
+      "bytes": 463559,
+      "lufs": -20.45,
+      "dBTP": -6.38,
+      "sha256": "f2f1a5e6bc8a44e3ecb8da868399a7e1101e73c75a6967e6b7edd1394f73cfc9"
+    },
+    "score.bay.hall.day": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -21.25,
+      "dBTP": -5.64,
+      "sha256": "cf81f532087767396f2916a7ef69ff4d2ad2ba949ea0f8d0d1e338381501e9e0"
+    },
+    "score.bay.hall.night": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -20.44,
+      "dBTP": -7.4,
+      "sha256": "fdcc00133782264236a0820ace87c62a3cc746e1485bf1a622f6edb59a4f645f"
+    },
+    "score.bay.lower.day": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.44,
+      "dBTP": -5.88,
+      "sha256": "4caabefd81643cd2d4f40aa89f9991707b4015835b2edb43267f3f230f856e24"
+    },
+    "score.bay.lower.night": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.45,
+      "dBTP": -8.3,
+      "sha256": "f130ab7223b11be7f1c4ca2d2691b113bc62144a73c2551c2342a7b9fbe9e779"
+    },
+    "score.bay.rides.day": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.44,
+      "dBTP": -7.83,
+      "sha256": "bd2528d21b550c9278d59ae71bd291ca18240702353802f4901272f07ee945df"
+    },
+    "score.bay.rides.night": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.45,
+      "dBTP": -8.22,
+      "sha256": "c5f8dc0e2ad4dd27588c181608798080c64ccc777b988b96df36c70664e0b3d2"
+    },
+    "score.bay.seaside.day": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.96,
+      "dBTP": -6.68,
+      "sha256": "e19c25b983c890eed42f90930d13226a0f7816d1cdac83e558c7c39d88f2f680"
+    },
+    "score.bay.seaside.night": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.81,
+      "dBTP": -6.13,
+      "sha256": "0b8fe6b28e3c5c18689b63457dad036ca0791165dfaed7c3e85a88eb98eb9e59"
+    },
+    "score.bay.sky.day": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -21.14,
+      "dBTP": -5.61,
+      "sha256": "411bf74fa8d4d8d0152d739fc2da2c47697b925f0e549a6d68058ce3daad5397"
+    },
+    "score.bay.sky.night": {
+      "seconds": 25.7,
+      "bytes": 412150,
+      "lufs": -20.76,
+      "dBTP": -6.35,
+      "sha256": "40e89ec3bd48d90fba3e1e6e984eaa4e724e05260ef061325c798dac2e23d808"
+    },
+    "score.bgc.avenue.day": {
+      "seconds": 35.6,
+      "bytes": 570557,
+      "lufs": -20.78,
+      "dBTP": -7.6,
+      "sha256": "78ff271c0941dab5a616a4c0dffac82ab52971a489ce0493623f51f3a0f46994"
+    },
+    "score.bgc.avenue.night": {
+      "seconds": 35.6,
+      "bytes": 570557,
+      "lufs": -20.84,
+      "dBTP": -6.11,
+      "sha256": "5be8bad99f7b842824faeaae72785ec96cabd578d20ba4c1484d57f6b02f9c88"
+    },
+    "score.bgc.beach.day": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.45,
+      "dBTP": -6.46,
+      "sha256": "ade9b0b6f49a187a33873e2dff003d5d6fc87065ccf8bdcd76372fc912599a6f"
+    },
+    "score.bgc.beach.night": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.44,
+      "dBTP": -5.42,
+      "sha256": "ad937610df23bbefb813ca14f9f63bce2e1e3ac3df446d356774df5d565ceea2"
+    },
+    "score.bgc.channel.day": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.69,
+      "dBTP": -7.33,
+      "sha256": "2f970bcd3f2d62995d2363f5b2031c1269dc372fe3e77323b4071909b49ad645"
+    },
+    "score.bgc.channel.night": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.45,
+      "dBTP": -8.09,
+      "sha256": "eee6437a14027d709974f348bde600033768e014638ae69df0ac2078aae54c2a"
+    },
+    "score.bgc.garden.day": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.45,
+      "dBTP": -7.36,
+      "sha256": "2c82d160d25752267df789827dc8c5463d4c199820ae59521a0f4127568d31d5"
+    },
+    "score.bgc.garden.night": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.86,
+      "dBTP": -6.6,
+      "sha256": "586280bcb948552bf79afa08f9f9a565d1f1171ab4d88c3f692fce8fdf99203a"
+    },
+    "score.bgc.hills.day": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.45,
+      "dBTP": -7.36,
+      "sha256": "8d7315dc2ac4b22efd2e318a45730ed4f5ced05aacef6640e5079edb6aab46c9"
+    },
+    "score.bgc.hills.night": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.44,
+      "dBTP": -6.47,
+      "sha256": "6e771e96175f21455b796ae3b2a47b92d72380d4719a8f449d2258a124a1897a"
+    },
+    "score.bgc.rooms.day": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.44,
+      "dBTP": -6.47,
+      "sha256": "2d74968054521051372325baab820f1f07b466e7cc99c10f889961441e9b510a"
+    },
+    "score.bgc.rooms.night": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.44,
+      "dBTP": -10.05,
+      "sha256": "6ea288e7d7819c9f6b6f7fcd4707a74474296aec35e771378bca05a6de7c7172"
+    },
+    "score.bgc.sky.day": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.87,
+      "dBTP": -7.13,
+      "sha256": "6d39ef14e06a9e056f3eaa4ab5e7e67c8f1053310fe27f92e77fd5e27f22bb51"
+    },
+    "score.bgc.sky.night": {
+      "seconds": 26.7,
+      "bytes": 428451,
+      "lufs": -20.76,
+      "dBTP": -6.23,
+      "sha256": "9f5b5c73c89e3b4684f22c35e0194d089eae4342a6c68d1159b52310409284aa"
+    },
+    "score.camp.coast.day": {
+      "seconds": 36.0,
+      "bytes": 577244,
+      "lufs": -20.75,
+      "dBTP": -7.42,
+      "sha256": "d4b4c61ea8c87ea3a2672096366e44efb4dbd519c9b567c2d3ef055635d9a119"
+    },
+    "score.camp.coast.night": {
+      "seconds": 36.0,
+      "bytes": 577244,
+      "lufs": -21.1,
+      "dBTP": -6.18,
+      "sha256": "8fdbc15375379cfd90a6990baecdb3a552f04a9603347dd1d5d800124ec5f2a3"
+    },
+    "score.camp.home.day": {
+      "seconds": 48.0,
+      "bytes": 769087,
+      "lufs": -20.89,
+      "dBTP": -6.68,
+      "sha256": "0c7472ca1c54bfe74b29f98684cdfc04e444025777e6472c65cfe739116d0de7"
+    },
+    "score.camp.home.night": {
+      "seconds": 48.0,
+      "bytes": 769087,
+      "lufs": -20.97,
+      "dBTP": -6.04,
+      "sha256": "939620fd852910a426745ea20f104fab259635970948f31b50aca582391ae702"
+    },
+    "score.camp.path.day": {
+      "seconds": 36.0,
+      "bytes": 577244,
+      "lufs": -20.45,
+      "dBTP": -5.95,
+      "sha256": "a74e63337be95ab8594aad67d84e115e5d1d60da0c7eb5506ae71f0c5310956b"
+    },
+    "score.camp.path.night": {
+      "seconds": 36.0,
+      "bytes": 577244,
+      "lufs": -21.04,
+      "dBTP": -7.11,
+      "sha256": "efe4066776dddec559e1a0ddf7fa236c5c47238ada461a652feaf991970bcfee"
+    },
+    "score.camp.water.day": {
+      "seconds": 36.0,
+      "bytes": 577244,
+      "lufs": -20.81,
+      "dBTP": -6.59,
+      "sha256": "305b0d7880a891ea7d3c94bd4934e88bf6c4f6281f6775b40eafb60f6f7b4ec3"
+    },
+    "score.camp.water.night": {
+      "seconds": 36.0,
+      "bytes": 577244,
+      "lufs": -20.9,
+      "dBTP": -5.96,
+      "sha256": "070dc65b2fd8e6f59b60f444674802d758da6de3087a0ca1fdb83e78ea81a673"
+    },
+    "score.manila.bay.day": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.44,
+      "dBTP": -7.76,
+      "sha256": "96dbc02dd450861d73311b2736ef8956b729aaa2b169e85ed0671ad18c339aa7"
+    },
+    "score.manila.bay.night": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.45,
+      "dBTP": -7.74,
+      "sha256": "1d4119b62fc2da09be3d742b326fa2a24016dfc817023fa46d419123d981f057"
+    },
+    "score.manila.elevated.day": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.44,
+      "dBTP": -7.77,
+      "sha256": "967e41d13fb47d6be05ac010af8bd9cf085d1fd08c90e9ab2cb7bc690d481016"
+    },
+    "score.manila.elevated.night": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.46,
+      "dBTP": -8.74,
+      "sha256": "4dae56d61258599b68fe0cf5552ef9b403a8a764a2c28f778c7979a4e8052bb5"
+    },
+    "score.manila.housing.day": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.86,
+      "dBTP": -7.14,
+      "sha256": "a93027c162dfb8d969f8de7657cc99cf8bbcd2cc52e213b458235ed4cb7ebac0"
+    },
+    "score.manila.housing.night": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.92,
+      "dBTP": -7.44,
+      "sha256": "67045e76c58527bdbb4c65d8b0edef1620e5b29bb80d1ec8a3e21d715ee9180c"
+    },
+    "score.manila.industry.day": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.44,
+      "dBTP": -7.58,
+      "sha256": "8486ac02dda2fee7ae245a62801221ce47e06d999b8f3b535b10860faf1dce76"
+    },
+    "score.manila.industry.night": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.44,
+      "dBTP": -9.88,
+      "sha256": "21884b4f4043c0d8455cbd602c388bffb6844538289e3786455857e743f0f402"
+    },
+    "score.manila.sewer.day": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.86,
+      "dBTP": -6.91,
+      "sha256": "60095b402a773661d9ca2474036ad08956ffa7095f455189f7eb887380eb9221"
+    },
+    "score.manila.sewer.night": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.45,
+      "dBTP": -6.41,
+      "sha256": "f4c013b42a1978f90916db235724e0e36c9c46dfb6240edb7d28ab9bb2da8377"
+    },
+    "score.manila.shops.day": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.45,
+      "dBTP": -6.86,
+      "sha256": "ed92261f85db7ff1985ef55d1f85098496e07845b2acf314cec07620834777e2"
+    },
+    "score.manila.shops.night": {
+      "seconds": 27.7,
+      "bytes": 444333,
+      "lufs": -20.91,
+      "dBTP": -6.07,
+      "sha256": "5d4c9d40b574bfb4defd0a4f64e6ebfbd1f945d60d8bae1c1027fee8c803a120"
+    },
+    "score.manila.streets.day": {
+      "seconds": 36.9,
+      "bytes": 591455,
+      "lufs": -20.44,
+      "dBTP": -9.38,
+      "sha256": "fe12d3fc878a79092a7618713294b420eb8d41f74367f2fcf8e878de18354f83"
+    },
+    "score.manila.streets.night": {
+      "seconds": 36.9,
+      "bytes": 591455,
+      "lufs": -20.45,
+      "dBTP": -7.17,
+      "sha256": "c9fde947f2fce0a977e8f2b67aa1d0205b2c050d1afd0d8f6abfdbab9a9b62aa"
+    },
+    "score.palawan.coron.day": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.45,
+      "dBTP": -5.42,
+      "sha256": "56393e1deb52bf2e75fe20e33f34b0bc21e89c0207865aedba28f0cbc069c028"
+    },
+    "score.palawan.coron.night": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.78,
+      "dBTP": -7.25,
+      "sha256": "35f0ec1f9c68aa461f305bcd4e9e5bd62417a6778515c2e910f5ed09d1e20b1e"
+    },
+    "score.palawan.dive.day": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.35,
+      "dBTP": -8.73,
+      "sha256": "8f766bf67c4adf022a648ff95770be53a55b286ceb966a80ef19eb8b68ca27bd"
+    },
+    "score.palawan.dive.night": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.44,
+      "dBTP": -6.94,
+      "sha256": "14daf9328bf23b507bf2d9adbbfffb2690cea122d8648943635e406b07e4b142"
+    },
+    "score.palawan.lagoon.day": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.98,
+      "dBTP": -6.41,
+      "sha256": "02e0792b38674726ea028cc24cb2a183d1c0fdd68d16e64eb6ca7d03246ba502"
+    },
+    "score.palawan.lagoon.night": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -23.9,
+      "dBTP": -6.03,
+      "sha256": "05ace960f9e39483801bda1160630fa8ff5807db4e6fc3e79b7c4be691c06f77"
+    },
+    "score.palawan.resort.day": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.74,
+      "dBTP": -7.26,
+      "sha256": "bacb919a52e6b6042b362a84d2208d6a98b18f7a95f19abf6166980575f988e9"
+    },
+    "score.palawan.resort.night": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.44,
+      "dBTP": -5.89,
+      "sha256": "c35b3e9e644ba1f9c1ba6b7ed2b493b6c9444b9566e3c99fcffe49198841d8e2"
+    },
+    "score.palawan.sand.day": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.75,
+      "dBTP": -7.42,
+      "sha256": "d187a2708a591a8557ef55aeb7e67334221f31d40d3a14a12e866c4370221411"
+    },
+    "score.palawan.sand.night": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.45,
+      "dBTP": -7.14,
+      "sha256": "f996120772c7f532d9ff72738405602d16cf9f7c80d7891c47db5d9acf41b02c"
+    },
+    "score.palawan.sea.day": {
+      "seconds": 53.3,
+      "bytes": 853933,
+      "lufs": -20.45,
+      "dBTP": -7.05,
+      "sha256": "fd86c4c3427937e4d9803949773f475fbef683bb949a87b41e6a8833cb010f47"
+    },
+    "score.palawan.sea.night": {
+      "seconds": 53.3,
+      "bytes": 853933,
+      "lufs": -20.44,
+      "dBTP": -8.55,
+      "sha256": "6d1632a7c2d72fb8f98aab4189d7658d18f52a45712ce42bcbf5673953159986"
+    },
+    "score.pantalan.bank.day": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -20.44,
+      "dBTP": -5.67,
+      "sha256": "8c46b4c1a5e0c0fb3381642dfacd9337a5ffa6fba784318e5666021042caddab"
+    },
+    "score.pantalan.bank.night": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -20.88,
+      "dBTP": -7.07,
+      "sha256": "d155c2cd8ec68d46a97ae5ae83c9ead12e752cb5d10263ad1dc4bb25e46c2740"
+    },
+    "score.pantalan.garden.day": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -21.06,
+      "dBTP": -6.47,
+      "sha256": "6cd39b85e03d3eb3eae53c3500ee7e3ed7540d150bc6c5d2122ec8d24fa22431"
+    },
+    "score.pantalan.garden.night": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -20.83,
+      "dBTP": -6.69,
+      "sha256": "1b251b6141720dee56c601f7c91a8f32c47615750a7e955b528ccfde5768bf00"
+    },
+    "score.pantalan.harbor.day": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -20.44,
+      "dBTP": -6.37,
+      "sha256": "7a3b8b1f42cb5535c32d7ce3fe970f5870282a7d78851e41e5d4b8135c23e5a8"
+    },
+    "score.pantalan.harbor.night": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -20.89,
+      "dBTP": -6.93,
+      "sha256": "3333e70fca01333e1960b61ecc5f9531c02f43cf7078b78a0742072ceb4fb862"
+    },
+    "score.pantalan.market.day": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -20.47,
+      "dBTP": -6.89,
+      "sha256": "c367c97394ef2958b794d73ad9b342ef7fc7343faa2e7bfe800537035b68c647"
+    },
+    "score.pantalan.market.night": {
+      "seconds": 30.0,
+      "bytes": 481114,
+      "lufs": -20.96,
+      "dBTP": -6.29,
+      "sha256": "2ce36d8888d33f1b4484674a606eaa0505baa4145271d50b97b91901c4d60bda"
+    },
+    "score.pantalan.plaza.day": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.45,
+      "dBTP": -6.5,
+      "sha256": "d6594ad3ea3081fab485d74b1a5509ad9918281d5c61c66474980d47cfc58044"
+    },
+    "score.pantalan.plaza.night": {
+      "seconds": 40.0,
+      "bytes": 641192,
+      "lufs": -20.45,
+      "dBTP": -10.16,
+      "sha256": "2914bdf380455a167d75ac370d6389a499275c4ce3bd72c8886884f133c97513"
+    },
+    "score.province.cape.day": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.44,
+      "dBTP": -6.01,
+      "sha256": "8e0f569a7cb4eb96c121178940ae9cb8cb183ebcaa52174d5a054df5858ea78a"
+    },
+    "score.province.cape.night": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.44,
+      "dBTP": -5.68,
+      "sha256": "506287386156fdbb940352118dae32522dc8050f006b54db691cbc78ddb20b0d"
+    },
+    "score.province.crater.day": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.76,
+      "dBTP": -7.13,
+      "sha256": "45501045165a7aab2df0b8c09c24e2f7b02a35d40d015962baa870a4296b4aca"
+    },
+    "score.province.crater.night": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.8,
+      "dBTP": -6.57,
+      "sha256": "f7ff2fb86c28fcca6e72f8e5b08ddf074c7a574c3cfb7689f92fa09da5ce9a85"
+    },
+    "score.province.falls.day": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.72,
+      "dBTP": -6.65,
+      "sha256": "7fe2f60b29c039e9b9e274f403f87b253032d34e58912d7201d709b59fd5bce3"
+    },
+    "score.province.falls.night": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.94,
+      "dBTP": -7.32,
+      "sha256": "64245a7b5a919f040cf0d71fce185b94fc170ce2135d7078082c471a44afbbf8"
+    },
+    "score.province.fields.day": {
+      "seconds": 43.6,
+      "bytes": 698870,
+      "lufs": -20.44,
+      "dBTP": -5.29,
+      "sha256": "07f5eb9a781eb5cee30db5ba948e0dc0d72f5916681549e3f28a0e43dfd6d16b"
+    },
+    "score.province.fields.night": {
+      "seconds": 43.6,
+      "bytes": 698870,
+      "lufs": -20.64,
+      "dBTP": -7.02,
+      "sha256": "23e17083300fdb8976a36046358f184f72525def0ce48a11a06c29866151c9cf"
+    },
+    "score.province.homes.day": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.74,
+      "dBTP": -6.87,
+      "sha256": "d33eeddc1b584a118d7112ac4ded3d96c9089d4021a6909682975f1ca7ab200d"
+    },
+    "score.province.homes.night": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -21.16,
+      "dBTP": -4.8,
+      "sha256": "02703221dafe6f5de8cf87b0c17d14f020ad4bbe670b258bf3055d6efd7a3ace"
+    },
+    "score.province.ridge.day": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.44,
+      "dBTP": -6.03,
+      "sha256": "811f3bb95915504a040c79aa9757b85e48932bae075af78d6a774fd41a49d259"
+    },
+    "score.province.ridge.night": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.44,
+      "dBTP": -7.41,
+      "sha256": "26d3261e3a4b96b88a8c50af67a2a2f02d7c4408b8f776035d19706ecf503a0b"
+    },
+    "score.province.spring.day": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.44,
+      "dBTP": -8.18,
+      "sha256": "5df8c17ef2c5c17f90e0c1c220625899521bb7081c26ba21c6e55583159f1085"
+    },
+    "score.province.spring.night": {
+      "seconds": 32.7,
+      "bytes": 524163,
+      "lufs": -20.46,
+      "dBTP": -6.75,
+      "sha256": "c41d8cb3053d76b8dfc9b2f8de9d8de2e116195d2bc3c2e7de31c891915f0f24"
+    },
+    "score.smokey.ice.day": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -20.44,
+      "dBTP": -9.74,
+      "sha256": "76bd6d70177fd44eca8bfcb9fc24930a38c75653742bdcd96f2fcdcee94e0ad5"
+    },
+    "score.smokey.ice.night": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -23.41,
+      "dBTP": -5.29,
+      "sha256": "eb838b46b9f4ddbbcde268f8dbb152d2ab534bf8ea4f94c18d460d84e5b68ebc"
+    },
+    "score.smokey.press.day": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -20.45,
+      "dBTP": -10.01,
+      "sha256": "54e88a2284d8fb26687ee67691dc95788e338e490bd8f6a6f832d90dccd637e3"
+    },
+    "score.smokey.press.night": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -21.26,
+      "dBTP": -7.02,
+      "sha256": "cf76590023e43249376cc78eba96adff35966341125d3e7e5440b256736b3b56"
+    },
+    "score.smokey.refuge.day": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -20.45,
+      "dBTP": -7.86,
+      "sha256": "5e1097e1b36fdcae3b2f13c3b13706e7b9a7872c2e53e088851cd2c02d84296b"
+    },
+    "score.smokey.refuge.night": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -20.88,
+      "dBTP": -7.46,
+      "sha256": "ed6e31feaefa4117cf9126e2d03d26f1bdc0ac305e444ab51c0288a7106635d3"
+    },
+    "score.smokey.road.day": {
+      "seconds": 45.7,
+      "bytes": 732307,
+      "lufs": -20.77,
+      "dBTP": -7.49,
+      "sha256": "15c609e6a273991fea54999522388d16821995115be27bf6cbeca2fb8aad4e2f"
+    },
+    "score.smokey.road.night": {
+      "seconds": 45.7,
+      "bytes": 732307,
+      "lufs": -20.45,
+      "dBTP": -9.37,
+      "sha256": "d257b244229fbbac802bf9a028aea32d526a1047dd6c2face03b32cda3fa65a6"
+    },
+    "score.smokey.smoke.day": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -20.44,
+      "dBTP": -8.21,
+      "sha256": "89b6f3523e98dc7e7c36afce01161352bafa3428ac20b1dd79834d9a6d652919"
+    },
+    "score.smokey.smoke.night": {
+      "seconds": 34.3,
+      "bytes": 550077,
+      "lufs": -20.45,
+      "dBTP": -5.44,
+      "sha256": "e03f8670c82a3c6589e06dd1db7e599ed427eeb55c981e744df706eeb99be78a"
+    }
+  }
+}

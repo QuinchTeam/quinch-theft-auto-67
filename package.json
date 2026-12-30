@@ -19,6 +19,7 @@
     "dev:web": "vite",
     "trees": "node --import tsx scripts/trees.ts",
     "assets": "node --import tsx scripts/assets/index.ts",
+    "audio:plan": "node --import tsx scripts/audio/plan.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.worker.json",
     "build:client": "pnpm assets && vite build",
     "build": "pnpm typecheck && pnpm build:client && tsc -p tsconfig.server.json",

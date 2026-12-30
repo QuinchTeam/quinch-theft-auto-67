@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One More Crossing • Quinch Theft Auto 67</title>
+<style>
+  * { box-sizing: border-box }
+  :root { color-scheme: dark; --gold: #ffd895; --ink: #f4f2df; --sea: #101f24; --mute: #a7c2bd; --line: #365453 }
+  body { background: #09181d; color: var(--ink); font: 15px/1.5 system-ui, sans-serif; margin: auto; max-width: 1220px; padding: 0 clamp(16px,4vw,52px) 42px }
+  header { position: relative; padding: 44px 0 28px; overflow: hidden }
+  header svg { position: absolute; right: -2%; bottom: 0; width: min(47%,460px); height: auto; z-index: -1; opacity: .82 }
+  h1,h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.1; color: var(--gold) }
+  h1 { font-size: clamp(38px,6vw,70px); margin: .18em 0 }
+  h2 { font-size: 25px; margin: 6px 0; overflow-wrap: anywhere }
+  small { display: block; font-size: 11px; color: var(--mute); letter-spacing: .14em; text-transform: uppercase; font-weight: bold }
+  a, summary { color: var(--gold); text-underline-offset: 3px; cursor: pointer }
+  a { text-decoration-thickness: 1px }
+  nav, section, footer { display: flex; gap: 12px; flex-wrap: wrap; align-items: center }
+  nav { padding: 16px 0; border-block: 1px solid var(--line) }
+  input, select, button { font: inherit; padding: 9px 14px; border: 1px solid var(--line); border-radius: 6px; background: #153137; color: var(--ink) }
+  input { flex: 1; min-width: min(250px,100%) }
+  input::placeholder { color: #adc8bf }
+  label { display: flex; gap: 8px; align-items: center; color: var(--mute); font-size: 14px }
+  input[type=checkbox] { accent-color: var(--gold); flex: none; width: 17px; min-width: 17px; height: 17px; margin: 0 }
+  button { cursor: pointer; font-weight: bold }
+  button:enabled:hover, select:hover { background: #23484a }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px }
+  button:disabled { color: #77918b; cursor: default }
+  section { justify-content: space-between; margin: 18px 0 }
+  main { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,390px),1fr)); gap: 16px }
+  article { background: var(--sea); padding: 21px; border: 1px solid var(--line); border-radius: 12px; min-width: 0; display: flex; flex-direction: column }
+  article.active { border-color: var(--gold); background: #132b2d }
+  article p { color: #c1d5cf; margin: 5px 0 16px; flex: 1 }
+  article footer { font-size: 14px; padding: 10px 0 0 }
+  audio { display: block; width: 100%; height: 41px }
+  details { margin-top: 10px; font-size: 13px }
+  pre { font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; color: #c5dbd6 }
+  #count { font-variant-numeric: tabular-nums; color: var(--mute) }
+  #pager { margin-left: auto; white-space: nowrap }
+  #clear { background: transparent; border-color: transparent; padding-inline: 4px; color: var(--gold); font-weight: normal }
+  @media (max-width: 680px) { header svg { opacity: .24; width: 68% } select { flex: 1; min-width: 130px } article { padding: 15px } }
+</style>
+<header>
+  <svg viewBox="0 0 480 175" fill="none" aria-hidden="true">
+    <circle cx="365" cy="109" r="49" fill="#d18b47"/>
+    <path d="M0 146 Q122 27 183 100 T348 90 Q392 62 480 116 V175 H0Z" fill="#234e4b"/>
+    <path d="M0 162 Q140 88 179 121 T337 105 Q400 82 480 119 V175 H0Z" fill="#143539"/>
+    <path d="M66 166 Q165 110 238 148 T408 111 Q446 90 480 133 M181 168 Q253 152 297 160 T405 132 L478 156" stroke="#618e7c"/>
+    <path d="M210 56 q10 -5 17 4 q7 -10 16 -9 M270 26 q9 -2 15 5 q4 -9 13 -8" stroke="#eed19f" stroke-width="2"/>
+  </svg>
+  <small>Quinch Theft Auto 67 · Sound library · V1</small>
+  <h1>One More Crossing</h1>
+  <div id="totals"></div>
+</header>
+<nav aria-label="Filter recordings">
+  <input type="search" id="find" aria-label="Search recordings" placeholder="Search places, actions or instruments">
+  <select id="kind" aria-label="Recording type"><option value="">All recordings</option></select>
+  <select id="group" aria-label="Family or bank"><option value="">All families</option></select>
+  <select id="version" aria-label="Version"><option value="">All versions</option></select>
+</nav>
+<section>
+  <span id="count" role="status"></span>
+  <button id="clear" hidden>Clear filters</button>
+  <label><input type="checkbox" id="blend">Play area music with its ambience</label>
+  <label><input type="checkbox" id="repeat">Repeat</label>
+  <div id="pager"><button id="prev">Previous</button> <button id="next">Next</button></div>
+</section>
+<main id="grid"></main>
+<section>
+  <a href="prompts.json" download>Prompt archive</a>
+  <a href="tracks.json" download>Recording index</a>
+  <a href="locations.tsv" download>Map guide</a>
+  <a href="edits.json" download>Edit log</a>
+  <a href="mix.json" download>Mix report</a>
+</section>
+<template id="entry">
+  <article>
+    <small></small><h2></h2><p></p>
+    <audio controls preload="metadata"></audio>
+    <footer><a download>Download WAV</a><a download>Download MP3</a></footer>
+    <details class="places"><summary></summary><pre></pre></details>
+    <details><summary>Generation prompt</summary><pre></pre></details>
+  </article>
+</template>
+<script>
+const { tracks, prompts, pins } = /* LIBRARY */
+const get = id => document.getElementById(id)
+const size = 12
+let page = 0
+let playing
+const ambience = new Audio()
+ambience.loop = true
+const ids = new Map(tracks.map(t => [t.id, t]))
+const musicLevel = t => 0.54 * 0.55 ** 1.35 * (t.version === "Night" ? 0.85 : 0.94) * 0.82
+const bedLevel = 0.65 * 0.60 ** 1.35 * 0.86 * 0.82
+function matchVolume(audio, t) {
+  ambience.muted = audio.muted
+  ambience.volume = Math.min(1, audio.volume * bedLevel * t.ambienceGain / musicLevel(t))
+}
+function sync(audio, t) {
+  const enabled = t.ambience && get("blend").checked
+  if (enabled && !audio.dataset.solo) {
+    audio.dataset.solo = audio.volume
+    audio.volume *= musicLevel(t)
+  } else if (!enabled && audio.dataset.solo) {
+    audio.volume = Number(audio.dataset.solo)
+    delete audio.dataset.solo
+  }
+  if (!enabled || audio.paused || audio.ended) {
+    ambience.pause()
+    return
+  }
+  // Relative gains at the default settings. The in-game master also
+  // compresses peaks and reacts to speech, submersion and combat.
+  const url = ids.get(t.ambience).wav
+  if (ambience.getAttribute("src") !== url) ambience.src = url
+  matchVolume(audio, t)
+  if (!audio.loop || ambience.paused) ambience.currentTime = audio.currentTime % ids.get(t.ambience).seconds
+  ambience.play().catch(() => {})
+}
+get("blend").onchange = () => {
+  if (playing) sync(playing, ids.get(playing.dataset.id))
+}
+get("repeat").onchange = () => {
+  if (playing) playing.loop = get("repeat").checked
+}
+const count = kind => tracks.filter(t => t.kind === kind).length
+get("totals").textContent = (count("Score") + count("Boss")) + " score cues · " +
+  (count("Loop") + count("Ambience")) + " soundscapes and loops · " + count("Effect") + " effects"
+for (const key of ["kind", "group", "version"]) {
+  for (const option of [...new Set(tracks.map(t => t[key]))].sort()) get(key).add(new Option(option, option))
+}
+const clean = text => text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+const destinations = t => pins[t.id.split(".").slice(0,-1).join(".")] || []
+const search = tracks.map(t => clean([t.id, t.title, t.group, t.version, t.detail, prompts[t.prompt].caption.description,
+  t.id.startsWith("fx.step.") ? "footsteps walking running sprinting" : "",
+  t.id.startsWith("fx.status.") ? "status effects" : "",
+  t.kind === "Boss" || t.kind === "Score" ? "music soundtrack ost" : "",
+  t.edited ? "edited alternate" : "", ...destinations(t)].join(" ")))
+const filters = ["find", "kind", "group", "version"]
+function show() {
+  if (playing) playing.pause()
+  ambience.pause()
+  playing = undefined
+  get("clear").hidden = !filters.some(key => get(key).value)
+  const words = clean(get("find").value.trim()).split(/\s+/)
+  const filtered = tracks.filter((track, i) => ["group","kind","version"].every(key =>
+    !get(key).value || get(key).value === track[key]) && words.every(word => search[i].includes(word)))
+  const grid = get("grid")
+  grid.replaceChildren()
+  const first = page * size
+  get("count").textContent = filtered.length ? (first + 1) + "–" + Math.min(first + size, filtered.length) +
+    " of " + filtered.length : "No matches. Clear a filter to see more."
+  get("prev").disabled = !page
+  get("next").disabled = first + size >= filtered.length
+  for (const t of filtered.slice(first, first + size)) {
+    const card = get("entry").content.firstElementChild.cloneNode(true)
+    card.querySelector("small").textContent = [t.group, t.version, t.seconds + " s", t.edited ? "Edited alternate" : ""].filter(Boolean).join(" · ")
+    card.querySelector("h2").textContent = t.kind === "Effect"
+      ? t.title.replace(/([a-z])([A-Z])/g, "$1 $2").replace(".", " · ").replace(/(^| · )\w/g, c => c.toUpperCase())
+      : t.title
+    card.querySelector("p").textContent = t.detail
+    const places = card.querySelector(".places")
+    const here = destinations(t)
+    if (here.length) {
+      places.querySelector("summary").textContent = here.length === 1 ? "1 map entry" : here.length + " map entries"
+      places.querySelector("pre").textContent = here.join("\n")
+    } else places.remove()
+    card.querySelector("details:last-child pre").textContent = t.id + "\n\n" + [t.prompt, t.layer].filter(Boolean)
+      .map(id => id + "\n" + JSON.stringify(prompts[id], null, 2)).join("\n\n")
+    const audio = card.querySelector("audio")
+    audio.setAttribute("aria-label", t.title + " " + t.version)
+    audio.dataset.id = t.id
+    audio.src = t.wav
+    audio.onplay = () => {
+      if (playing && playing !== audio) playing.pause()
+      audio.loop = get("repeat").checked
+      card.classList.add("active")
+      playing = audio
+      sync(audio, t)
+    }
+    audio.onpause = () => {
+      if (playing === audio) ambience.pause()
+      card.classList.remove("active")
+    }
+    audio.onseeked = () => { if (playing === audio) sync(audio, t) }
+    audio.onvolumechange = () => {
+      if (playing === audio && t.ambience && get("blend").checked) {
+        matchVolume(audio, t)
+      }
+    }
+    const [wav, mp3] = card.querySelectorAll("a")
+    wav.href = t.wav
+    mp3.href = t.mp3
+    grid.append(card)
+  }
+}
+for (const key of filters) get(key).oninput = () => { page = 0; show() }
+get("clear").onclick = () => {
+  for (const key of filters) get(key).value = ""
+  page = 0
+  show()
+  get("find").focus()
+}
+get("prev").onclick = () => { page--; show() }
+get("next").onclick = () => { page++; show() }
+show()
+</script>
+</html>

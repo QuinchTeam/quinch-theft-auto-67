@@ -1,0 +1,603 @@
+Guide	Destination	X	Z	Level (m)	Score	Ambience
+Island	Camp	0.0	-3.0	24.00	camp.home	meadow
+Island	Camp Drive	38.0	-30.0	23.41	camp.path	grove
+Island	South ford	329.0	-548.0	10.51	camp.path	grove
+Island	Pantalan	51.0	-596.0	11.35	pantalan.garden	grove
+Island	Watchtower	-162.0	216.7	47.96	province.cape	harbor
+Island	Lily Pond	-378.0	-2.0	4.72	camp.water	river
+Island	Windmill	-521.0	-272.0	15.00	province.fields	paddy
+Island	Lighthouse	-1623.0	219.0	20.00	province.cape	harbor
+Island	Tinago Falls	-644.0	322.0	35.52	province.falls	falls
+Island	Pansol	-1113.0	-565.0	46.31	province.spring	spring
+Island	Taal	-1184.4	14.6	24.93	province.crater	lake
+Island	Talisay Point	-1216.9	-182.8	22.50	province.crater	lake
+Island	Parola Lookout	-1582.1	257.8	24.99	province.cape	harbor
+Island	Mayon	-1562.7	-447.1	29.19	province.ridge	ridge
+Island	Habagat Cove	-1560.0	-571.5	18.71	province.cape	harbor
+Island	Isla Vista	-818.7	-734.2	28.66	province.cape	harbor
+Island	Palayan Terrace	-706.2	-330.4	22.61	province.fields	paddy
+Island	Pansol Ridge	-1010.3	-480.5	55.84	province.spring	spring
+Island	Lahar Rest	-1136.1	-664.0	40.46	province.ridge	ridge
+Island	BGC Beach Park	956.0	1797.6	8.03	bgc.beach	surf
+Island	Skyline Hills	1580.7	673.7	55.75	bgc.hills	road
+Island	Baguio	1220.0	-52.0	84.42	baguio.town	street
+Island	Ridge Road	1220.0	475.0	108.80	baguio.pines	pine
+Island	BGC	956.0	1320.0	8.00	bgc.avenue	city
+Island	SM Mall of Asia	1839.0	1320.0	8.05	bay.seaside	bridge
+Island	SM by the Bay	2321.0	1320.0	8.05	bay.rides	fair
+Island	Metro Manila	-732.0	1320.0	8.00	manila.streets	city
+Island	Bakal Bridge	196.0	990.0	12.00	bgc.channel	bridge
+Island	Maharlika Skybridge	196.0	1320.0	20.00	bgc.channel	bridge
+Island	Tulay ng Tala	196.0	1650.0	14.00	bgc.channel	bridge
+Island	Pantalan Pier	80.0	-1136.0	1.18	pantalan.harbor	harbor
+Island	Baguio Landing	1248.0	-644.0	1.18	baguio.landing	harbor
+Island	Palawan Grand	1540.0	-1602.0	4.60	palawan.resort	surf
+Island	Sea Arch	610.0	-967.0	9.80	camp.coast	surf
+Pantalan	Punlaan	-21.0	-665.0	9.80	pantalan.garden	grove
+Pantalan	Liwasan	42.0	-754.0	7.80	pantalan.plaza	village
+Pantalan	Parol	132.0	-677.0	7.10	pantalan.plaza	village
+Pantalan	Court	-64.0	-874.0	6.24	pantalan.plaza	village
+Pantalan	Paaralan	-121.0	-762.0	8.20	pantalan.plaza	village
+Pantalan	Hurno	-219.0	-745.0	8.10	pantalan.market	market
+Pantalan	Tanawan	-357.0	-694.0	24.20	pantalan.garden	grove
+Pantalan	Gawaan	-254.0	-923.0	3.10	pantalan.harbor	harbor
+Pantalan	Daingan	-61.0	-1007.0	4.20	pantalan.harbor	harbor
+Pantalan	Pabrika ng Yelo	47.0	-1091.0	2.30	pantalan.market	market
+Pantalan	Palengke	101.0	-965.0	4.30	pantalan.market	market
+Pantalan	Anod	211.0	-965.0	4.10	pantalan.harbor	harbor
+Pantalan	Tina	444.0	-678.0	7.10	pantalan.bank	river
+Pantalan	Rotonda	496.0	-814.0	6.20	pantalan.plaza	village
+Pantalan	Balete	653.0	-728.0	9.40	pantalan.garden	grove
+Pantalan	Amihan	784.0	-753.0	4.40	pantalan.bank	river
+Pantalan	Azotea	499.0	-905.0	3.60	pantalan.bank	river
+Baguio	South ford	329.0	-551.0	10.47	camp.path	grove
+Baguio	Pantalan	547.0	-595.0	10.36	pantalan.garden	grove
+Baguio	Lion’s Head	515.4	-509.0	23.72	baguio.climb	road
+Baguio	View deck	543.3	-432.9	42.41	baguio.climb	road
+Baguio	Camp Seven	875.9	-460.3	79.98	baguio.climb	road
+Baguio	Victory Circle	1240.0	-350.0	100.02	baguio.climb	road
+Baguio	Terminal	1081.0	-391.0	80.49	baguio.climb	road
+Baguio	City Hall	914.0	305.0	75.43	baguio.town	street
+Baguio	Sky Bell	1031.0	486.0	100.12	baguio.bell	chapel
+Baguio	Public Market	1061.0	282.0	71.44	baguio.bazaar	market
+Baguio	Bazaar	1161.0	282.0	76.52	baguio.bazaar	market
+Baguio	Cathedral	1359.0	-52.0	103.02	baguio.bell	chapel
+Baguio	Mines View	1531.0	134.0	84.47	baguio.pines	pine
+Baguio	The Mansion	1406.0	-252.0	101.95	baguio.pines	pine
+Baguio	Botanical Garden	1384.0	214.0	74.23	baguio.pines	pine
+Baguio	Orchidarium	742.0	-42.0	66.92	baguio.lake	lake
+Baguio	Playground	744.0	81.0	66.92	baguio.lake	lake
+Baguio	Rose Garden	895.0	137.0	66.92	baguio.lake	lake
+Baguio	Grandstand	1082.0	-91.0	66.92	baguio.lake	lake
+Baguio	Boats	836.0	-182.0	66.92	baguio.lake	lake
+Baguio	Skating rink	972.0	-203.0	66.92	baguio.lake	lake
+Baguio	Athletic Bowl	802.0	-246.0	66.92	baguio.lake	lake
+Baguio	Session Road	1220.0	-52.0	84.42	baguio.town	street
+Baguio	Burnham Lake	884.0	-43.0	61.40	baguio.lake	lake
+Baguio	Island Pavilion	902.0	8.0	61.40	baguio.lake	lake
+Baguio	Wright Park	1350.0	-245.0	99.32	baguio.pines	pine
+Baguio	Aurora Steps	1031.0	388.0	80.95	baguio.pines	pine
+Baguio	Alpenglow	1203.8	-137.0	90.71	baguio.town	street
+Baguio	Atelier Nila	1204.3	-25.0	82.24	baguio.town	street
+Baguio	Bamboo Brass	1236.7	-271.0	98.40	baguio.town	street
+Baguio	Botanical House	1390.0	167.7	74.88	baguio.pines	pine
+Baguio	Café Rizal	936.0	198.7	66.97	baguio.town	street
+Baguio	Calle de Té	1236.7	-83.0	85.93	baguio.town	street
+Baguio	Camote	583.2	-97.0	71.61	baguio.town	street
+Baguio	City Library	828.0	198.7	66.97	baguio.town	street
+Baguio	Dapithapon	1203.8	-108.0	88.57	baguio.town	street
+Baguio	First Light	897.0	-412.2	80.34	baguio.climb	road
+Baguio	Grandstand Grill	1126.2	-130.0	72.58	baguio.town	street
+Baguio	Harvest Moon	987.0	475.7	100.11	baguio.pines	pine
+Baguio	Kahel	1128.3	389.7	83.20	baguio.pines	pine
+Baguio	Kalinga	1143.0	323.2	80.39	baguio.bazaar	market
+Baguio	Lime Tree	1447.0	-178.7	102.59	baguio.pines	pine
+Baguio	Luntian	1236.7	162.0	71.40	baguio.town	street
+Baguio	Montaña	1203.8	161.0	71.43	baguio.town	street
+Baguio	Museo ng Bundok	625.0	-183.8	68.43	baguio.town	street
+Baguio	Pigmento	962.0	391.2	82.33	baguio.pines	pine
+Baguio	The Blue Hour	1203.3	-260.0	97.97	baguio.town	street
+Baguio	The Kiln	549.8	-41.0	76.26	baguio.town	street
+Baguio	The Reading Room	1203.8	106.0	73.67	baguio.town	street
+Baguio	The Red Barn	918.0	-306.7	67.65	baguio.climb	road
+Baguio	Ube House	1236.7	51.0	77.06	baguio.town	street
+Smokey Mountain	Smokey Mountain	577.0	402.0	97.86	smokey.road	haul
+Smokey Mountain	The Breach	577.0	427.0	99.47	smokey.road	haul
+Smokey Mountain	Scale House	621.6	449.0	106.26	smokey.road	haul
+Smokey Mountain	Razor Yard	698.5	485.4	116.04	smokey.press	works
+Smokey Mountain	Press No. 3	760.5	534.7	123.93	smokey.press	works
+Smokey Mountain	Transfer Station	753.5	656.1	136.17	smokey.road	haul
+Smokey Mountain	Tin Roof Camp	659.2	733.7	149.47	smokey.refuge	village
+Smokey Mountain	Lost Row	545.6	735.6	164.53	smokey.refuge	village
+Smokey Mountain	Lower Sink	446.7	693.5	178.63	smokey.press	works
+Smokey Mountain	Cable End	441.4	582.5	193.71	smokey.press	works
+Smokey Mountain	Last Stop	507.3	488.0	211.40	smokey.refuge	village
+Smokey Mountain	The Blackout	610.4	506.5	229.25	smokey.smoke	works
+Smokey Mountain	Glass Shelf	683.0	575.6	247.79	smokey.smoke	works
+Smokey Mountain	Frost Camp	594.5	659.3	271.17	smokey.ice	summit
+Smokey Mountain	Dead Air	530.5	588.1	296.82	smokey.ice	summit
+Smokey Mountain	Summit tower	577.0	596.0	316.00	smokey.ice	summit
+BGC	5th Avenue & 28th	956.0	1320.0	8.00	bgc.avenue	city
+BGC	High Street cat	934.0	1298.0	8.00	bgc.avenue	city
+BGC	The Portal	1003.0	1331.0	8.00	bgc.avenue	city
+BGC	Dancing fountains	1172.0	1313.0	8.00	bgc.avenue	city
+BGC	Bonifacio High Street	1127.0	1320.0	8.00	bgc.avenue	city
+BGC	Meridian elevator	909.0	1464.8	8.00	bgc.rooms	cafe
+BGC	Bonifacio Grand pool	1171.0	1453.6	8.00	bgc.garden	park
+BGC	Skyline Parkway	956.0	827.0	8.12	bgc.hills	road
+BGC	Discovery Park	764.0	1032.0	8.00	bgc.garden	park
+BGC	Burgos Field	507.0	1252.0	8.00	bgc.garden	park
+BGC	Greenway	636.0	1362.0	8.00	bgc.garden	park
+BGC	De Jesus Oval	764.0	1582.0	8.00	bgc.garden	park
+BGC	Terra 28th	1460.0	922.0	8.00	bgc.garden	park
+BGC	Track 30th	1316.0	1472.0	8.00	bgc.garden	park
+BGC	One Bonifacio	935.4	1259.0	8.00	bgc.avenue	city
+BGC	Central Square	935.4	1382.0	8.00	bgc.avenue	city
+BGC	Meridian One	892.0	1451.6	8.00	bgc.avenue	city
+BGC	Fifth & Bean	1026.0	1282.9	8.00	bgc.avenue	city
+BGC	Stride	1028.0	1357.6	8.00	bgc.avenue	city
+BGC	Yellow Door	1172.0	1284.4	8.00	bgc.garden	park
+BGC	Moss House	1174.0	1358.1	8.00	bgc.garden	park
+BGC	Broth Lab	1318.0	1282.4	8.00	bgc.garden	park
+BGC	Waveform	1315.0	1358.1	8.00	bgc.garden	park
+BGC	gallery	920.0	1259.0	8.00	bgc.rooms	cafe
+BGC	light	920.0	1382.0	8.00	bgc.rooms	cafe
+BGC	brew	1026.0	1268.0	8.00	bgc.rooms	cafe
+BGC	sneakers	1028.0	1372.0	8.00	bgc.rooms	cafe
+BGC	books	1172.0	1269.0	8.00	bgc.rooms	cafe
+BGC	garden	1174.0	1373.0	8.00	bgc.rooms	cafe
+BGC	noodle	1318.0	1268.0	8.00	bgc.rooms	cafe
+BGC	sound	1315.0	1373.0	8.00	bgc.rooms	cafe
+BGC	cat	936.0	1297.0	8.00	bgc.avenue	city
+BGC	fountain	1172.0	1311.0	8.00	bgc.avenue	city
+BGC	orrery	764.0	1034.0	8.00	bgc.garden	park
+BGC	lens	870.0	1465.0	320.00	bgc.sky	roof
+BGC	parade	892.0	1505.0	320.00	bgc.sky	roof
+BGC	window	1007.0	1331.0	8.00	bgc.avenue	city
+BGC	window	875.0	1471.0	320.00	bgc.sky	roof
+Manila	Daungang Bakal	-1382.0	869.0	8.00	manila.industry	works
+Manila	Looban	-968.0	883.0	8.00	manila.housing	village
+Manila	Talyer	-644.0	856.0	8.00	manila.industry	works
+Manila	San Isidro	-268.0	870.0	8.00	manila.housing	village
+Manila	Usok	-1379.0	1280.0	8.00	manila.industry	works
+Manila	Parian	-1016.0	1249.0	8.10	manila.shops	market
+Manila	Dambana	-671.0	1378.0	8.00	manila.streets	city
+Manila	Silangan	-292.0	1320.0	8.00	manila.housing	village
+Manila	Balumbon	-1375.0	1614.0	8.00	manila.shops	market
+Manila	Bagong Bayan	-996.0	1639.0	8.14	manila.bay	harbor
+Manila	Distrito Uno	-615.0	1588.0	8.00	manila.streets	city
+Manila	Bituwin	-259.0	1658.0	8.14	manila.bay	harbor
+Manila	Estero de Salamin	-556.0	1152.0	-3.39	manila.sewer	sewer
+Manila	7-Eleven · San Isidro	-330.7	1025.9	8.00	manila.housing	village
+Manila	Araw Exchange	-390.0	1292.8	8.00	manila.housing	village
+Manila	Arkanghel	-240.5	1292.8	8.00	manila.housing	village
+Manila	Bagyo FM	-1253.4	1806.1	8.00	manila.shops	market
+Manila	Bahay Muna	-800.0	763.8	8.00	manila.housing	village
+Manila	Bahay sa Langit	-709.5	1381.0	8.00	manila.streets	city
+Manila	Balikbayan Terminal	-1084.3	1583.3	8.00	manila.streets	city
+Manila	Bantay Systems	-249.2	1827.3	8.00	manila.housing	village
+Manila	Duyan	-497.9	1807.6	8.00	manila.housing	village
+Manila	Hagdan Exchange	-901.5	1381.0	8.00	manila.shops	market
+Manila	Jollibee · Daungang Bakal	-1496.3	757.8	8.00	manila.industry	works
+Manila	Orbital Court	-390.2	1668.2	8.00	manila.housing	village
+Manila	Palaso Financial	-525.6	1453.2	8.00	manila.streets	city
+Manila	Pares sa Ulap	-81.0	760.9	8.00	manila.housing	village
+Manila	Roxas Court	-1295.4	612.6	8.00	manila.housing	village
+Manila	Semento	-1185.0	927.1	8.00	manila.industry	works
+Manila	Siklo	-736.3	1004.4	8.00	manila.industry	works
+Manila	Suwerte Rice	-830.5	1787.7	8.00	manila.streets	city
+Manila	Tubuhan	-1352.3	1347.2	8.00	manila.industry	works
+Manila	Manila Bay	-1024.0	1792.1	8.00	manila.bay	harbor
+Manila	Pier 06	-1668.0	1362.0	8.00	manila.bay	harbor
+Manila	Luntian Park	-418.0	648.5	8.00	manila.bay	harbor
+Manila	Kalakal Fish Port	-1417.0	1975.4	8.00	manila.bay	harbor
+Manila	Estero West sewer stairs	-1240.0	1135.0	8.00	manila.sewer	sewer
+Manila	Estero East sewer stairs	-796.0	1169.0	8.00	manila.sewer	sewer
+Manila	Pier Siyete station	-1388.0	1573.6	8.00	manila.elevated	rail
+Manila	Bagong Bayan station	-982.0	1573.6	8.00	manila.elevated	rail
+Manila	Quiapo Norte station	-694.0	1573.6	8.00	manila.elevated	rail
+Manila	Distrito Uno station	-422.0	1573.6	8.00	manila.elevated	rail
+Manila	Baybay station	-149.0	1573.6	8.00	manila.elevated	rail
+Manila	Mabuhay Skyway	-88.0	1320.0	8.00	manila.elevated	rail
+Manila	Rizal Highline	-598.0	760.0	8.00	manila.elevated	rail
+Manila	Andres Viaduct	-1152.0	769.0	8.00	manila.elevated	rail
+Manila	Silangan Flyover	-310.0	763.0	8.00	manila.elevated	rail
+Manila	Kalayaan Link	-90.0	990.0	8.00	manila.elevated	rail
+Manila	Hilagang Express	-87.0	1650.0	8.00	manila.elevated	rail
+Manila	Bagsakan	-1352.3	921.8	8.00	manila.industry	works
+Manila	Pabrika 12	-1219.3	1492.9	8.00	manila.industry	works
+Manila	Pamilihang Gabi	-953.8	1038.5	8.00	manila.shops	market
+Manila	Hagdan Plaza	-760.5	1348.0	8.00	manila.elevated	rail
+Manila	People's Forum	-668.6	1691.0	8.00	manila.streets	city
+Manila	Junction	-390.0	890.9	8.00	manila.streets	city
+Manila	Dalisay Square	-240.5	1492.9	8.00	manila.streets	city
+Manila	Mirador	-117.3	1689.2	8.00	manila.streets	city
+Manila	Bakal Bridge	196.0	990.0	12.00	bgc.channel	bridge
+Manila	Maharlika Skybridge	196.0	1320.0	20.00	bgc.channel	bridge
+Manila	Tulay ng Tala	196.0	1650.0	14.00	bgc.channel	bridge
+Bay City	SM Mall of Asia	1839.0	1320.0	8.05	bay.seaside	bridge
+Bay City	MOA Globe	1772.0	1320.0	8.05	bay.seaside	bridge
+Bay City	SM by the Bay	2321.0	1320.0	8.05	bay.rides	fair
+Bay City	Bay Lookout	2471.0	1320.0	8.05	bay.seaside	bridge
+Bay City	South Transport Terminal	1737.0	1120.0	8.05	bay.lower	garage
+Bay City	North Transport Terminal	1737.0	1520.0	8.05	bay.lower	garage
+Bay City	MOA Eye	2349.0	1380.0	8.05	bay.rides	fair
+Bay City	Bay Coaster	2326.0	1178.0	8.05	bay.rides	fair
+Bay City	Seaside Carousel	2335.0	1460.0	8.05	bay.rides	fair
+Bay City	Viking Ship	2350.0	1522.0	8.05	bay.rides	fair
+Bay City	Bay Flyers	2342.0	1288.0	8.05	bay.rides	fair
+Bay City	North Parking	1921.0	1575.0	8.05	bay.lower	garage
+Bay City	South Parking	2071.0	1065.0	8.05	bay.lower	garage
+Bay City	Lower concourse	1996.0	1320.0	1.66	bay.lower	garage
+Bay City	Central Atrium	1937.0	1320.0	8.05	bay.hall	mall
+Bay City	Music Hall	2235.0	1320.0	8.05	bay.cinema	lobby
+Bay City	South Footbridge	1813.0	1182.0	16.05	bay.cinema	lobby
+Bay City	SM Hypermarket	1996.0	1489.0	8.05	bay.hall	mall
+Bay City	The SM Store	1996.0	1151.0	8.05	bay.hall	mall
+Bay City	SM Cinema	2214.0	1484.0	8.05	bay.cinema	lobby
+Bay City	Cyberzone	1996.0	1489.0	16.05	bay.games	arcade
+Bay City	Game Zone	2252.0	1127.0	16.05	bay.games	arcade
+Bay City	Director’s Club	2214.0	1484.0	24.05	bay.cinema	lobby
+Bay City	SM Game Park	2214.0	1156.0	24.05	bay.games	arcade
+Bay City	Bowling	2182.0	1122.0	24.05	bay.games	arcade
+Bay City	Arcade	2243.0	1125.0	24.05	bay.games	arcade
+Bay City	Cinema 1	2172.0	1514.0	8.05	bay.cinema	lobby
+Bay City	Cinema 2	2212.0	1514.0	8.05	bay.cinema	lobby
+Bay City	Cinema 3	2252.0	1514.0	8.05	bay.cinema	lobby
+Bay City	IMAX	2185.0	1516.5	16.05	bay.cinema	lobby
+Bay City	Cinema 5	2228.0	1514.0	16.05	bay.cinema	lobby
+Bay City	Cinema 6	2257.0	1514.0	16.05	bay.cinema	lobby
+Bay City	Director’s Club 1	2228.0	1514.0	24.05	bay.cinema	lobby
+Bay City	Director’s Club 2	2257.0	1514.0	24.05	bay.cinema	lobby
+Bay City	Cinema 9	2172.0	1126.0	8.05	bay.cinema	lobby
+Bay City	Cinema 10	2212.0	1126.0	8.05	bay.cinema	lobby
+Bay City	Cinema 11	2252.0	1126.0	8.05	bay.cinema	lobby
+Bay City	Cinema 12	2172.0	1126.0	16.05	bay.cinema	lobby
+Bay City	Cinema 13	2212.0	1126.0	16.05	bay.cinema	lobby
+Bay City	Ice Skating	2081.0	1320.0	24.05	bay.games	arcade
+Bay City	Food Hall	1992.0	1320.0	24.05	bay.hall	mall
+Bay City	MOA Sky	1996.0	1417.0	32.05	bay.sky	roof
+Bay City	Football Pitch	1996.0	1320.0	32.05	bay.sky	roof
+Bay City	Paw Park	2085.0	1289.0	32.05	bay.sky	roof
+Bay City	Sanctuary	1896.0	1350.0	32.05	bay.sky	roof
+Bay City	Amphitheatre	1912.0	1272.0	32.05	bay.sky	roof
+Bay City	South Sky Plaza	1996.0	1223.0	32.05	bay.sky	roof
+Bay City	Sea Gardens	2178.0	1340.0	32.05	bay.sky	roof
+Bay City	Bay Lounge	2244.0	1527.0	32.05	bay.sky	roof
+Bay City	Sunset Deck	2244.0	1120.0	32.05	bay.sky	roof
+Bay City	North Commons	1996.0	1489.0	24.05	bay.hall	mall
+Bay City	North Parking 5	1996.0	1521.0	40.05	bay.lower	garage
+Bay City	South Parking 5	1996.0	1119.0	40.05	bay.lower	garage
+Bay City	North Parking 6	1996.0	1521.0	48.05	bay.lower	garage
+Bay City	South Parking 6	1996.0	1119.0	48.05	bay.lower	garage
+Bay City	North solar roof	1996.0	1521.0	56.05	bay.lower	garage
+Bay City	South solar roof	1996.0	1119.0	56.05	bay.lower	garage
+Bay City	Bibingka Bites · South (GF)	1923.3	1189.5	8.05	bay.hall	mall
+Bay City	Davao Fresh · South (GF)	1904.7	1174.5	8.05	bay.hall	mall
+Bay City	Halo-Halo Club · South (GF)	1961.9	1189.5	8.05	bay.hall	mall
+Bay City	Banig Studio · South (GF)	1977.1	1174.5	8.05	bay.hall	mall
+Bay City	Pandesal at Keso · South (GF)	2030.1	1189.5	8.05	bay.hall	mall
+Bay City	Sampaguita · South (GF)	2014.9	1174.5	8.05	bay.hall	mall
+Bay City	Kape Barako · South (GF)	2068.7	1189.5	8.05	bay.hall	mall
+Bay City	Buko sa Baybay · South (GF)	2087.3	1174.5	8.05	bay.hall	mall
+Bay City	Concierge · South West (GF)	1871.5	1189.5	8.05	bay.hall	mall
+Bay City	Concierge · South East (GF)	2120.5	1174.5	8.05	bay.hall	mall
+Bay City	Habi Lokal · South (L2)	1904.7	1189.5	16.05	bay.hall	mall
+Bay City	Sound Lab · South (L2)	1923.3	1174.5	16.05	bay.hall	mall
+Bay City	Vigan Clay · South (L2)	1977.1	1189.5	16.05	bay.hall	mall
+Bay City	Foto Kubo · South (L2)	1961.9	1174.5	16.05	bay.hall	mall
+Bay City	Banig Studio · South (L2)	2014.9	1189.5	16.05	bay.hall	mall
+Bay City	Pocket Tech · South (L2)	2030.1	1174.5	16.05	bay.hall	mall
+Bay City	Liham · South (L2)	2087.3	1189.5	16.05	bay.hall	mall
+Bay City	Davao Fresh · South (L2)	2068.7	1174.5	16.05	bay.hall	mall
+Bay City	Concierge · South West (L2)	1871.5	1189.5	16.05	bay.hall	mall
+Bay City	Concierge · South East (L2)	2120.5	1174.5	16.05	bay.hall	mall
+Bay City	Laruang Kahoy · South (L3)	1923.3	1189.5	24.05	bay.hall	mall
+Bay City	Aklat at Iba Pa · South (L3)	1904.7	1174.5	24.05	bay.hall	mall
+Bay City	Sampaguita · South (L3)	1961.9	1189.5	24.05	bay.hall	mall
+Bay City	Habi Lokal · South (L3)	1977.1	1174.5	24.05	bay.hall	mall
+Bay City	Foto Kubo · South (L3)	2030.1	1189.5	24.05	bay.hall	mall
+Bay City	Kape Barako · South (L3)	2014.9	1174.5	24.05	bay.hall	mall
+Bay City	Buko sa Baybay · South (L3)	2068.7	1189.5	24.05	bay.hall	mall
+Bay City	Bibingka Bites · South (L3)	2087.3	1174.5	24.05	bay.hall	mall
+Bay City	Concierge · South West (L3)	1871.5	1189.5	24.05	bay.hall	mall
+Bay City	Concierge · South East (L3)	2120.5	1174.5	24.05	bay.hall	mall
+Bay City	Kape Barako · North (GF)	1904.7	1450.5	8.05	bay.hall	mall
+Bay City	Pandesal at Keso · North (GF)	1923.3	1465.5	8.05	bay.hall	mall
+Bay City	Davao Fresh · North (GF)	1977.1	1450.5	8.05	bay.hall	mall
+Bay City	Buko sa Baybay · North (GF)	1961.9	1465.5	8.05	bay.hall	mall
+Bay City	Sampaguita · North (GF)	2014.9	1450.5	8.05	bay.hall	mall
+Bay City	Bibingka Bites · North (GF)	2030.1	1465.5	8.05	bay.hall	mall
+Bay City	Halo-Halo Club · North (GF)	2087.3	1450.5	8.05	bay.hall	mall
+Bay City	Vigan Clay · North (GF)	2068.7	1465.5	8.05	bay.hall	mall
+Bay City	Concierge · North West (GF)	1871.5	1450.5	8.05	bay.hall	mall
+Bay City	Concierge · North East (GF)	2120.5	1465.5	8.05	bay.hall	mall
+Bay City	Foto Kubo · North (L2)	1923.3	1450.5	16.05	bay.hall	mall
+Bay City	Liham · North (L2)	1904.7	1465.5	16.05	bay.hall	mall
+Bay City	Pocket Tech · North (L2)	1961.9	1450.5	16.05	bay.hall	mall
+Bay City	Kape Barako · North (L2)	1977.1	1465.5	16.05	bay.hall	mall
+Bay City	Sound Lab · North (L2)	2030.1	1450.5	16.05	bay.hall	mall
+Bay City	Laruang Kahoy · North (L2)	2014.9	1465.5	16.05	bay.hall	mall
+Bay City	Aklat at Iba Pa · North (L2)	2068.7	1450.5	16.05	bay.hall	mall
+Bay City	Banig Studio · North (L2)	2087.3	1465.5	16.05	bay.hall	mall
+Bay City	Concierge · North West (L2)	1871.5	1450.5	16.05	bay.hall	mall
+Bay City	Concierge · North East (L2)	2120.5	1465.5	16.05	bay.hall	mall
+Bay City	Aklat at Iba Pa · North (L3)	1904.7	1450.5	24.05	bay.hall	mall
+Bay City	Vigan Clay · North (L3)	1923.3	1465.5	24.05	bay.hall	mall
+Bay City	Habi Lokal · North (L3)	1977.1	1450.5	24.05	bay.hall	mall
+Bay City	Sampaguita · North (L3)	1961.9	1465.5	24.05	bay.hall	mall
+Bay City	Liham · North (L3)	2014.9	1450.5	24.05	bay.hall	mall
+Bay City	Pandesal at Keso · North (L3)	2030.1	1465.5	24.05	bay.hall	mall
+Bay City	Banig Studio · North (L3)	2087.3	1450.5	24.05	bay.hall	mall
+Bay City	Halo-Halo Club · North (L3)	2068.7	1465.5	24.05	bay.hall	mall
+Bay City	Concierge · North West (L3)	1871.5	1450.5	24.05	bay.hall	mall
+Bay City	Concierge · North East (L3)	2120.5	1465.5	24.05	bay.hall	mall
+Bay City	Kape Luntian (B1)	1961.0	1308.0	1.66	bay.lower	garage
+Bay City	Bay Services (B1)	2031.0	1308.0	1.66	bay.lower	garage
+Bay City	Pandesal (B1)	1961.0	1332.0	1.66	bay.lower	garage
+Bay City	Papeleria (B1)	2031.0	1332.0	1.66	bay.lower	garage
+Bay City	BENCH/ (GF)	1963.0	1303.0	8.05	bay.hall	mall
+Bay City	MANGO (GF)	2011.0	1303.0	8.05	bay.hall	mall
+Bay City	SWATCH (GF)	1963.0	1288.0	8.05	bay.hall	mall
+Bay City	National Book Store (GF)	2011.0	1288.0	8.05	bay.hall	mall
+Bay City	The Travel Club (GF)	1963.0	1273.0	8.05	bay.hall	mall
+Bay City	H&M (GF)	2011.0	1273.0	8.05	bay.hall	mall
+Bay City	Toy Kingdom (GF)	1963.0	1337.0	8.05	bay.hall	mall
+Bay City	BreadTalk (GF)	2011.0	1337.0	8.05	bay.hall	mall
+Bay City	Jollibee (GF)	1963.0	1352.0	8.05	bay.hall	mall
+Bay City	Mang Inasal (GF)	2011.0	1352.0	8.05	bay.hall	mall
+Bay City	Little Flour (GF)	1963.0	1367.0	8.05	bay.hall	mall
+Bay City	Bershka (GF)	2011.0	1367.0	8.05	bay.hall	mall
+Bay City	Ramen Nagi (GF)	1890.0	1296.0	8.05	bay.hall	mall
+Bay City	Perlas (GF)	1890.0	1277.0	8.05	bay.hall	mall
+Bay City	Krispy Kreme (GF)	2064.0	1303.0	8.05	bay.hall	mall
+Bay City	Bahay (GF)	2064.0	1288.0	8.05	bay.hall	mall
+Bay City	Pizza Hut (GF)	2107.0	1302.0	8.05	bay.hall	mall
+Bay City	Cotton On (GF)	2107.0	1285.0	8.05	bay.hall	mall
+Bay City	Lugang Café (GF)	2107.0	1268.0	8.05	bay.hall	mall
+Bay City	Lakbay (GF)	1902.0	1235.0	8.05	bay.hall	mall
+Bay City	Lente (GF)	1971.0	1235.0	8.05	bay.hall	mall
+Bay City	Greyhound Café (GF)	2021.0	1235.0	8.05	bay.hall	mall
+Bay City	Manila Loom (GF)	2090.0	1235.0	8.05	bay.hall	mall
+Bay City	KFC (GF)	1890.0	1344.0	8.05	bay.hall	mall
+Bay City	Benlai (GF)	1890.0	1363.0	8.05	bay.hall	mall
+Bay City	Bookmark (GF)	2064.0	1337.0	8.05	bay.hall	mall
+Bay City	Shakey’s (GF)	2064.0	1352.0	8.05	bay.hall	mall
+Bay City	Play Bay (GF)	2107.0	1338.0	8.05	bay.hall	mall
+Bay City	BENCH/ · 2 (GF)	2107.0	1355.0	8.05	bay.hall	mall
+Bay City	MANGO · 2 (GF)	2107.0	1372.0	8.05	bay.hall	mall
+Bay City	SWATCH · 2 (GF)	1902.0	1405.0	8.05	bay.hall	mall
+Bay City	National Book Store · 2 (GF)	1971.0	1405.0	8.05	bay.hall	mall
+Bay City	The Travel Club · 2 (GF)	2021.0	1405.0	8.05	bay.hall	mall
+Bay City	H&M · 2 (GF)	2090.0	1405.0	8.05	bay.hall	mall
+Bay City	adidas (GF)	2191.0	1296.0	8.05	bay.cinema	lobby
+Bay City	NIKE (GF)	2191.0	1272.0	8.05	bay.cinema	lobby
+Bay City	Bo’s Coffee (GF)	2191.0	1229.0	8.05	bay.cinema	lobby
+Bay City	Gerry’s Grill (GF)	2236.5	1229.0	8.05	bay.cinema	lobby
+Bay City	PUMA (GF)	2191.0	1205.0	8.05	bay.cinema	lobby
+Bay City	Cabalen (GF)	2236.5	1205.0	8.05	bay.cinema	lobby
+Bay City	Starbucks (GF)	2247.0	1266.0	8.05	bay.cinema	lobby
+Bay City	Ramen Kuroda (GF)	2266.0	1266.0	8.05	bay.cinema	lobby
+Bay City	Botejyu (GF)	2191.0	1344.0	8.05	bay.cinema	lobby
+Bay City	ASICS (GF)	2191.0	1368.0	8.05	bay.cinema	lobby
+Bay City	Dunkin’ (GF)	2191.0	1411.0	8.05	bay.cinema	lobby
+Bay City	Watami (GF)	2236.5	1411.0	8.05	bay.cinema	lobby
+Bay City	Burger King (GF)	2191.0	1435.0	8.05	bay.cinema	lobby
+Bay City	Kumori (GF)	2236.5	1435.0	8.05	bay.cinema	lobby
+Bay City	Sports Central (GF)	2247.0	1374.0	8.05	bay.cinema	lobby
+Bay City	Rossopomodoro (GF)	2266.0	1374.0	8.05	bay.cinema	lobby
+Bay City	UNIQLO (L2)	1963.0	1303.0	16.05	bay.hall	mall
+Bay City	ZARA (L2)	2011.0	1303.0	16.05	bay.hall	mall
+Bay City	Coffee Bean (L2)	1963.0	1288.0	16.05	bay.hall	mall
+Bay City	LACOSTE (L2)	2011.0	1288.0	16.05	bay.hall	mall
+Bay City	YAYOI (L2)	1963.0	1273.0	16.05	bay.hall	mall
+Bay City	TIMEX (L2)	2011.0	1273.0	16.05	bay.hall	mall
+Bay City	Calvin Klein (L2)	1963.0	1337.0	16.05	bay.hall	mall
+Bay City	ARMANI (L2)	2011.0	1337.0	16.05	bay.hall	mall
+Bay City	Beyond The Vines (L2)	1963.0	1352.0	16.05	bay.hall	mall
+Bay City	Hush Puppies (L2)	2011.0	1352.0	16.05	bay.hall	mall
+Bay City	Santouka (L2)	1963.0	1367.0	16.05	bay.hall	mall
+Bay City	8 Seconds (L2)	2011.0	1367.0	16.05	bay.hall	mall
+Bay City	Objekt (L2)	1890.0	1296.0	16.05	bay.hall	mall
+Bay City	Oro (L2)	1890.0	1277.0	16.05	bay.hall	mall
+Bay City	La Sole Manila (L2)	2064.0	1303.0	16.05	bay.hall	mall
+Bay City	Studio Norte (L2)	2064.0	1288.0	16.05	bay.hall	mall
+Bay City	June & July (L2)	2107.0	1302.0	16.05	bay.hall	mall
+Bay City	Calliope (L2)	2107.0	1285.0	16.05	bay.hall	mall
+Bay City	Libro (L2)	2107.0	1268.0	16.05	bay.hall	mall
+Bay City	Tsokolate (L2)	1902.0	1235.0	16.05	bay.hall	mall
+Bay City	Tahanan (L2)	1971.0	1235.0	16.05	bay.hall	mall
+Bay City	Level Two (L2)	2021.0	1235.0	16.05	bay.hall	mall
+Bay City	Coral (L2)	2090.0	1235.0	16.05	bay.hall	mall
+Bay City	Court Side (L2)	1890.0	1344.0	16.05	bay.hall	mall
+Bay City	Hifi Corner (L2)	1890.0	1363.0	16.05	bay.hall	mall
+Bay City	Clube Melissa (L2)	2064.0	1337.0	16.05	bay.hall	mall
+Bay City	Cocina (L2)	2064.0	1352.0	16.05	bay.hall	mall
+Bay City	Aviator (L2)	2107.0	1338.0	16.05	bay.hall	mall
+Bay City	UNIQLO · 2 (L2)	2107.0	1355.0	16.05	bay.hall	mall
+Bay City	ZARA · 2 (L2)	2107.0	1372.0	16.05	bay.hall	mall
+Bay City	Coffee Bean · 2 (L2)	1902.0	1405.0	16.05	bay.hall	mall
+Bay City	LACOSTE · 2 (L2)	1971.0	1405.0	16.05	bay.hall	mall
+Bay City	YAYOI · 2 (L2)	2021.0	1405.0	16.05	bay.hall	mall
+Bay City	TIMEX · 2 (L2)	2090.0	1405.0	16.05	bay.hall	mall
+Bay City	NBA Store (L2)	2191.0	1296.0	16.05	bay.cinema	lobby
+Bay City	Allbirds (L2)	2191.0	1272.0	16.05	bay.cinema	lobby
+Bay City	Hoshino Coffee (L2)	2191.0	1229.0	16.05	bay.cinema	lobby
+Bay City	The Alley (L2)	2236.5	1229.0	16.05	bay.cinema	lobby
+Bay City	Alon (L2)	2191.0	1205.0	16.05	bay.cinema	lobby
+Bay City	RVCA (L2)	2236.5	1205.0	16.05	bay.cinema	lobby
+Bay City	Candid Coffee (L2)	2247.0	1266.0	16.05	bay.cinema	lobby
+Bay City	Café Adriatico (L2)	2266.0	1266.0	16.05	bay.cinema	lobby
+Bay City	DC (L2)	2191.0	1344.0	16.05	bay.cinema	lobby
+Bay City	Virtual Bay (L2)	2191.0	1368.0	16.05	bay.cinema	lobby
+Bay City	Mediterranean (L2)	2191.0	1411.0	16.05	bay.cinema	lobby
+Bay City	Surplus Shop (L2)	2236.5	1411.0	16.05	bay.cinema	lobby
+Bay City	Komiks (L2)	2191.0	1435.0	16.05	bay.cinema	lobby
+Bay City	Mochi Cream (L2)	2236.5	1435.0	16.05	bay.cinema	lobby
+Bay City	Cam Lab (L2)	2247.0	1374.0	16.05	bay.cinema	lobby
+Bay City	Kenangan (L2)	2266.0	1374.0	16.05	bay.cinema	lobby
+Bay City	MUJI (L3)	1890.0	1296.0	24.05	bay.hall	mall
+Bay City	Fully Booked (L3)	1890.0	1277.0	24.05	bay.hall	mall
+Bay City	Café Mary Grace (L3)	1902.0	1235.0	24.05	bay.hall	mall
+Bay City	TIMEZONE (L3)	1971.0	1235.0	24.05	bay.hall	mall
+Bay City	BAYO (L3)	2021.0	1235.0	24.05	bay.hall	mall
+Bay City	BOCU (L3)	2090.0	1235.0	24.05	bay.hall	mall
+Bay City	MUJI Coffee (L3)	1890.0	1344.0	24.05	bay.hall	mall
+Bay City	CLN (L3)	1890.0	1363.0	24.05	bay.hall	mall
+Bay City	The Tannery (L3)	1902.0	1405.0	24.05	bay.hall	mall
+Bay City	Collezione (L3)	1971.0	1405.0	24.05	bay.hall	mall
+Bay City	Analog (L3)	2021.0	1405.0	24.05	bay.hall	mall
+Bay City	Mirasol (L3)	2090.0	1405.0	24.05	bay.hall	mall
+Bay City	Stationery (L3)	1975.5	1304.0	24.05	bay.hall	mall
+Bay City	Papier (L3)	2003.5	1304.0	24.05	bay.hall	mall
+Bay City	Makers (L3)	1975.5	1290.0	24.05	bay.hall	mall
+Bay City	Apple & Eve (L3)	2003.5	1290.0	24.05	bay.hall	mall
+Bay City	Taho Manila (L3)	1975.5	1276.0	24.05	bay.hall	mall
+Bay City	Sushi Nori (L3)	2003.5	1276.0	24.05	bay.hall	mall
+Bay City	Bibingka Manila (L3)	1975.5	1336.0	24.05	bay.hall	mall
+Bay City	Sisig (L3)	2003.5	1336.0	24.05	bay.hall	mall
+Bay City	Bicol Express (L3)	1975.5	1350.0	24.05	bay.hall	mall
+Bay City	Inihaw (L3)	2003.5	1350.0	24.05	bay.hall	mall
+Bay City	Halo-halo (L3)	1975.5	1364.0	24.05	bay.hall	mall
+Bay City	Sinigang (L3)	2003.5	1364.0	24.05	bay.hall	mall
+Bay City	Silverworks (L3)	2191.0	1296.0	24.05	bay.cinema	lobby
+Bay City	5.11 Tactical (L3)	2191.0	1272.0	24.05	bay.cinema	lobby
+Bay City	But First, Coffee (L3)	2191.0	1229.0	24.05	bay.cinema	lobby
+Bay City	Burger Beast (L3)	2236.5	1229.0	24.05	bay.cinema	lobby
+Bay City	Tala by Kyla (L3)	2191.0	1205.0	24.05	bay.cinema	lobby
+Bay City	Katherine’s Café (L3)	2236.5	1205.0	24.05	bay.cinema	lobby
+Bay City	Eat Pizza (L3)	2247.0	1266.0	24.05	bay.cinema	lobby
+Bay City	St Paul’s (L3)	2266.0	1266.0	24.05	bay.cinema	lobby
+Bay City	Rhythm Nation (L3)	2191.0	1344.0	24.05	bay.cinema	lobby
+Bay City	Taqueria (L3)	2191.0	1368.0	24.05	bay.cinema	lobby
+Bay City	Game Gear (L3)	2191.0	1411.0	24.05	bay.cinema	lobby
+Bay City	Lala & Co (L3)	2236.5	1411.0	24.05	bay.cinema	lobby
+Bay City	Toys at Sea (L3)	2191.0	1435.0	24.05	bay.cinema	lobby
+Bay City	Café Kulture (L3)	2236.5	1435.0	24.05	bay.cinema	lobby
+Bay City	Print Studio (L3)	2247.0	1374.0	24.05	bay.cinema	lobby
+Bay City	Everlove (L3)	2266.0	1374.0	24.05	bay.cinema	lobby
+Palawan	Pantalan Pier	80.0	-1136.0	1.18	pantalan.harbor	harbor
+Palawan	Baguio Landing	1248.0	-644.0	1.18	baguio.landing	harbor
+Palawan	Pangulasian Pier	1540.0	-1543.0	1.18	palawan.resort	surf
+Palawan	Palawan Grand	1540.0	-1602.0	4.60	palawan.resort	surf
+Palawan	Big Lagoon	1158.0	-1201.0	-9.10	palawan.lagoon	lagoon
+Palawan	Small Lagoon	1045.0	-1099.0	-6.86	palawan.lagoon	lagoon
+Palawan	Kayangan Lake	2113.0	-1171.0	-6.56	palawan.coron	lake
+Palawan	Hidden Beach	785.0	-1661.0	-7.56	palawan.sand	surf
+Palawan	Secret Beach	653.0	-1726.0	-5.56	palawan.sand	surf
+Palawan	Kayangan Steps	2046.0	-1119.5	16.41	palawan.coron	lake
+Palawan	Miniloc	1186.0	-1373.0	0.27	palawan.lagoon	lagoon
+Palawan	Coron	1717.0	-1060.0	0.25	palawan.coron	lake
+Palawan	Matinloc	784.0	-1715.0	0.87	palawan.sand	surf
+Palawan	Shimizu	1146.0	-1885.0	0.18	palawan.dive	cave
+Palawan	Malcapuya	2080.0	-1710.0	0.64	palawan.sand	surf
+Palawan	Ditaytayan	1923.0	-2029.0	0.83	palawan.sand	surf
+Palawan	Linapacan	507.0	-1387.0	0.81	palawan.sand	surf
+Palawan	Cadlao	1121.0	-809.0	0.70	palawan.sea	sea
+Palawan	Banana Island	1768.0	-1456.0	0.80	palawan.sand	surf
+Palawan	Bulog Dos	2254.0	-1515.0	0.71	palawan.sand	surf
+Palawan	Twin Lagoon	1853.0	-1095.0	-9.68	palawan.dive	cave
+Palawan	Secret Lagoon	1244.0	-1241.0	-11.35	palawan.dive	cave
+Palawan	Cathedral Cave	1180.0	-1951.0	-9.65	palawan.dive	cave
+Palawan	Miniloc	1134.0	-1190.0	-8.32	palawan.lagoon	lagoon
+Palawan	Coron	2004.0	-1098.0	-1.01	palawan.coron	lake
+Palawan	Pangulasian	1545.0	-1703.0	12.84	palawan.resort	surf
+Palawan	Matinloc	733.0	-1681.0	0.27	palawan.sand	surf
+Palawan	Malcapuya	2085.0	-1772.0	34.25	palawan.sand	surf
+Palawan	Shimizu	1168.0	-1928.0	1.41	palawan.dive	cave
+Palawan	Entalula	888.0	-1398.0	4.34	palawan.lagoon	lagoon
+Palawan	Seven Stones	1513.0	-976.0	6.38	palawan.sea	sea
+Palawan	Ditaytayan	1839.0	-2015.0	6.69	palawan.sand	surf
+Palawan	Banana	1779.0	-1434.0	24.48	palawan.sand	surf
+Palawan	Lagen	1421.0	-1430.0	7.51	palawan.lagoon	lagoon
+Palawan	Bulog Dos	2294.0	-1520.0	5.83	palawan.sand	surf
+Palawan	Cadlao	1112.0	-847.0	13.80	palawan.sea	sea
+Palawan	Dibutunay	987.0	-1760.0	3.33	palawan.sand	surf
+Palawan	CYC	2129.0	-811.0	15.53	palawan.coron	lake
+Palawan	Sands of Linapacan	493.0	-1410.0	5.95	palawan.sand	surf
+Province	Watchtower	-162.0	216.7	47.96	province.cape	harbor
+Province	Lily Pond	-378.0	-2.0	4.72	camp.water	river
+Province	Windmill	-521.0	-272.0	15.00	province.fields	paddy
+Province	Lighthouse	-1623.0	219.0	20.00	province.cape	harbor
+Province	Tinago Falls	-644.0	322.0	35.52	province.falls	falls
+Province	Pansol	-1113.0	-565.0	46.31	province.spring	spring
+Province	Taal	-1184.4	14.6	24.93	province.crater	lake
+Province	Talisay Point	-1216.9	-182.8	22.50	province.crater	lake
+Province	Parola Lookout	-1582.1	257.8	24.99	province.cape	harbor
+Province	Mayon	-1562.7	-447.1	29.19	province.ridge	ridge
+Province	Habagat Cove	-1560.0	-571.5	18.71	province.cape	harbor
+Province	Isla Vista	-818.7	-734.2	28.66	province.cape	harbor
+Province	Palayan Terrace	-706.2	-330.4	22.61	province.fields	paddy
+Province	Pansol Ridge	-1010.3	-480.5	55.84	province.spring	spring
+Province	Lahar Rest	-1136.1	-664.0	40.46	province.ridge	ridge
+Province	Kubo 1	-1180.0	469.1	14.27	province.homes	village
+Province	Silong 2	-1123.7	407.7	22.40	province.homes	village
+Province	Bahay 3	-1165.9	364.3	25.58	province.homes	village
+Province	Bahay 4	-1099.9	359.7	29.91	province.homes	village
+Province	Sari-sari 5	-1217.1	-31.5	24.66	province.homes	village
+Province	Bodega 6	-1164.8	-73.0	24.75	province.homes	village
+Province	Silong 7	-1109.0	-205.5	23.03	province.homes	village
+Province	Kubo 8	-1075.1	-223.9	22.05	province.homes	village
+Province	Kubo 9	-1017.8	-246.4	21.61	province.homes	village
+Province	Bahay 10	-958.1	-257.8	22.25	province.homes	village
+Province	Kubo 11	-899.4	-224.9	21.93	province.homes	village
+Province	Bodega 12	-849.2	-320.4	17.54	province.homes	village
+Province	Silong 13	-880.7	-377.7	17.00	province.homes	village
+Province	Bodega 14	-838.9	-434.9	17.81	province.homes	village
+Province	Kubo 15	-788.4	-489.8	18.91	province.homes	village
+Province	Silong 16	-664.6	-450.5	19.58	province.homes	village
+Province	Kubo 17	-405.2	-432.1	28.28	province.homes	village
+Province	Sari-sari 18	-328.3	-458.4	25.65	province.homes	village
+Province	Kubo 19	-306.6	-400.3	24.04	province.homes	village
+Province	Sari-sari 20	-296.9	-462.0	22.72	province.homes	village
+Province	Silong 21	-242.5	-421.7	21.49	province.homes	village
+Province	Silong 22	-555.9	453.9	18.70	province.homes	village
+Province	Kubo 23	-517.7	397.6	32.39	province.homes	village
+Province	Kubo 24	-558.8	157.4	22.73	province.homes	village
+Province	Bodega 25	-478.0	70.9	15.82	province.homes	village
+Province	Bodega 26	-349.0	-328.8	18.88	province.homes	village
+Province	Kubo 27	-413.0	-345.1	21.08	province.homes	village
+Province	Silong 28	-414.1	-389.4	23.44	province.homes	village
+Province	Kubo 29	-1439.3	-207.5	21.59	province.homes	village
+Province	Kubo 30	-1499.0	-219.7	23.83	province.homes	village
+Province	Kubo 31	-1599.0	-450.1	26.57	province.homes	village
+Province	Kubo 32	-1361.6	-774.9	19.97	province.homes	village
+Province	Silong 33	-1298.0	-797.2	18.58	province.homes	village
+Province	Bodega 34	-1188.1	-833.7	13.86	province.homes	village
+Province	Silong 35	-807.4	-690.9	32.11	province.homes	village
+Province	Kubo 36	-733.5	-705.3	41.84	province.homes	village
+Province	Bodega 37	-675.1	-512.3	26.17	province.homes	village
+Province	Silong 38	-1342.6	422.9	33.99	province.homes	village
+Province	Kubo 39	-1178.1	397.3	23.10	province.homes	village
+Province	Sari-sari 40	-1445.6	-164.6	18.21	province.homes	village
+Province	Kubo 41	-1430.4	-100.3	17.36	province.crater	lake
+Province	Silong 42	-1358.9	-96.3	15.35	province.crater	lake
+Province	Kubo 43	-1104.2	488.2	17.40	province.homes	village
+Province	Kubo 44	-1072.6	501.3	16.91	province.homes	village
+Province	Bahay 45	-1052.8	518.2	16.64	province.homes	village
+Province	Bodega 46	-129.7	377.0	33.59	province.homes	village
+Province	Silong 47	-74.1	335.8	31.20	province.homes	village
+Province	Kubo 48	-139.0	294.5	36.57	province.homes	village
+Province	Kubo 49	-111.5	259.5	35.99	province.homes	village
+Province	Bodega 50	-62.3	-31.5	18.39	province.homes	village
+Province	Kubo 51	-338.5	-71.3	10.58	province.homes	village
+Province	Silong 52	-613.1	43.8	17.48	province.homes	village
+Province	Silong 53	-836.1	52.6	29.08	province.homes	village
+Province	Silong 54	-1012.0	190.5	33.18	province.homes	village
+Province	Silong 55	-1019.3	116.2	29.42	province.homes	village
+Province	Bahay 56	-942.2	88.3	38.28	province.homes	village
+Province	Sari-sari 57	-934.2	49.9	39.20	province.homes	village
+Province	Silong 58	-1013.8	-159.4	22.73	province.homes	village
+Province	Sari-sari 59	-910.2	-155.6	29.77	province.homes	village
+Province	Silong 60	-798.7	-84.3	30.93	province.homes	village
+Province	Kubo 61	-732.6	-68.1	26.67	province.homes	village
+Province	Kapilya 62	-664.7	-73.4	22.93	province.homes	village
+Province	Bahay 63	-609.8	-181.4	17.36	province.homes	village
+Province	Silong 64	-662.0	-321.1	19.06	province.homes	village
+Province	Bahay 65	-776.6	-387.5	20.08	province.homes	village
+Province	Bahay 66	-938.0	-365.3	35.43	province.homes	village
+Province	Sari-sari 67	-972.3	-419.2	42.85	province.homes	village
+Boss home (idle)	Windmill Ogre	-302.0	-160.0	12.25	province.fields	paddy
+Boss home (idle)	Maiden of Burnham	884.0	-43.0	66.18	baguio.lake	lake
+Boss home (idle)	Cyborg 07	-732.0	1320.0	8.00	manila.streets	city
+Boss home (idle)	Solar Phoenix	956.0	1320.0	14.50	bgc.avenue	city

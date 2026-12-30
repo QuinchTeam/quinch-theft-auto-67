@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "playbackGain": {
+    "mall": [0.55, 0.6],
+    "market": [0.62, 0.65],
+    "arcade": [0.66, 0.74],
+    "fair": [0.71, 0.75],
+    "cafe": [0.8, 0.8],
+    "summit": [0.75, 0.75],
+    "lagoon": [1, 0.65]
+  },
+  "environment": {
+    "meadow": [
+      "Camp and sunny grass, distant songbirds spaced out across soft moving grass, faint leaf rustle",
+      "Humid grassland, soft cricket pulses moving between shrubs, sleepy distant frogs"
+    ],
+    "grove": [
+      "Wind through broad leaves, sparse little bird calls and bamboo settling in a shaded garden",
+      "Broadleaf canopy at night, fine insects, an occasional dry twig and one distant owl"
+    ],
+    "river": [
+      "Shallow stream from the bank, close rippling over stones and a quiet green canopy",
+      "Low flowing water under a bridge, occasional eddy and small nocturnal insects behind"
+    ],
+    "surf": [
+      "Chest height beside a white sand shore, staggered small breakers with short fizz and foamy retreat",
+      "A sheltered beach after dark, longer close soft curls of water, grains rattling gently on the retreat"
+    ],
+    "paddy": [
+      "Breeze in rice stalks from the footpath, irrigation trickle and sparse distant field birds",
+      "Rice ditch chorus in overlapping low frogs and soft high insects, occasional gentle water drip"
+    ],
+    "village": [
+      "Open windows, a distant handcart wheel and light courtyard activity behind swaying foliage",
+      "Sleeping houses, slow electric fan behind shutters, cricket bed and an occasional distant dog"
+    ],
+    "ridge": [
+      "Dry high volcanic hillside, rounded wind passing exposed stone, occasional loose grit",
+      "Exposed slope at night, wind rising slowly from the valley, faint grass rasp"
+    ],
+    "lake": [
+      "Freshwater lake, quiet laps against a wooden boat, far waterbirds and breath of pine",
+      "Gentle lake slap under a dock, rope stretch and very faint shore insects"
+    ],
+    "falls": [
+      "Waterfall from the lower pool, bright spray above mellow distant tumbling water, scattered birds",
+      "Night falls heard from the trail, softened rumble under fine spray, cicadas by the bank"
+    ],
+    "spring": [
+      "Small hot spring, soft irregular pockets of bubbling water and garden leaves behind",
+      "Dark thermal pool, fine fizz with individual low bubbles and distant insects"
+    ],
+    "harbor": [
+      "Working fishing pier from the boardwalk, hull slap, a loose line and a muted distant diesel",
+      "Harbor after dark, irregular wooden hull creaks with small dark wavelets and a soft buoy chain"
+    ],
+    "market": [
+      "Outdoor market aisle, a soft anonymous crowd wash punctuated by crates sliding and utensils",
+      "A few late stalls, subdued distant crowd, shutters settling and a utensil tapped on a tray"
+    ],
+    "street": [
+      "Sloping commercial road, soft tyres under intermittent downhill engine coasts and light pedestrians",
+      "A quieter side street, slow passing tyre hiss and a low warm building fan"
+    ],
+    "road": [
+      "Curving hill road from a turnout, distant engine changing load off-axis, wind in grass beyond",
+      "Sparse uphill traffic in the distance, soft road surface hiss with a valley breeze"
+    ],
+    "pine": [
+      "Cool pine canopy high up, soft wind combing needles in slow gusts, a distant small bird",
+      "Cold pine branches sway and gently creak overhead, no insects in the upper air"
+    ],
+    "chapel": [
+      "Quiet cathedral steps, airy stone reflections, distant cloth movement and soft city wash",
+      "Still vaulted stone, a breath of air through a tall door, very far traffic under it"
+    ],
+    "haul": [
+      "Gritty switchback, far low diesel and irregular scraps rolling against a wire fence in gusts",
+      "Long wind down a cut in the hill, distant idling machinery, loose fence mesh gently flexing"
+    ],
+    "works": [
+      "Industrial yard from outside, conveyor rumble, muted hydraulic hiss and irregular sheet metal resonance",
+      "Quiet machinery cycling in a distant warehouse, occasional soft cooling metal flex, slight breeze"
+    ],
+    "summit": [
+      "Cold high altitude wind, airy gusts pass a railing, snow grains lift across hard ice, no howl",
+      "A lonely icy ridge in darkness, low thin air moving across a lookout with a quiet cable creak"
+    ],
+    "city": [
+      "Busy city intersection, layered traffic at least twenty metres away, pedestrian shoes as a distant blur",
+      "Night boulevard wash, softer separated engines crossing in stereo, a distant ventilation unit"
+    ],
+    "park": [
+      "Lawns in a city, leaf flutter, a few sparrows and blurred daytime road ambience behind",
+      "City park in the evening, thin insects, rustling trees and steady subdued traffic behind"
+    ],
+    "cafe": [
+      "Small shop interior, cups and paper rustle far off, air conditioner with soft diffuse crowd",
+      "Nearly closed cafe, tiny porcelain taps, distant chair slide and low fan"
+    ],
+    "roof": [
+      "Open high terrace, soft building-edge wind and a broad city murmur far below",
+      "Dark roof looking out, gentle high breeze with a very distant ventilator and city hiss"
+    ],
+    "bridge": [
+      "On a wide river bridge, muted tyres over expansion joints, airy wash of water below",
+      "Faint gusts through bridge cables, widely spaced passing cars, lapping far underneath"
+    ],
+    "rail": [
+      "Raised platform, distant rolling rail bogies and soft expansion joints over traffic",
+      "Empty skyway, very far electric rail hum, airy traffic below and long quiet intervals"
+    ],
+    "sewer": [
+      "Underground flood tunnel with irregular close drips and distant slow runoff reflecting in concrete",
+      "Darker quieter culvert, slow water burbles behind soft scattered hollow droplets"
+    ],
+    "mall": [
+      "Large indoor shopping atrium, walking crowd wash with no distinct words, soft trolley wheels and expansive room reflections",
+      "Quiet late shopping arcade, distant shoes, a rolling shutter far away and soft escalator motor"
+    ],
+    "garage": [
+      "Concrete garage below retail, slow tyres on painted concrete, ventilation and broad low reflections",
+      "Nearly empty parking structure, receding low engine, soft ventilation and one water drop far away"
+    ],
+    "lobby": [
+      "Carpeted cinema lobby, large quiet air volume, paper ticket rustle and distant shoes",
+      "Closed cinema hallway, light air handler, far door movement softened by carpet"
+    ],
+    "arcade": [
+      "Game room from its entrance, button clusters and diffuse electronic machine ticks over soft bowling rumble",
+      "Late game floor, a distant ball rolling, soft relay clicks from idle machines and ventilation"
+    ],
+    "fair": [
+      "Boardwalk midway, distant ride wheels, very soft crowd, sea air underneath",
+      "Twilight fairground, chain drive moving at a distance over seaside breeze and occasional crowd swell"
+    ],
+    "sea": [
+      "Open ocean just above water level, short windswept ripples, broad slow swell, distant seabird",
+      "Under moonlight at sea, low wash, small ripples and wide empty salt air"
+    ],
+    "lagoon": [
+      "Sheltered limestone lagoon, clear tiny wavelets with short rock reflections and distant island birds",
+      "Still lagoon, dry insects under intermittent small splashes against hollow limestone"
+    ],
+    "cave": [
+      "Limestone cave at water level, bright drips bounce between walls over a soft tide breath",
+      "Dark cavern pool, a low retreating wave and a few spaced drops with long natural tails"
+    ]
+  },
+  "loops": {
+    "submerged": [
+      15,
+      "Listener below the waterline, enveloping muted pressure, tiny nearby bubbles and intermittent swirls, no surface wind"
+    ],
+    "fire": [
+      12,
+      "Wood campfire within three metres. Soft irregular ember ticks over a warm low flame with little pops"
+    ],
+    "stream": [
+      12,
+      "Small decorative fountain two metres away, fine splatter with irregular droplets and a steady thin jet"
+    ],
+    "engine": [
+      8,
+      "Compact four-cylinder car engine under steady mid load heard from the front seats, consistent RPM and soft tyre body, no acceleration"
+    ],
+    "propeller": [
+      8,
+      "Small outboard motor under constant speed from the passenger seat, stable propeller chatter with light frothy wake"
+    ],
+    "lift": [
+      7,
+      "Modern elevator in continuous motion, a smooth low traction motor and light guide wheel whir from inside the cabin"
+    ],
+    "eye": [
+      8,
+      "Giant ferris wheel from inside a moving cabin, a tiny steel joint creak against a constant cable motor"
+    ],
+    "coaster": [
+      8,
+      "Roller coaster carriage in continuous motion, paired steel rollers rattling at rail joints under brisk wind"
+    ],
+    "ship": [
+      8,
+      "Suspended swinging ship in motion, soft cyclical rushes of air and a muted hydraulic pivot creak"
+    ],
+    "carousel": [
+      8,
+      "Carousel in motion from the seat, quiet gears rolling and poles sliding against soft rhythmic hoof mechanisms"
+    ],
+    "flyers": [
+      8,
+      "Swing ride moving steadily around, light chain chatter under continuous fast open air"
+    ]
+  }
+}

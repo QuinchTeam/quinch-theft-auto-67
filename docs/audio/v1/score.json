@@ -1,0 +1,656 @@
+{
+  "version": 1,
+  "instruments": {
+    "felt": "felt upright piano",
+    "prepared": "felt-muted prepared piano",
+    "electric": "warm tine electric piano",
+    "bandurria": "Filipino bandurria",
+    "nylon": "nylon-string guitar",
+    "guitar": "clean muted electric guitar",
+    "bamboo": "breathy bamboo flute",
+    "sax": "tenor saxophone",
+    "cello": "cello",
+    "bass": "fingered electric bass",
+    "upright": "upright bass",
+    "vibes": "soft mallet vibraphone",
+    "brushes": "brushed jazz drum kit",
+    "kit": "dry compact funk drum kit",
+    "shaker": "bamboo seed shaker",
+    "kulintang": "kulintang gong row",
+    "agung": "low agung gong"
+  },
+  "families": {
+    "camp": {
+      "region": "Camp & the commons",
+      "name": "The Kettle Is On",
+      "style": "pastoral chamber jazz",
+      "bpm": 80,
+      "instruments": [
+        "felt",
+        "bandurria",
+        "bamboo",
+        "upright",
+        "brushes"
+      ],
+      "motif": "D4 B4 A4 E5 F#4. An unhurried sixth, a close answer, a long reach and a short return after a beat of silence.",
+      "harmony": "D6/9 | Bm11 | Gmaj7 | Asus4(add9)",
+      "areas": {
+        "home": [
+          "The Kettle Is On",
+          "Campfire and clearing",
+          "Welcome an old friend. Fingerpicked bandurria answers the piano in short pairs. Brush only the last beat.",
+          "Stay by the embers. Felt piano alone first, then a low bass answer and the faintest flute breath. No drums.",
+          "meadow"
+        ],
+        "path": [
+          "A Fork in the Road",
+          "Camp Drive, trails, open grass and the south ford",
+          "Curious walking pulse. Bass steps off the downbeat. Flute carries the last two notes across the gap.",
+          "Quiet confidence. String harmonics hold an open fifth while felt keys leave two bars empty.",
+          "grove"
+        ],
+        "water": [
+          "Two Banks",
+          "Main river, fords and Lily Pond",
+          "Reeds in the wind. Rocking piano ninths and a single flute question leave the surface still.",
+          "Suspended wonder. Let low plucked bass circle the last two notes with a very distant piano reply.",
+          "river"
+        ],
+        "coast": [
+          "A White Line at Sea",
+          "Unmarked coastline, outer sea, Sea Arch",
+          "Set out with a loose brush pulse. Place widely spaced plucks against a rising flute line.",
+          "Adrift but safe. Sparse low piano tolls answered by soft flute without percussion.",
+          "surf"
+        ]
+      }
+    },
+    "province": {
+      "region": "Lalawigan · province side",
+      "name": "Bent Stalks",
+      "style": "rondalla chamber folk",
+      "bpm": 88,
+      "instruments": [
+        "bandurria",
+        "nylon",
+        "bamboo",
+        "upright",
+        "shaker"
+      ],
+      "motif": "G4 A4 E5 D5 B4. Two short pickups, a long high note held across the bar and two falling answers.",
+      "harmony": "Gadd9 | D/F# | Em7 | C6/9",
+      "areas": {
+        "fields": [
+          "Bent Stalks",
+          "Rice terraces, windmill, cane, grazing strips and farm lanes",
+          "Warm work in the fields. Light shaker, alternating guitar bass, bandurria tremolo opening into the cell.",
+          "Fireflies. Leave the shaker out. Slow flute and the low guitar strings trade the two pickups in the dark.",
+          "paddy"
+        ],
+        "homes": [
+          "A Bench Outside",
+          "Kubo, silong, roadside farms, villages and waiting sheds",
+          "Friendly bustle. Short thumb strokes and a gently syncopated bass give a front porch dance.",
+          "One light left on. Two plucked instruments answer across a long pause. Bass barely touches the roots.",
+          "village"
+        ],
+        "ridge": [
+          "Ash in the Sun",
+          "Mayon, volcanic foothills and view deck",
+          "Awe at the height. Reverse the falling pair, keep a high open guitar fifth and breathe between calls.",
+          "Vast and slightly uneasy. Solo breathy flute over a pedal bass with no shaker.",
+          "ridge"
+        ],
+        "crater": [
+          "An Island Inside",
+          "Taal lake, crater and overlook",
+          "Reflective ascending harmonics. Let the open strings ring over a slow bass sway.",
+          "Still water, deep basin. Play only the outer pitches at first, then reveal the middle note very softly.",
+          "lake"
+        ],
+        "falls": [
+          "Under the Orchard",
+          "Tinago Falls, Tinago stream and orchard trail",
+          "Playful rushing triplets in plucked strings, light rattles and darting bamboo replies.",
+          "Sheltered rest. Soften the triplets into low arpeggios with a short flute turn every other bar.",
+          "falls"
+        ],
+        "spring": [
+          "A Cup of Steam",
+          "Pansol hot springs and tributary",
+          "Relief. Round nylon melody in long breaths, shaker fades out at each cadence.",
+          "Comfort. Slow descending wind phrases curl into a single sustained guitar harmonic.",
+          "spring"
+        ],
+        "cape": [
+          "The Keeper’s Chair",
+          "Watchtower, lighthouse, fishing capes, lay-bys and shore",
+          "A lookout call in high flute answered by two bright plucks. Lift at the end without resolving.",
+          "Solitary. A low bandurria note answers the bass from far away. Stretch the silence.",
+          "harbor"
+        ]
+      }
+    },
+    "pantalan": {
+      "region": "Pantalan",
+      "name": "Change for the Jeep",
+      "style": "acoustic street swing",
+      "bpm": 96,
+      "instruments": [
+        "nylon",
+        "bandurria",
+        "electric",
+        "upright",
+        "brushes"
+      ],
+      "motif": "C5 E5 B4 D5 G4. A clipped upstroke, two lilting pairs and a delayed low answer, with the first beat empty.",
+      "harmony": "Cmaj9 | E7sus4 | Am9 | Dm9 G13",
+      "areas": {
+        "plaza": [
+          "Change for the Jeep",
+          "Poblacion, Liwasan, Parol, Liga court, school, chapel and Rotonda",
+          "Neighbourly, bustling. Little brush shuffles against a guitar offbeat, clipped plucks lead.",
+          "People linger under lanterns. Electric piano takes the phrase while guitar taps gently behind the beat.",
+          "village"
+        ],
+        "harbor": [
+          "Tides on the Ledger",
+          "Bagsakan, Fish Port, Daingan, Anod, Gawaan and ferry pier",
+          "Brisk rope-pulling rhythm on bass. Bright bandurria and brushed rims answer from opposite registers.",
+          "A solitary return. Long warm keys over unhurried bass and muted strings. No snare.",
+          "harbor"
+        ],
+        "market": [
+          "Coins in a Saucer",
+          "Palengke, ice plant, market lanes and kilns",
+          "Jovial stallholders. Stop-start bass accents with tiny high string answers. Keep the pulse light.",
+          "Shutters closing. Low guitar harmonics and a dry electric piano response space out the old rhythm.",
+          "market"
+        ],
+        "bank": [
+          "Dye in the Current",
+          "Tabing-Ilog, Azotea, Habi, Amihan and river walks",
+          "Floating. Bass in two, strummed guitar followed by a high ringing tail, leave room for water.",
+          "Soft nostalgia. Bare keys sustain the late low answer, strings pick out the syncopation.",
+          "river"
+        ],
+        "garden": [
+          "Roots and Ribbons",
+          "Balete, Sampaguita nursery, Makulay and spring",
+          "Shaded refuge. Thin to a plucked duet and a single bass note every other bar.",
+          "Secret garden. Sparse bandurria tremolo floats over soft electric ninths, no percussion.",
+          "grove"
+        ]
+      }
+    },
+    "baguio": {
+      "region": "Baguio",
+      "name": "Pine Needles in a Pocket",
+      "style": "cool chamber jazz",
+      "bpm": 76,
+      "instruments": [
+        "felt",
+        "bamboo",
+        "cello",
+        "vibes",
+        "brushes"
+      ],
+      "motif": "A4 C5 F#4 G4 E5. Three crisp notes over two beats, a long hesitation and a soft climb out.",
+      "harmony": "Am9 | D13 | Gmaj9 | Em11",
+      "areas": {
+        "town": [
+          "Pine Needles in a Pocket",
+          "Session Road, Harrison, Legarda, city hall, Malcolm Square and hotels",
+          "Anticipation. Syncopated piano pattern threaded through delicate brush taps. Flute answers only once a phrase.",
+          "Lamplit windows. Cello carries a slower answer, piano offbeats drift across two bars.",
+          "street"
+        ],
+        "lake": [
+          "Out in a Rowboat",
+          "Burnham Park, lake, pavilion, boating, orchard and play fields",
+          "Reflective rocking pairs. Use mallet notes like dropping beads and a wide cello counterline.",
+          "Cool mist over the lake. Leave the first bar to a single piano note and its decay, then a low bow.",
+          "lake"
+        ],
+        "climb": [
+          "Hairpin in the Clouds",
+          "Kennon Road, Victory Circle, Camp Eight, South ford approach and terminal",
+          "Uphill momentum. Pizzicato pattern turns the phrase around under a short flute line.",
+          "Quiet concentration. Brushes trace a gentle curve under low keys and bowed harmonics.",
+          "road"
+        ],
+        "pines": [
+          "Cloud Orchard",
+          "Mines View, Wright Park, Mansion, Botanical Garden, Pine Hill and Aurora Heights",
+          "Open air, almost weightless. Two solo flute breaths and a patient ringing piano, no drums.",
+          "Distant and cold. Separate cello harmonics and a few high felt hammers by long rests.",
+          "pine"
+        ],
+        "bell": [
+          "Above the Steps",
+          "Mount Mary, Cathedral Loop, cathedral steps and Sky Bell",
+          "Reverence. Wide vibraphone intervals let the piano answer in a lower octave. No swing.",
+          "Warm interior against cold air. Cello holds a pedal tone between single soft mallet attacks.",
+          "chapel"
+        ],
+        "bazaar": [
+          "Strawberry Paper",
+          "City Market, Public Market and bazaar",
+          "Buoyant chatter between plucked cello and piano. Light quick brushes sit behind.",
+          "An empty table. Thin to mellow mallets and soft held cello with an occasional key answering early.",
+          "market"
+        ],
+        "landing": [
+          "The Last Stair",
+          "Baguio Landing and steps to the Palawan ferry",
+          "Arrival at the sea. Low bow swells under a high stepping flute descent.",
+          "Waiting for a ferry. Restrained piano drops from high to low with a faint sustained overtone.",
+          "harbor"
+        ]
+      }
+    },
+    "smokey": {
+      "region": "Smokey Mountain",
+      "name": "Weight of Tin",
+      "style": "industrial chamber minimalism",
+      "bpm": 84,
+      "instruments": [
+        "prepared",
+        "agung",
+        "cello",
+        "bass",
+        "brushes"
+      ],
+      "motif": "E3 F3 B3 G3 C#4. A closely rubbed pair and a wide vault. Place the reply across an irregular 3+3+2 pulse.",
+      "harmony": "Em(add9) | Fmaj7/E | Cmaj7(#11) | Bsus4",
+      "areas": {
+        "road": [
+          "Weight of Tin",
+          "Breach, fence, scale house, Haul Road and Transfer Station",
+          "Uneasy ascent. Prepared piano ticks against a bass ostinato. A single soft gong marks the turnaround.",
+          "Desolate. Delay each tick, sustain the low bow and leave the bass out for whole bars.",
+          "haul"
+        ],
+        "press": [
+          "Bent Axle",
+          "Razor Yard, Press No. 3, Lower Sink, cable crane and dump slopes",
+          "An awkward mechanical swing with deadened keys, muted bass and a bowed answer.",
+          "Shadows under metal. Low gong after a long rest, pizzicato fragments and muted brushes.",
+          "works"
+        ],
+        "refuge": [
+          "Warm Sheet Metal",
+          "Tin Roof Camp, Lost Row and Last Stop",
+          "Resilience. Cello finds a gentler legato line in the same intervals over a warm bass.",
+          "A small shelter. Drop the pulse, alternate two delicate close piano notes and a bowed whisper.",
+          "village"
+        ],
+        "smoke": [
+          "Static in the Air",
+          "Smoke belt, The Blackout, Glass Shelf and exposed works",
+          "Tension. Restless brushed swirls and high dead notes contrast with an unchanging low E.",
+          "Sparse, watchful. Thin metallic overtones hover above bass notes widely spaced in time.",
+          "works"
+        ],
+        "ice": [
+          "Out of Range",
+          "Ice field, Frost Camp, Dead Air, snow summit, lookout and observation deck",
+          "Cold clarity. Ringing high hammers above a cello harmonic. No drums, very long gaps.",
+          "Extraordinary quiet. A muted gong blooms once beneath a distant two-note answer. Let it nearly disappear.",
+          "summit"
+        ]
+      }
+    },
+    "bgc": {
+      "region": "Bonifacio Global City",
+      "name": "Signal on Fifth",
+      "style": "acid jazz and pocket funk",
+      "bpm": 108,
+      "instruments": [
+        "electric",
+        "guitar",
+        "bass",
+        "kit",
+        "vibes"
+      ],
+      "motif": "B3 F#4 G#4 D#4 C#5. Short muted fifth leap, a held upbeat, a clipped fall and a high question on the next offbeat.",
+      "harmony": "Emaj9 | G#m7 | C#m11 | Amaj9 B13",
+      "areas": {
+        "avenue": [
+          "Signal on Fifth",
+          "Fifth Avenue, High Street, Burgos, Portal, cat, fountains, shops and east market",
+          "Bright confident stride. Fingerstyle bass anticipates a dry backbeat, compact electric piano chords, guitar ghost notes.",
+          "Neon reflections. Keys take longer voicings, rim taps sit behind the beat, the bass leaves gaps for a high mallet note.",
+          "city"
+        ],
+        "garden": [
+          "Green Between Towers",
+          "City parks, garden, West Garden, orrery and science park",
+          "A sun break. Floating vibraphone answers the syncopated bass over soft chords and no snare.",
+          "A cool slow orbit. Two guitar harmonics repeat over bass chords with mallets barely sounding.",
+          "park"
+        ],
+        "rooms": [
+          "Behind the Plate Glass",
+          "Gallery, studio, coffee, books, sneakers, light wall, garden and noodles",
+          "Easy conversation. Mellow keys with a small guitar countermelody. Light hats and no fills.",
+          "After hours. Low electric piano solo with a little dry bass. Let the silences lengthen.",
+          "cafe"
+        ],
+        "sky": [
+          "Floor Eighty",
+          "Meridian tower, elevator, roof, drone stage and Bonifacio Grand terrace",
+          "Weightless. Thin the bass, let mallets and chiming guitar pass the high question back and forth.",
+          "Above the traffic. Spacious electric piano, suspended guitar harmonics and one soft cymbal swell.",
+          "roof"
+        ],
+        "hills": [
+          "Slow Lane",
+          "Skyline Hills, Gateway, estates, parkway, residences and North Point",
+          "Winding guitar line with a lazy bass pickup and a relaxed, skipping kit.",
+          "Low headlights. Increase the spaces between chords. Let guitar answer from the opposite register.",
+          "road"
+        ],
+        "beach": [
+          "Shoes Off",
+          "Beach Park, beach courts, north promenade and food stands",
+          "Sunlit breezy funk. A dry guitar rake and soft stick hits against a gently hopping bass.",
+          "Last swimmers. Mellow mallet echoes across long keys, almost no backbeat.",
+          "surf"
+        ],
+        "channel": [
+          "Across the Span",
+          "Maharlika, Bakal and Tala bridges, both walks and the channel",
+          "Forward motion. Bass and low guitar cross under the cell in contrary motion. Crisp soft snare.",
+          "Passing lights. Syncopation contracts to a few rim taps and a distant held chord over bass.",
+          "bridge"
+        ]
+      }
+    },
+    "manila": {
+      "region": "Metro Manila",
+      "name": "Three Seats Left",
+      "style": "broken beat jazz funk",
+      "bpm": 104,
+      "instruments": [
+        "electric",
+        "sax",
+        "bass",
+        "kit",
+        "kulintang"
+      ],
+      "motif": "F4 Eb4 A4 C5 G4. A clipped falling step, a wide rising pair, then a lazy offbeat catch. Leave beat three open.",
+      "harmony": "Fm9 | Bb13 | Ebmaj9 | Abmaj7 G7alt",
+      "areas": {
+        "streets": [
+          "Three Seats Left",
+          "Downtown, Junction, Quiapo, Dambana, Bagong Bayan, Distrito Uno and streets",
+          "Purposeful and quick. Tight kick and bass with lively key stabs, tenor curls the final answer.",
+          "Wary swagger. Hollow rim clicks, low electric chords and a warm late sax entrance.",
+          "city"
+        ],
+        "housing": [
+          "A Window Still Open",
+          "Looban, San Isidro, Silangan, Bituwin, residences and apartment stairs",
+          "Domestic and relaxed. Light bass hooks answer the sax in its quiet middle register.",
+          "Sleepy. Keys repeat a shortened first pair. Soft ghosted bass, no sax solo.",
+          "village"
+        ],
+        "shops": [
+          "Five Pesos Short",
+          "Balumbon, Parian, shops, arcades, stalls and food lanes",
+          "Busy little breaks. Light kulintang answers on weak beats against a rounded walking bass.",
+          "Slow closing time. Softer metal notes between held keys, just a few brush-like rim touches.",
+          "market"
+        ],
+        "industry": [
+          "Red Line on the Dial",
+          "Talyer, Daungang Bakal, Usok, repair shops and factories",
+          "Heavy syncopation. Tight dry kit, low repeating bass and dead key stabs with clipped tenor replies.",
+          "Relentless but distant. Muted low-end loop with short, irregular metal answers and no cymbal wash.",
+          "works"
+        ],
+        "elevated": [
+          "Tickets in the Wind",
+          "Linya Dos, rail platforms, high walks, skyways and express ramps",
+          "Rolling continuous sixteenth ghost notes under widely spaced sax phrases. Airy bass turnaround.",
+          "Passing lights. Slow backbeat and a single sustained reed tone slip over a repeating bass figure.",
+          "rail"
+        ],
+        "sewer": [
+          "Water Under Glass",
+          "Estero de Salamin, sewers, bypass and quay",
+          "Mysterious. Hollow single gong pitches slowly reflect the interval above very low keys. Omit kit.",
+          "Almost still. A damped key pulse turns the opening step upside down. A few quiet bass slides.",
+          "sewer"
+        ],
+        "bay": [
+          "Salt on the Rail",
+          "Manila Bay, Pier 06, Kalakal Fish Port, wharfs, parks and baywalk",
+          "A deep breath. Broad tenor line with a loose half-time pocket and warmer top notes.",
+          "Pensive. A distant tenor sigh follows a soft unhurried electric piano duet with bass.",
+          "harbor"
+        ]
+      }
+    },
+    "bay": {
+      "region": "Bay City · MOA and SM by the Bay",
+      "name": "Everyone Up One Floor",
+      "style": "light jazz pop",
+      "bpm": 112,
+      "instruments": [
+        "vibes",
+        "electric",
+        "guitar",
+        "bass",
+        "kit"
+      ],
+      "motif": "A4 D5 C#5 E5 B4. A brisk fourth on a pickup, two short ripples and an answer that waits a beat.",
+      "harmony": "Dmaj9 | F#m7 | Bm9 | Em9 A13",
+      "areas": {
+        "hall": [
+          "Everyone Up One Floor",
+          "Main Mall, atrium, supermarket, shop wings, ramps and food hall",
+          "A polished easy glide. Soft vibraphone states the question, electric piano inverts it over clean bass.",
+          "Closing lights. The keys sing in a lower register, with widely spaced mallets and almost no kick.",
+          "mall"
+        ],
+        "lower": [
+          "Ticket Barrier",
+          "B1 concourse, parking garages, rooftop parking and terminals",
+          "Cool utilitarian groove. Compact bass and rim notes, short repeated low electric chords.",
+          "A distant car. Two suspended guitar harmonics, a dry low key and a long gap.",
+          "garage"
+        ],
+        "cinema": [
+          "Before the Trailers",
+          "Entertainment Mall, auditoriums, IMAX, music hall and footbridges",
+          "Anticipation. A slow vibraphone swell over a low bass pedal. Turn the question into a soft flourish.",
+          "Disappearing lights. Guitar volume swells around a very soft electric piano phrase, no percussion.",
+          "lobby"
+        ],
+        "games": [
+          "Extra Tokens",
+          "Arcade, bowling, Game Park, Game Zone, Cyberzone and ice rink",
+          "Playful mallet skips against clipped guitar and a tight pocket. Surprise with one silent beat.",
+          "Last game. Let a slower bass answer the shortened mallet prompt with two soft snare taps.",
+          "arcade"
+        ],
+        "sky": [
+          "Grass Over Glass",
+          "MOA Sky, football pitch, Sanctuary, Paw Park, Amphitheatre and sky gardens",
+          "An expansive guitar line over a skipping bass. Open the harmony on the last chord.",
+          "Rooftop calm. Let mallet echoes hang above soft keys. Only the gentlest ride cymbal.",
+          "roof"
+        ],
+        "seaside": [
+          "The Long Way Around",
+          "Bay City, Globe, Seaside Boulevard, promenade and lookout",
+          "Outdoors again. Relaxed syncopation, tidy guitar scratches answer a bass turn, light mallets.",
+          "Golden reflections. Late low electric piano over half-time kit, let the guitar fall away.",
+          "bridge"
+        ],
+        "rides": [
+          "Top of the Wheel",
+          "SM by the Bay, Eye, flyers, ship, carousel and coaster",
+          "Delighted lift. Mallets and guitar trade a three-against-four turn while the bass sways.",
+          "Carnival afterglow. A slower revolving key figure with a faint mallet answer and soft rim clicks.",
+          "fair"
+        ]
+      }
+    },
+    "palawan": {
+      "region": "Palawan",
+      "name": "Glass Bottom",
+      "style": "island chamber music",
+      "bpm": 72,
+      "instruments": [
+        "nylon",
+        "bamboo",
+        "felt",
+        "kulintang",
+        "cello"
+      ],
+      "motif": "E4 G#4 B3 F#4 C#5. Lift by a third, dip below it, rise in two long breaths. Let an empty bar follow.",
+      "harmony": "E6/9 | Badd4/D# | C#m9 | Amaj7(#11)",
+      "areas": {
+        "sea": [
+          "Glass Bottom",
+          "Open sea, ferry lanes, Seven Stones, Cadlao and outer reef",
+          "Bright freedom. Widely spaced plucked harmonics under a breath-long flute melody, gong reply only once.",
+          "Ocean at rest. Deep held cello alternates with a far felt piano answer and a very long pause.",
+          "sea"
+        ],
+        "resort": [
+          "Keys at the Pier",
+          "Pangulasian, Palawan Grand, jetty, guest wings, beach and pools",
+          "An easy arrival. Nylon thumb pulse, soft piano answering quietly, welcoming short flutes.",
+          "Last lamp on the pier. Warm open guitar intervals beneath a low cello melody. No gongs.",
+          "surf"
+        ],
+        "lagoon": [
+          "In the Green Room",
+          "Miniloc, Big Lagoon, Small Lagoon, Entalula and Lagen",
+          "Wonder. Light falling piano droplets, soft hollow gong notes and a flute turn at the end.",
+          "Almost glass. Alternate held flute and bowed harmonics with a single low mallet-soft key.",
+          "lagoon"
+        ],
+        "coron": [
+          "Steps to Blue",
+          "Coron, Kayangan Lake and pass, CYC",
+          "Effort opens to a view. Stepwise guitar bass, broad flute arc and one clear gong punctuation.",
+          "Looking down from the pass. Low cello under high guitar harmonics, short distant piano answer.",
+          "lake"
+        ],
+        "sand": [
+          "Line of White",
+          "Matinloc, Hidden Beach, Secret Beach, Malcapuya, Bulog Dos, Banana, Ditaytayan and Linapacan",
+          "Warm playful shimmer. Nylon triplets with light flute snatches and isolated soft metal echoes.",
+          "Ripples. A slow three-note guitar figure turns inside the bar beneath a sparse lower flute.",
+          "surf"
+        ],
+        "dive": [
+          "Beneath the Arch",
+          "Twin Lagoon, Secret Lagoon, Cathedral Cave, Shimizu and submerged passages",
+          "Held breath. Place separate resonant metal tones around low bowed intervals. Almost no attacks.",
+          "Otherworldly calm. One dark sustained cello note, fragile felt-piano fragments above, let them decay to silence.",
+          "cave"
+        ]
+      }
+    },
+    "battle": {
+      "region": "Rival encounters",
+      "name": "Borrowed Seconds",
+      "style": "compact jazz fusion",
+      "bpm": 120,
+      "instruments": [
+        "electric",
+        "bass",
+        "guitar",
+        "kit",
+        "bandurria"
+      ],
+      "motif": "D4 B4 A4 E5 F#4 in a clipped three-beat pickup against four, the final note displaced by an eighth.",
+      "harmony": "Bm9 | Gmaj7(#11) | A6 | F#7sus4",
+      "areas": {
+        "duel": [
+          "Borrowed Seconds",
+          "Sustained PvP away from an active boss",
+          "Rivals, never panic. Picked unison runs between bass and bandurria, tight drum pocket, short key replies.",
+          "Stealth and pursuit. Dead guitar strokes and low electric stabs, spare broken kit. Keep the attack gaps.",
+          ""
+        ]
+      }
+    }
+  },
+  "bosses": {
+    "ogre": {
+      "title": "Six Furrows Deep",
+      "home": "province",
+      "style": "heavy rural jazz stomp",
+      "bpm": 112,
+      "instruments": [
+        "bandurria",
+        "bass",
+        "agung",
+        "kit",
+        "cello"
+      ],
+      "harmony": "Gm9 | Ebmaj7 | Bb6 | D7sus4",
+      "motif": "Compress the two pickups of Bent Stalks into low plucks, flatten the sixth and answer with a falling bowed figure. Heavy footfalls against nimble syncopation.",
+      "first": "A slow, imposing half-time stomp with sudden gaps before downbeats. Broad bass and gong, lifted by a high plucked answer.",
+      "second": "Enraged. Keep the same pulse. Double the plucked subdivision, bring the bow forward with dry urgent kit. Repeat with no final blow."
+    },
+    "maiden": {
+      "title": "The Light Under Burnham",
+      "home": "baguio",
+      "style": "chamber jazz in a circling pulse",
+      "bpm": 96,
+      "instruments": [
+        "felt",
+        "vibes",
+        "cello",
+        "bamboo",
+        "brushes"
+      ],
+      "harmony": "Am(add9) | Fmaj7(#11) | Bm7b5 | E7sus4",
+      "motif": "Turn Pine Needles in a Pocket into a revolving canon. The held gap moves one beat each time. Beautiful but treacherous.",
+      "first": "A glassy mallet leads, low brushed pulse follows the cello in contrary motion, piano interrupts with brief urgent chords.",
+      "second": "At half life, invert the circling line on bamboo with insistent muted piano double strokes. Leave space above the winds for the sweep warning."
+    },
+    "cyborg": {
+      "title": "Seven Against the Grid",
+      "home": "manila",
+      "style": "angular jazz funk",
+      "bpm": 128,
+      "instruments": [
+        "prepared",
+        "bass",
+        "kit",
+        "guitar",
+        "kulintang"
+      ],
+      "harmony": "Fm9 | Gb6 | Bbm11 | C7alt",
+      "motif": "Cut Three Seats Left into clipped consecutive seven-eighth groups across the 4/4 groove, then allow the bass one extra eighth. Surgical tension.",
+      "first": "Locked dry kick and bass, staggered prepared key strikes, guitar stabs with metallic single-note punctuation. Space for the lock signal.",
+      "second": "Enraged. Bright clipped guitar and fast low key unison lines skate across a sparse kick. The last two beats should leave an opening."
+    },
+    "phoenix": {
+      "title": "A Second Sun on Fifth",
+      "home": "bgc",
+      "style": "soaring jazz fusion",
+      "bpm": 120,
+      "instruments": [
+        "electric",
+        "bandurria",
+        "bass",
+        "kit",
+        "cello"
+      ],
+      "harmony": "Emaj9 | Cmaj7(#11) | G#m9 | B7sus4",
+      "motif": "Expand the opening leap of Signal on Fifth to an octave plus a fifth, fold it back down in bright picked thirds. Regal danger.",
+      "first": "Sweeping legato cello over a rising walking line, bandurria roll on the offbeat, clipped keys and light dry snare.",
+      "second": "Reborn. Bandurria doubles the high answer, bass climbs, kit opens under accented electric chords and a cello counterline. Fierce but spacious."
+    }
+  }
+}
