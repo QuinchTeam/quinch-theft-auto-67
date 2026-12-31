@@ -4,7 +4,7 @@
 
 Look along the country roads near the mill, on lakeshores and above the bends on Kennon Road. [Wild plants](../client/src/world/vegetation/grass/thickets.ts) grow in uneven stands. Broad leaves fan out close to the ground, flowering shrubs carry trailing vines and talahib seed heads rise above them. Roots can grow as close as 12 centimetres to the pavement edge. Leaves can reach over it. Planted and fallow fields, bus stops, drives, clipped lawns and sports pitches stay clear.
 
-Each 20 × 20 metre patch samples the terrain under individual stems. Two scales of noise control how dense a stand becomes across patch boundaries. Plants keep their roots and species when detail changes. The [meadow shader](../client/src/world/vegetation/grass/meadow.ts) reads UV rows 4–7 for these taller plants, with wind and footstep movement weighted by height. Thickets switch to simplified geometry at 18 metres on GPU or 12 on software and fade away by 76 or 39 metres.
+Each 20 × 20 metre patch samples the terrain under individual stems. Two scales of noise control how dense a stand becomes across patch boundaries. Plants keep their roots and species when detail changes. The [meadow shader](../client/src/world/vegetation/grass/meadow.ts) reads UV rows 4–7 for these taller plants, with wind and footstep movement weighted by height. Thickets switch to simplified geometry at 18 metres on GPU or 12 on software and fade away by 76 or 39 metres. On GPU, [wider stands](#beyond-the-near-plants) replace them.
 
 At the **Baguio Orchidarium**, flowering vines wind around the entrance posts and trail from hanging baskets. Follow the lakeside path toward the Rose Garden for yellow flowers in wooden planters. The lawn reaches the edge of the path.
 
@@ -24,13 +24,29 @@ Short grass fills the gaps between taller plants, including in the Windmill Ogre
 
 [![Short grass between wildflowers on the slope beside the road](screenshots/grass-patches.webp)](screenshots/grass-patches.webp)
 
-The [ground cover renderer](../client/src/world/vegetation/grass/cover.ts) draws both heights in one instanced batch. The lower tufts fade first. All disappear by 12 metres from the player on GPU or 7 metres on software. The renderer checks each root against its own range after half a metre of movement, including vertically. It keeps one step of overlap so the fade can finish before a tuft leaves the batch.
+The [ground cover renderer](../client/src/world/vegetation/grass/cover.ts) draws both heights in one instanced batch. The lower tufts fade first. These fine tufts all disappear by 12 metres from the player on GPU or 7 metres on software. The renderer checks each root against its own range after half a metre of movement, including vertically. It keeps one step of overlap so the fade can finish before a tuft leaves the batch.
+
+The [terrain shader](../client/src/world/terrain/ground.ts) paints and lights distant turf like standing blades. Steep banks and fields beyond the last ring keep the colour of the grass in front of them at any time of day. Software renderers use only this paint.
 
 The [root shadows](../client/src/world/vegetation/grass/shade.ts) darken the ground under clusters of blades. A 64 × 64 single-channel texture covers 32 metres around the player. It uses the surveyed roots before distance culling, so the shade stays in place as individual tufts fade. Shorter grass casts less shade. The [terrain shader](../client/src/world/terrain/ground.ts) blends this shadow into the painted grass at the edge of the patch.
 
 Each 12 × 12 metre [meadow patch](../client/src/world/vegetation/grass/clumps.ts) tries another 352 seeded tufts with five taller blades apiece. A [height sampler](../client/src/world/terrain/grid.ts) fits each blade to the terrain triangle beneath it. This keeps roots grounded across tile seams. In Baguio, grass thins out where the hillside gives way to bare rock.
 
 Moving between detail levels preserves the seed positions. The taller grass switches to a simpler mesh at 17 metres on GPU or 9 on software, then fades out by 38 or 19 metres. The [streamer](../client/src/world/vegetation/grass/meadow.ts) retains meshes a little longer on the way out.
+
+### Beyond the near plants
+
+On GPU, rings of wider plants carry the vegetation towards the horizon. Each ring doubles the size of its patches, its range and the width of its plants. It holds about as many plants as the ring inside it, so they cover a [similar share of the ground](performance.md#distant-plants) at every distance.
+
+| Plants | Rings reach | One plant stands for |
+| --- | --- | --- |
+| Short grass | 24, 48, 96 and 192 m | Several tufts, as 48 single-triangle blades |
+| Brush | 181, 362 and 724 m | A stand of leaves, talahib plumes and flowers on 56 triangles |
+| Crops | 90, 181 and 362 m | A length of several rows, on 20 triangles in the crop’s colour |
+
+Every ring rises over the distance where the finer plants inside it sink, which hides the change. Distant brush follows the same rules as the thickets and distant rows the same rules as the crops, so a hillside carries what the player will find on it up close. Plants beside a road, bund or wall get narrower. Short grass skips slopes steeper than 1 in 2.
+
+Each plant bends along the [terrain tile](../client/src/world/terrain/grid.ts) drawn beneath it. After a respawn, the rings wait for that tile’s survey. They share two milliseconds of each frame, nearest ring first.
 
 The other three ground cover batches draw weeds, pebbles and fallen leaves. The [placement rules](../client/src/world/vegetation/grass/litter.ts) sample 10 metre patches, favouring stones on paths and leaves under trees. These instances shrink out of view at 21 metres from the camera on GPU or 13 on software. See the [landscape gallery](landscape/README.md) for roadside and woodland views.
 

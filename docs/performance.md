@@ -77,6 +77,35 @@ In a separate run, the [ground cover update](../client/src/world/vegetation/gras
 
 To check coverage, stand beside Camp Drive at `(30, -42)` at noon. Set the camera radius to 5.9 metres, alpha to −π/2 and beta to 1.06 radians. Count visible terrain pixels within four horizontal metres of the player. Divide by the count with only the short grass hidden, leaving the taller plants in place. In this [roadside view](screenshots/grass-patches.webp), 6.6% of those pixels remained visible on the GPU and 17.3% on the software renderer.
 
+### Distant plants
+
+On hardware, [rings of wider plants](vegetation.md#beyond-the-near-plants) take over where the near grass, brush and crops fade. Grass reaches 192 metres, crops 362 and brush 724. The baseline uses the renderer from `2563853`. Each value is the median of three 300-frame runs in Chrome with ANGLE OpenGL on an NVIDIA GTX 1650.
+
+| | Meadow walk | BGC drive |
+| --- | ---: | ---: |
+| Frame interval p50 | 16.7 → 16.7 ms | 16.7 → 16.7 ms |
+| Frame interval p95 | 18.0 → 16.9 ms | 16.8 → 16.9 ms |
+| Frame interval p99 | 25.5 → 22.7 ms | 19.1 → 18.4 ms |
+| Main thread p50 | 6.2 → 6.5 ms | 7.1 → 7.1 ms |
+| Main thread p95 | 17.7 → 15.2 ms | 12.3 → 12.1 ms |
+| Draw calls p50 | 191 → 198 | 188 → 194 |
+| Triangles p50 | 1,159,902 → 1,911,151 | 442,282 → 474,926 |
+
+GPU timer queries over whole frames, with no frame cap, put the grass out to 96 metres at 0.1–0.6 ms. The last ring of grass, the brush and the crops add another 0.5 ms in open country, 0.4 ms beside the fields and 0.1 ms at the Athletic Bowl. On the software renderer, which draws no rings, the median meadow frame took 233 ms before and 237 ms after across two runs each.
+
+The table below gives the share of the ground covered by short grass at noon, by distance ahead of the player. The camera stays still, with taller plants and litter hidden. A pixel counts as covered when hiding the short grass changes it.
+
+| | 3–6 m | 6–9 m | 9–12 m | 12–18 m | 18–27 m | 27–42 m |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Athletic Bowl, before | 77% | 48% | 6% | 0% | 0% | 0% |
+| Athletic Bowl, after | 75% | 76% | 85% | 79% | 72% | 72% |
+| Meadow, before | 95% | 70% | 8% | 0% | 0% | 0% |
+| Meadow, after | 97% | 93% | 83% | 90% | 89% | 86% |
+
+Over a 480 metre square of the province, the three rings of brush cover 88%, 73% and 63% of the ground that the near thickets would. Crop rows cover 94%, 84% and 71%. The missing share lies beside roads, bunds and trees, where a wide plant has to get narrower.
+
+The rings share two milliseconds of each frame. Crossing the province at 42 m/s, the top speed of a car, every ring stayed full at 55 frames per second. After a respawn, the whole horizon fills within 5 seconds.
+
 ### Camera motion and building detail
 
 The façade check reads the centre 96 × 96 pixels as the camera moves horizontally by one eighth of a pixel per step. It compares the green channel across 12 steps, or 110,592 samples per distance. The same office wall at midnight on a GTX 1650 had the following changes. A jump is an absolute change greater than 32 on the 0–255 scale. Means are rounded to two decimal places.

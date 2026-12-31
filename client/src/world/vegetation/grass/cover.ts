@@ -6,8 +6,11 @@ import { lodRanges } from "../../../rendering/lod.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../../rendering/pixels.js"
 import { common, shader, vertex } from "../../../rendering/shaders.js"
 import type { PatchSampler } from "../../terrain/grid.js"
-import { coverForms, coverPatch, coverSize, tuftPatch, tuftSize, type Batch, type CoverKind } from "./litter.js"
+import {
+  coverForms, coverPatch, coverSize, cropPatch, scrubPatch, tuftPatch, tuftSize, type Batch, type CoverKind,
+} from "./litter.js"
 import { grassShade } from "./shade.js"
+import { thicketSize } from "./thickets.js"
 
 const coverVertex =
   common +
@@ -32,8 +35,12 @@ void main() {
   // feet even when the camera zooms back or orbits to the other side.
   bool grass=instanceColor.a<0.;
   float range=grass ? -tuftRange*instanceColor.a : coverRange*instanceColor.a;
-  float scale=1.-smoothstep(.72*range,range,distance(grass ? hero : cameraPosition,root));
+  float away=distance(grass ? hero : cameraPosition,root);
+  float scale=1.-smoothstep(.72*range,range,away);
+  // The outer rings rise while the finer tufts inside them sink.
+  if(grass && range>tuftRange) scale*=smoothstep(.2*range,.42*range,away);
   vec3 p=root+scale*offset;
+  p.y+=dot(vec2(world0.w,world2.w),(p.xz-root.xz)*(p.xz-root.xz));
   float gust=sin(dot(root.xz,vec2(.66,.35))-time*2.35);
   float sway=color.a*scale*(grass ? basis[1].y : 1.);
   p.x+=.068*sway*gust;
@@ -73,11 +80,15 @@ void main() {
 }
 `
 
+// The land under a far tile can still be on its way from the worker.
+type DistantSampler = (...at: Parameters<PatchSampler>) => ReturnType<PatchSampler> | undefined
 type Tile = { key: number; x: number; z: number; distance: number }
+// Litter follows the camera. Everything else fades around the player's feet.
+const isPlant = (kind: CoverKind) => !["pebble", "weed", "leaf"].includes(kind)
 
 // One reusable draw per silhouette, independent of the number of active
 // tiles. Only upload a new set of transforms when a tile enters or leaves.
-// The dense grass batch also drops out-of-range roots at each movement step.
+// The dense grass batches also drop out-of-range roots at each movement step.
 function instances<K extends CoverKind>(
   kind: K, material: ReturnType<typeof shader>, range: number, step: number,
 ) {
@@ -102,7 +113,7 @@ function instances<K extends CoverKind>(
     let count = 0
     for (const patch of patches.values()) {
       const batch = patch[kind]
-      if (kind !== "grass") {
+      if (!isPlant(kind)) {
         matrices.set(batch.matrices, count * 16)
         colors.set(batch.colors, count * 4)
         count += batch.matrices.length / 16
@@ -141,16 +152,17 @@ function stream<K extends CoverKind>(
   range: number,
   build: (x: number, z: number, ground: ReturnType<PatchSampler>) => Record<K, Batch>,
   onSurvey?: (tiles: ReadonlyMap<number, Record<K, Batch>>, focus: Position, changed: boolean) => void,
+  tuftRange = range,
 ) {
-  const grass = kinds.some((kind) => kind === "grass")
-  const step = grass ? 0.5 : size / 4
-  const draws = kinds.map((kind) => instances(kind, material, range, step))
+  const grass = kinds.some(isPlant)
+  const step = grass ? size / 10 : size / 4
+  const draws = kinds.map((kind) => instances(kind, material, tuftRange, step))
   const tiles = new Map<number, Record<K, Batch>>()
   const pending: Tile[] = []
   const radius = range + size * 0.3
   const reach = Math.ceil(radius / size)
   let focus: Position = { x: Infinity, y: Infinity, z: Infinity }
-  return ({ x, y, z }: Position, sample: PatchSampler) => {
+  return ({ x, y, z }: Position, sample: DistantSampler, until?: number) => {
     let changed = false
     const moved = Math.hypot(x - focus.x, grass ? y - focus.y : 0, z - focus.z) > step
     if (moved) {
@@ -180,10 +192,14 @@ function stream<K extends CoverKind>(
       pending.sort((a, b) => b.distance - a.distance)
     }
     // Split the initial survey and new strips over frames, closest first.
-    const tile = pending.pop()
-    if (tile) {
-      tiles.set(tile.key, build(tile.x, tile.z, sample(tile.x, tile.z, size / 2 + 1)))
+    while (pending.length && (until === undefined || performance.now() < until)) {
+      const tile = pending[pending.length - 1]
+      const ground = sample(tile.x, tile.z, size * 0.6 + 1)
+      if (!ground) break
+      pending.pop()
+      tiles.set(tile.key, build(tile.x, tile.z, ground))
       changed = true
+      if (until === undefined) break
     }
     if (changed || (grass && moved)) {
       onSurvey?.(tiles, focus, changed)
@@ -194,7 +210,7 @@ function stream<K extends CoverKind>(
 
 export function createGroundCover(scene: Scene, software: boolean) {
   const material = shader(scene, "instanced ground cover", coverVertex, coverFragment)
-  const { near, retain } = lodRanges("meadow", software)
+  const { near, middle, retain } = lodRanges("meadow", software)
   const range = near + retain.near
   const tuftRange = software ? 7 : 12
   material.setFloat("coverRange", range)
@@ -206,9 +222,32 @@ export function createGroundCover(scene: Scene, software: boolean) {
     (x, z, ground) => tuftPatch(x, z, ground, software),
     shade.update,
   )
+  // Each ring out doubles its tiles, its range and the width of its plants.
+  // The same number of them then fills the same share of the screen. Brush
+  // and crops rise over the distance where their near plants sink.
+  const ring = <K extends CoverKind>(
+    kind: K, size: number, range: number, build: (x: number, z: number, ground: ReturnType<PatchSampler>) => Record<K, Batch>,
+  ) => ({ range, update: stream(material, [kind], size, range, build, undefined, tuftRange) })
+  const thickets = lodRanges("thickets", software).middle / 0.84, rows = middle / 0.84
+  const rings = software ? [] : [
+    ...[1, 2, 3, 4].map((level) => ring("sward", tuftSize * 2 ** level, tuftRange * 2 ** level,
+      (x, z, ground) => ({ sward: tuftPatch(x, z, ground, software, level).grass }))),
+    ...[2, 4, 8].flatMap((scale) => [
+      ring("scrub", thicketSize * scale, thickets * scale,
+        (x, z, ground) => scrubPatch(x, z, ground, scale, (thickets * scale) / tuftRange)),
+      ring("crop", 20 * scale, rows * scale,
+        (x, z, ground) => cropPatch(x, z, ground, scale, (rows * scale) / tuftRange)),
+    ]),
+  ].sort((a, b) => a.range - b.range)
   const litter = stream(material, ["pebble", "weed", "leaf"], coverSize, range, coverPatch)
-  function update(hero: Position, sample: PatchSampler) {
+  function update(hero: Position, sample: PatchSampler, distant: DistantSampler = sample) {
     grass(hero, sample)
+    // A long strip can enter every ring at once. Share a slice of each frame,
+    // nearest ring first.
+    // shortcut: at 60 fps the horizon takes up to 5 s to fill after a respawn,
+    // raise the slice if that shows.
+    const until = performance.now() + 2
+    for (const ring of rings) ring.update(hero, distant, until)
     const camera = scene.activeCamera?.position
     litter(camera && Math.hypot(camera.x - hero.x, camera.z - hero.z) < 20 ? camera : hero, sample)
   }

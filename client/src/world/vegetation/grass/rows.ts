@@ -1,6 +1,6 @@
 import { trailDistance } from "../../../../../shared/geography.js"
 import { adornmentClearance } from "../../../../../shared/province/adornments.js"
-import { crops, fieldAt, fieldRoadMargin, fieldsNear, isRice, type CropType } from "../../../../../shared/province/crops.js"
+import { crops, fieldAt, fieldRoadMargin, fieldsNear, isRice, paddies, type CropType, type Paddy } from "../../../../../shared/province/crops.js"
 import { ruralRoad } from "../../../../../shared/province/roads.js"
 import { utilityClearance } from "../../../../../shared/province/utilities.js"
 import { terraceAt } from "../../../../../shared/province/terraces.js"
@@ -78,12 +78,34 @@ function broadleaf(
   }
 }
 
-const length: Record<CropType, number> = {
+export const cropHeight: Record<CropType, number> = {
   palay: 0.98,
   seedlings: 0.53,
   stubble: 0.31,
   cane: 2.13,
   taro: 0.94,
+}
+
+// Bunds, paths, poles, open inlets and furrows stay clear of the crop.
+function growth(x: number, z: number, field: Paddy) {
+  const hit = fieldAt(x, z)
+  if (
+    hit?.field !== field ||
+    hit.gap < 1.04 ||
+    cityTurf(x, z) === false ||
+    trailDistance(x, z) < 1.2 ||
+    adornmentClearance(x, z) < 0.24 ||
+    utilityClearance(x, z) < 0.24
+  )
+    return
+  if (!isRice(field.crop)) return hit.gap < 1.42 || ruralRoad(x, z).gap < fieldRoadMargin ? undefined : "crop"
+  const cut = terraceAt(x, z, hit)
+  if (!cut) return
+  // Sedges take root on the raised lips, including beside fallow
+  // plots. Leave the open inlet, deep furrows and walls free of rice.
+  if (cut.gap > 1.04 && (cut.gap < 2.24 || (cut.across > 0.72 && cut.across < 1.49))) return "sedge"
+  if (field.fallow || cut.gap < 3.78 || cut.furrow > 0.35 || cut.level - cut.mud < 0.085) return
+  return "crop"
 }
 
 // Generate the grid in field coordinates. A plant belongs to exactly one
@@ -115,34 +137,19 @@ export function plantRows(
         const x = field.x + u * cos - v * sin,
           z = field.z + u * sin + v * cos
         if (x < cx - half || x >= cx + half || z < cz - half || z >= cz + half) continue
-        const hit = fieldAt(x, z)
-        if (
-          hit?.field !== field ||
-          hit.gap < 1.04 ||
-          cityTurf(x, z) === false ||
-          trailDistance(x, z) < 1.2 ||
-          adornmentClearance(x, z) < 0.24 ||
-          utilityClearance(x, z) < 0.24
-        )
-          continue
-        if (isRice(crop)) {
-          const cut = terraceAt(x, z, hit)
-          if (!cut) continue
-          // Sedges take root on the raised lips, including beside fallow
-          // plots. Leave the open inlet, deep furrows and walls free of rice.
-          if (cut.gap > 1.04 && (cut.gap < 2.24 || (cut.across > 0.72 && cut.across < 1.49))) {
-            const a = random() * TAU
-            const height = 0.13 + random() * 0.28
-            for (let k = 0; k < 5; k++) {
-              const r = a + k * 2.4
-              shoot(x + Math.cos(r) * 0.09, z + Math.sin(r) * 0.09, r, height * (0.61 + 0.49 * random()),
-                0.025 + 0.024 * random(), 0.11 + 0.14 * random(), k < 3 ? 0x718439 : 0x97ad46)
-            }
-            continue
+        const kind = growth(x, z, field)
+        if (!kind) continue
+        if (kind === "sedge") {
+          const a = random() * TAU
+          const height = 0.13 + random() * 0.28
+          for (let k = 0; k < 5; k++) {
+            const r = a + k * 2.4
+            shoot(x + Math.cos(r) * 0.09, z + Math.sin(r) * 0.09, r, height * (0.61 + 0.49 * random()),
+              0.025 + 0.024 * random(), 0.11 + 0.14 * random(), k < 3 ? 0x718439 : 0x97ad46)
           }
-          if (field.fallow || cut.gap < 3.78 || cut.furrow > 0.35 || cut.level - cut.mud < 0.085) continue
-        } else if (hit.gap < 1.42 || ruralRoad(x, z).gap < fieldRoadMargin) continue
-        const h = length[crop] * (0.84 + random() * 0.29)
+          continue
+        }
+        const h = cropHeight[crop] * (0.84 + random() * 0.29)
         const a = random() * TAU
         if (crop === "cane" || crop === "taro") {
           const y = ground(x, z)
@@ -168,5 +175,28 @@ export function plantRows(
         }
       }
     }
+  }
+}
+
+// Far fields keep their rows, each one standing in for several. A length of
+// row that would cross the bund or a path is cut to half.
+export function farRows(
+  cx: number, cz: number, half: number, scale: number,
+  sow: (x: number, z: number, field: Paddy, width: number, random: () => number) => void,
+) {
+  for (const field of paddies) {
+    if (field.fallow || (field.x - cx) ** 2 + (field.z - cz) ** 2 > (field.radius + half * 1.42) ** 2) continue
+    const { cos, sin, seed, crop } = field
+    const width = crops[crop].spacing * scale, step = 1.6 * width
+    const reach = Math.ceil(field.radius / width), along = Math.ceil(field.radius / step)
+    for (let i = -reach; i <= reach; i++)
+      for (let j = -along; j <= along; j++) {
+        const x = field.x + i * width * cos - j * step * sin,
+          z = field.z + i * width * sin + j * step * cos
+        if (x < cx - half || x >= cx + half || z < cz - half || z >= cz + half) continue
+        if (growth(x, z, field) !== "crop") continue
+        const whole = [-0.5, 0.5].every((t) => growth(x - t * step * sin, z + t * step * cos, field))
+        sow(x, z, field, whole ? width : width / 2, randomSequence(seed ^ Math.imul(i, 86509) ^ Math.imul(j, 153077)))
+      }
   }
 }

@@ -376,6 +376,13 @@ export function createTerrainGrid(land: Material, ocean: Material, resolution: n
     loaded.delete(id)
   }
   const sample: PatchSampler = (x, z, radius) => groundSampler(x, z, radius, resolution, smallest, samples)
+  // Distant plants stand on the coarser tile drawn beneath them. After a
+  // respawn they wait for its survey. The one before it can be metres off.
+  const distant = (x: number, z: number, radius: number) => {
+    for (const tile of desired.values())
+      if (x >= tile.x && x < tile.x + tile.size && z >= tile.z && z < tile.z + tile.size)
+        return samples.has(patch(tile)) ? groundSampler(x, z, radius, resolution, tile.size, samples) : undefined
+  }
   function update(x: number, z: number) {
     const position = Math.floor(x / (2 * smallest)) + "," + Math.floor(z / (2 * smallest))
     if (position !== current) {
@@ -454,5 +461,5 @@ export function createTerrainGrid(land: Material, ocean: Material, resolution: n
       } else discard(id)
     }
   }
-  return Object.assign(update, { sample })
+  return Object.assign(update, { sample, distant })
 }

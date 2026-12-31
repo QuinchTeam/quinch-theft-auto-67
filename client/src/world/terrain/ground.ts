@@ -264,6 +264,13 @@ void main() {
     col = mix(col,bed,smoothstep(.02,.63,-paint.y));
     col = dapple(col,paint,-paint.y,1.-.58*fresh,close);
   }
+  // From afar a field shows its blades, not its soil. They catch less of a
+  // high sun than a flat floor and more of a low one. Paint and light distant
+  // turf that way, so there is no edge where the last ring of tufts ends.
+  float away=distance(vPosition,cameraPosition);
+  float turf=smoothstep(0.,.16,col.g-max(col.r,col.b))*smoothstep(6.,16.,away)*(1.-smoothstep(120.,220.,away));
+  col=mix(col,vec3(.31,.53,.22)*(.75+.35*col.g+.34*(patches-.7)),.7*turf);
+  light=mix(light,.63+.145*max(0.,diffuse),turf);
   col = shadeRoots(col,paint);
   col = (litSurface(col, light * groundShade(paint), paint) - col * blockedSky) * contact(paint);
   col += firelight(paint) * 0.42;

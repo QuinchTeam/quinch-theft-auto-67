@@ -499,6 +499,13 @@ test("crossing a tile keeps land and roots aligned while a survey is in flight o
       for (let i = -13; i <= 13; i++)
         for (let j = -13; j <= 13; j++)
           assert.equal(sample(x + i, z + j), ground(x + i, z + j))
+      // Distant grass stands on the coarser tile drawn there, with no new survey.
+      const u = x + 60, v = z + 20, surveyed = samples.size
+      const { size } = terrainTiles(x - 1, z - 1).find((t) => u >= t.x && u < t.x + t.size && v >= t.z && v < t.z + t.size)!
+      const distant = grid.distant(u, v, 8), drawn = groundSampler(u, v, 8, n, size)
+      assert.ok(size > 20)
+      for (let i = -7; i <= 7; i++) assert.equal(distant!(u + i, v - i), drawn(u + i, v - i))
+      assert.equal(samples.size, surveyed)
     }
     checkRoots()
     grid(x + 1, z - 1)
@@ -519,6 +526,9 @@ test("crossing a tile keeps land and roots aligned while a survey is in flight o
     assert.ok(samples.size <= first.size + current.length)
     assert.ok(current.every((tile) => samples.has(id(tile))))
     checkRoots()
+    // After a respawn the old, coarser survey of the new place is metres off.
+    grid(x + 900, z + 500)
+    assert.equal(grid.distant(x + 960, z + 520, 8), undefined, "distant plants wait for the new survey")
   } finally {
     engine.dispose()
   }

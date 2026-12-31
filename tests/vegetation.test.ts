@@ -6,9 +6,10 @@ import { Scene } from "@babylonjs/core/scene.js"
 import { groundSampler, terrainResolution } from "../client/src/world/terrain/grid.js"
 import { createGroundCover } from "../client/src/world/vegetation/grass/cover.js"
 import { grassSite } from "../client/src/world/vegetation/grass/lawns.js"
-import { coverForms, coverPatch, tuftPatch, tuftSize } from "../client/src/world/vegetation/grass/litter.js"
+import { coverForms, coverPatch, cropPatch, scrubPatch, tuftPatch, tuftSize } from "../client/src/world/vegetation/grass/litter.js"
+import { farRows } from "../client/src/world/vegetation/grass/rows.js"
 import { stampRoots } from "../client/src/world/vegetation/grass/shade.js"
-import { thicketPatch, thicketSites, thicketSize } from "../client/src/world/vegetation/grass/thickets.js"
+import { thicketPatch, thicketSite, thicketSites, thicketSize } from "../client/src/world/vegetation/grass/thickets.js"
 import { treeGeometry } from "../client/src/world/vegetation/trees/foliage.js"
 import { stampTreeShadows } from "../client/src/world/vegetation/trees/shade.js"
 import { regionalDesigns } from "../client/src/world/vegetation/trees/sites.js"
@@ -148,6 +149,73 @@ test("short grass fills open ground with repeatable fans rooted on the slope", (
   }
 })
 
+test("distant tufts keep the number of near ones, twice as wide each ring, and stop at edges", () => {
+  const flat = () => 26
+  const curved = (x: number) => 22 + 0.004 * (x - 105) ** 2
+  const steep = (x: number) => 22 + 0.6 * (x - 105)
+  const spread = (m: number[]) => m.reduce((sum, _, i) => (i % 16 ? sum : sum + Math.hypot(m[i], m[i + 2])), 0) / (m.length / 16)
+  const near = tuftPatch(105, 115, flat, false).grass.matrices
+  assert.ok(tuftPatch(105, 115, steep, false).grass.matrices.length > 0)
+  for (const level of [1, 2, 3]) {
+    const scale = 2 ** level
+    const { matrices: m, colors } = tuftPatch(105, 115, curved, false, level).grass
+    assert.equal(m.length, near.length)
+    assert.ok(Math.abs(spread(m) / spread(near) / scale - 1) < 0.1, "tuft width on ring " + level)
+    for (let i = 0; i < m.length; i += 16) {
+      // Slope plus curve puts the whole width of a tuft on the ground.
+      const reach = 0.27 * m[i], away = 0.27 * m[i + 2]
+      const foot = m[i + 13] + 0.27 * m[i + 1] + m[i + 3] * reach ** 2 + m[i + 11] * away ** 2
+      assert.ok(Math.abs(foot - curved(m[i + 12] + reach)) < 1e-6)
+    }
+    for (let i = 3; i < colors.length; i += 4) assert.ok(-colors[i] > 0.5 * scale && -colors[i] <= scale)
+    assert.equal(tuftPatch(105, 115, steep, false, level).grass.matrices.length, 0, "no wide blades on a rock face")
+    const verge = tuftPatch(34, -42, flat, false, level).grass.matrices
+    assert.ok(verge.length > 0)
+    for (let i = 0; i < verge.length; i += 16) {
+      const { distance } = roadCut(verge[i + 12], verge[i + 14], campDrive)
+      const gap = distance - campDrive.width / 2 - campDrive.walk
+      assert.ok(gap > 0 && gap + 0.1 * scale > 0.27 * Math.hypot(verge[i], verge[i + 2]), "trim blades beside the road")
+    }
+  }
+})
+
+test("distant brush and crops cover as much ground as the near plants they replace, on the same sites", () => {
+  const flat = () => 26
+  // Sum the footprints over the same 480 m square at every scale.
+  const square = (size: number, visit: (x: number, z: number) => void) => {
+    for (let x = -560 + size / 2; x < -80; x += size) for (let z = -400 + size / 2; z < 80; z += size) visit(x, z)
+  }
+  let near = 0, rows = 0
+  square(thicketSize, (x, z) => { for (const { size } of thicketSites(x, z, false, () => flat)) near += size ** 2 })
+  square(20, (x, z) => farRows(x, z, 10, 1, (_x, _z, _field, width) => { rows += width ** 2 }))
+  for (const scale of [2, 4, 8]) {
+    let brush = 0, crops = 0
+    square(thicketSize * scale, (x, z) => {
+      const { matrices: m, colors } = scrubPatch(x, z, flat, scale, 15).scrub
+      assert.equal(m.length, 4 * colors.length)
+      for (let i = 0; i < m.length; i += 16) {
+        const u = m[i + 12], v = m[i + 14], width = Math.hypot(m[i], m[i + 2])
+        assert.ok(thicketSite(u, v, 0), "brush only where a near plant can root")
+        // A stand wider than one plant needs clear ground on every side.
+        const fits = (spread: number) => [-spread, spread].every((a) => thicketSite(u + a, v, 0) && thicketSite(u, v + a, 0))
+        assert.ok(width < 1.5 || [2, 4, 8].some((spread) => width >= 0.56 * spread && width < 1.5 * spread && fits(spread)))
+        brush += width ** 2
+      }
+    })
+    square(20 * scale, (x, z) => {
+      const { matrices: m } = cropPatch(x, z, flat, scale, 15).crop
+      for (let i = 0; i < m.length; i += 16) {
+        const hit = fieldAt(m[i + 12], m[i + 14])
+        assert.ok(hit && hit.gap >= 1.04 && !hit.field.fallow)
+        assert.ok(Math.abs(m[i] * hit.field.cos + m[i + 2] * hit.field.sin) < 1e-9, "rows keep their direction")
+        crops += Math.hypot(m[i], m[i + 2]) ** 2
+      }
+    })
+    assert.ok(brush > 0.55 * near && brush < 1.2 * near, `brush at ${scale}: ${brush / near}`)
+    assert.ok(crops > 0.65 * rows && crops < 1.1 * rows, `crops at ${scale}: ${crops / rows}`)
+  }
+})
+
 test("overlapping tufts shade their roots on a fixed world grid, with lighter shade on clipped grass", () => {
   const pixels = new Uint8ClampedArray(64 * 64)
   const root = (height: number) => [1, 0, 0, 0, 0, height, 0, 0, 0, 0, 1, 0, 105, 26, 110, 1]
@@ -231,8 +299,8 @@ test("weeds and litter follow the bank and stay off roads, pitches, water and fi
     for (const group of Object.values(coverPatch(x, z, () => 15))) assert.equal(group.matrices.length, 0)
 })
 
-test("ground cover reuses four hardware batches and streams a shorter radius on software", () => {
-  assert.equal(auditGroundCover(), 4)
+test("ground cover reuses one batch per form and ring, and streams a shorter radius on software", () => {
+  assert.equal(auditGroundCover(), 7)
   const engine = new NullEngine()
   let previous = Infinity
   try {
@@ -245,16 +313,26 @@ test("ground cover reuses four hardware batches and streams a shorter radius on 
         return () => 26
       }
       const camp = { x: 5, y: 26, z: -5 }
-      for (let i = 0; i < 45; i++) cover.update(camp, sample)
+      // A busy machine can miss the slice of time in a single frame.
+      const settle = (at: typeof camp) => {
+        for (let quiet = 0; quiet < 20; ) {
+          const last = surveys
+          cover.update(at, sample)
+          quiet = surveys > last ? 0 : quiet + 1
+        }
+      }
+      settle(camp)
       assert.ok(surveys < previous)
       previous = surveys
       cover.update(camp, sample)
       assert.equal(surveys, previous)
-      assert.equal(scene.meshes.length, 4)
-      assert.ok(scene.meshes.every((mesh) => mesh.hasThinInstances && mesh.isEnabled()))
+      assert.equal(scene.meshes.length, software ? 4 : 14)
+      // No field reaches the first ring of crops around the camp.
+      const bare = scene.meshes.filter((mesh) => !mesh.hasThinInstances || !mesh.isEnabled())
+      assert.deepEqual(bare.map((mesh) => mesh.name), software ? [] : ["ground cover crop"])
       const grass = scene.getMeshByName("ground cover grass") as Mesh
       const meadow = { x: 105, y: 26, z: 110 }
-      for (let i = 0; i < 45; i++) cover.update(meadow, sample)
+      settle(meadow)
       assert.ok(grass.thinInstanceCount >= (software ? 400 : 2000))
       assert.ok(grass.thinInstanceCount <= (software ? 600 : 2500))
       assert.equal(cover.shade.texture.getSize().width, 64)
@@ -263,6 +341,13 @@ test("ground cover reuses four hardware batches and streams a shorter radius on 
         const { x, z } = matrix.getTranslation()
         assert.ok(Math.hypot(x - 105, z - 110) <= (software ? 7 : 12) + 0.5)
       }
+      // Every ring out covers twice the distance with a similar batch.
+      scene.meshes.filter((mesh) => mesh.name === "ground cover sward").forEach((mesh, i) => {
+        const ring = mesh as Mesh, range = 24 * 2 ** i
+        assert.ok(ring.thinInstanceCount > 1500 && ring.thinInstanceCount < 3200, "tufts to " + range + " m: " + ring.thinInstanceCount)
+        const away = ring.thinInstanceGetWorldMatrices().map((m) => Math.hypot(m.getTranslation().x - 105, m.getTranslation().z - 110))
+        assert.ok(Math.max(...away) > 0.9 * range && Math.max(...away) <= 1.05 * range)
+      })
       const settled = surveys, count = grass.thinInstanceCount
       cover.update({ ...meadow, y: 50 }, sample)
       assert.ok(!grass.isEnabled() && !grass.hasThinInstances)

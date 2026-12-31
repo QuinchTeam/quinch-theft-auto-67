@@ -3,15 +3,16 @@ import { createGroundCover } from "../../client/src/world/vegetation/grass/cover
 import { coverForms, type CoverKind } from "../../client/src/world/vegetation/grass/litter.js"
 import { checkMesh, checkPaint } from "./mesh.js"
 
-const limits: Record<CoverKind, number> = { grass: 24, pebble: 20, weed: 26, leaf: 10 }
+const limits: Record<CoverKind, number> = { grass: 24, sward: 48, scrub: 56, crop: 20, pebble: 20, weed: 26, leaf: 10 }
 
 export function auditGroundCover() {
   const forms = Object.keys(coverForms) as CoverKind[]
   for (const kind of forms) checkMesh("ground cover " + kind, coverForms[kind], limits[kind], "projection")
   checkPaint((scene) => {
     const cover = createGroundCover(scene, false)
-    cover.update({ x: 5, y: 26, z: -5 }, () => () => 26)
-    assert.equal(scene.meshes.length, forms.length)
+    // The outer rings share a slice of each frame.
+    for (let i = 0; i < 1000; i++) cover.update({ x: -442, y: 26, z: -206 }, () => () => 26)
+    assert.equal(scene.meshes.length, forms.length + 7, "Four rings of grass, three of brush and three of crops")
     const { width, height } = cover.shade.texture.getSize()
     assert.equal(width * height, 64 * 64, "Grass root shadow texture budget")
     assert.equal(cover.shade.area.z, 12, "Grass shadow range")

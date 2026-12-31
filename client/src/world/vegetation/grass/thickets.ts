@@ -23,6 +23,33 @@ type Plant = {
   kind: "vine" | "shrub" | "talahib" | "fan"
 }
 
+// Where a plant can take root. The far stands ask the same questions, so a
+// distant hillside carries the brush the player will find on it up close.
+export function thicketSite(x: number, z: number, chance: number) {
+  const patch = noise(x, z, 15.6)
+  const cover = smooth(-0.54, 0.62, patch + 0.61 * noise(x + 3 * patch, z, 4.5))
+  if (chance > 0.16 + 0.89 * cover) return
+  const site = grassSite(x, z)
+  if (site === false || site === "pitch") return
+  // The hairpins have rough banks beyond the kerb. Formal parks, pitches,
+  // promenades and garden beds use their own clipped plantings.
+  const highland = site === "lawn" && z < -300 && closestRoute(x, z, 22).route === highway
+  if (site === "lawn" && !highland) return
+  const verge = typeof site === "object" ? site.gap : Infinity
+  const stream = x < -338 && z < 547 ? (watercourse(x, z)?.edge ?? Infinity) : Infinity
+  const waterside = Math.min(bank(x, z), stream)
+  const path = trailDistance(x, z)
+  if (waterside < 0.55 || path < 0.48 || x * x + z * z < 64 || villageClearance(x, z) < 0.88) return
+  if (verge > fieldRoadMargin && (fieldAt(x, z) || fieldEdge(x, z) < 0.6)) return
+  const roadside = verge < Infinity || highland
+  const margin = roadside || path < 3 || waterside < 5
+  if (!margin && chance > 0.026 + 0.42 * cover) return
+  const coast = inland(x, z)
+  if (coast < 6 + sandWidth(x, z)) return
+  if (!roadside && stream >= 8 && siteClearance(x, z, coast) < 0.48) return
+  return { cover, verge }
+}
+
 // Coherent clumps cross patch boundaries. Separate seeds for the plant and
 // its position keep whole stands in place when individual leaves disappear.
 export function thicketSites(cx: number, cz: number, software: boolean, sample?: PatchSampler) {
@@ -36,27 +63,9 @@ export function thicketSites(cx: number, cz: number, software: boolean, sample?:
     const x = cx - half + (((i % count) + random()) * thicketSize) / count
     const z = cz - half + ((Math.floor(i / count) + random()) * thicketSize) / count
     const chance = random()
-    const patch = noise(x, z, 15.6)
-    const cover = smooth(-0.54, 0.62, patch + 0.61 * noise(x + 3 * patch, z, 4.5))
-    if (chance > 0.16 + 0.89 * cover) continue
-    const site = grassSite(x, z)
-    if (site === false || site === "pitch") continue
-    // The hairpins have rough banks beyond the kerb. Formal parks, pitches,
-    // promenades and garden beds use their own clipped plantings.
-    const highland = site === "lawn" && z < -300 && closestRoute(x, z, 22).route === highway
-    if (site === "lawn" && !highland) continue
-    const verge = typeof site === "object" ? site.gap : Infinity
-    const stream = x < -338 && z < 547 ? (watercourse(x, z)?.edge ?? Infinity) : Infinity
-    const waterside = Math.min(bank(x, z), stream)
-    const path = trailDistance(x, z)
-    if (waterside < 0.55 || path < 0.48 || x * x + z * z < 64 || villageClearance(x, z) < 0.88) continue
-    if (verge > fieldRoadMargin && (fieldAt(x, z) || fieldEdge(x, z) < 0.6)) continue
-    const roadside = verge < Infinity || highland
-    const margin = roadside || path < 3 || waterside < 5
-    if (!margin && chance > 0.026 + 0.42 * cover) continue
-    const coast = inland(x, z)
-    if (coast < 6 + sandWidth(x, z)) continue
-    if (!roadside && stream >= 8 && siteClearance(x, z, coast) < 0.48) continue
+    const site = thicketSite(x, z, chance)
+    if (!site) continue
+    const { cover, verge } = site
     const y = ground(x, z)
     if (y < 0.28 || y > 117 || Math.abs(ground(x + 0.47, z + 0.47) - y) > 0.95) continue
     const id = seed ^ Math.imul(i + 1, 2654435761)

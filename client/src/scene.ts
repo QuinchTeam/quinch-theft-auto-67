@@ -698,7 +698,7 @@ export async function mountScene(
     tabby(hero.x, hero.z, now, state.installations.get("cat") ?? 0)
     terrain(hero.x, hero.z)
     meadow.update(hero.x, hero.z, terrain.sample)
-    cover.update(hero, terrain.sample)
+    cover.update(hero, terrain.sample, terrain.distant)
     scenery.update(hero.x, hero.z, terrain.sample)
     turnSails(now)
     tide(seaTime)

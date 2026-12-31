@@ -1,6 +1,6 @@
 import { noise } from "../../../../../shared/erosion.js"
 import { bank, fieldEdge, inland, smooth, trailDistance } from "../../../../../shared/geography.js"
-import { fieldAt } from "../../../../../shared/province/crops.js"
+import { crops, fieldAt } from "../../../../../shared/province/crops.js"
 import { sandWidth } from "../../../../../shared/province/relief.js"
 import { watercourse } from "../../../../../shared/province/water.js"
 import { randomSequence } from "../../../../../shared/random.js"
@@ -8,8 +8,11 @@ import { ashCover } from "../../../../../shared/smokey/grade.js"
 import { nearby, siteClearance } from "../../../../../shared/terrain.js"
 import { villageClearance } from "../../../../../shared/village.js"
 import { Geometry, TAU } from "../../../rendering/geometry.js"
+import { mixColor } from "../trees/branches.js"
 import { meadowSite } from "./clumps.js"
 import { grassSite } from "./lawns.js"
+import { cropHeight, farRows } from "./rows.js"
+import { thicketSite, thicketSize } from "./thickets.js"
 
 // A single small mesh per form. Colour alpha is flexibility, zero for litter.
 function grass() {
@@ -35,6 +38,87 @@ function grass() {
     }
     const t = g.point(x * (root + lean), h, z * (root + lean), tip, x, 1.5, z, 1)
     g.indices.push(t - 2, t - 1, t)
+  }
+  return g
+}
+
+// Several tufts merged into one for the outer rings. Each blade is a single
+// upright triangle, with a long root to bridge dips in the coarser terrain.
+// The root is paler than up close, where shade between blades is visible.
+function sward() {
+  const g = new Geometry()
+  const random = randomSequence(0x5ea5)
+  for (let i = 0; i < 48; i++) {
+    const a = i * 2.4 + random() * 0.5
+    const x = Math.cos(a), z = Math.sin(a)
+    const root = 0.2 * Math.sqrt((i + random()) / 48)
+    const h = (i % 6 ? 0.15 : 0.23) + 0.105 * random()
+    const lean = 0.03 + 0.04 * random()
+    const w = 0.019 + 0.011 * random()
+    const tip = i % 5 === 0 ? 0xb7da61 : i % 2 ? 0x98cc4a : 0x78b049
+    const k = g.point(x * root - z * w, -0.15, z * root + x * w, 0x2f5a28, x, 1, z)
+    g.point(x * root + z * w, -0.15, z * root - x * w, 0x3c6a2c, x, 1, z)
+    g.point(x * (root + lean), h, z * (root + lean), tip, x, 1.5, z, 1)
+    g.indices.push(k, k + 1, k + 2)
+  }
+  return g
+}
+
+// A stand of brush seen from afar. It mixes the leaves of the near shrubs
+// and vines with arching talahib, its ivory plumes and a few open flowers.
+function scrub() {
+  const g = new Geometry()
+  const random = randomSequence(0x5c2b)
+  for (let i = 0; i < 20; i++) {
+    const a = i * 2.4 + random() * 0.5
+    const x = Math.cos(a), z = Math.sin(a)
+    const root = 0.62 * Math.sqrt((i + random()) / 20)
+    const h = (0.6 + 0.5 * random()) * (1.1 - 0.5 * root)
+    const reach = 0.28 + 0.2 * random(), w = 0.15 + 0.07 * random()
+    const green = [0x497d30, 0x7a942b, 0x2f7142, 0x588e33][i & 3]
+    const k = g.point(x * root, -0.25, z * root, mixColor(green, 0x10291d, 0.62), x, 1, z)
+    const knee = root + reach * 0.5
+    g.point(x * knee - z * w, h * 0.6, z * knee + x * w, green, x - z, 1.4, z + x, 0.5)
+    g.point(x * knee + z * w, h * 0.66, z * knee - x * w, mixColor(green, 0xa8c835, 0.2), x + z, 1.4, z - x, 0.5)
+    g.point(x * (root + reach), h, z * (root + reach), mixColor(green, 0xc3dc55, 0.5), x, 1.6, z, 1)
+    g.quad(k, k + 1, k + 3, k + 2)
+  }
+  for (let i = 0; i < 8; i++) {
+    const a = i * 2.4 + 1.1, x = Math.cos(a), z = Math.sin(a)
+    const root = 0.45 * random(), h = 0.95 + 0.4 * random(), w = 0.035
+    const k = g.point(x * root - z * w, -0.2, z * root + x * w, 0x3f5c24, x, 1, z)
+    g.point(x * root + z * w, -0.2, z * root - x * w, 0x4a6828, x, 1, z)
+    g.point(x * (root + 0.3), h, z * (root + 0.3), i & 1 ? 0x9eb659 : 0x9aaf3d, x, 1.5, z, 1)
+    g.indices.push(k, k + 1, k + 2)
+    if (i > 1) continue
+    const j = g.point(x * root * 1.2, h, z * root * 1.2, 0xc1975a, x, 1.5, z, 1)
+    for (const side of [-1, 1])
+      g.point(x * root * 1.4 - z * side * 0.045, h + 0.24, z * root * 1.4 + x * side * 0.045, 0xf2dcae, x, 1.5, z, 1)
+    g.point(x * root * 1.6, h + 0.5, z * root * 1.6, 0xffedcb, x, 1.5, z, 1)
+    g.quad(j, j + 1, j + 3, j + 2)
+  }
+  for (const [i, tint] of [0xfff4de, 0xffc432, 0xfb764d, 0xd6b4ff].entries()) {
+    const a = i * 1.7 + 0.4, x = 0.6 * Math.cos(a), z = 0.6 * Math.sin(a), h = 0.75 + 0.2 * random()
+    const k = g.point(x - 0.06, h, z - 0.05, tint, 0, 1, 0, 1)
+    g.point(x + 0.06, h + 0.02, z - 0.03, tint, 0, 1, 0, 1)
+    g.point(x, h + 0.09, z + 0.06, tint, 0, 1, 0, 1)
+    g.indices.push(k, k + 1, k + 2)
+  }
+  return g
+}
+
+// One length of planted row, in neutral shades that take any crop's colour.
+function crop() {
+  const g = new Geometry()
+  const random = randomSequence(0xc409)
+  for (let i = 0; i < 20; i++) {
+    const a = i * 2.4 + random() * 0.5, x = Math.cos(a), z = Math.sin(a)
+    const u = ((i + random()) / 20 - 0.5) * 1.6, v = 0.24 * (random() - 0.5)
+    const h = 0.75 + 0.35 * random(), lean = 0.2 + 0.12 * random(), w = 0.055 + 0.03 * random()
+    const k = g.point(u - z * w, -0.15, v + x * w, 0x637d74, x, 1, z)
+    g.point(u + z * w, -0.15, v - x * w, 0x74908a, x, 1, z)
+    g.point(u + x * lean, h, v + z * lean, i & 1 ? 0xfff6d8 : 0xc9cbaa, x, 1.5, z, 1)
+    g.indices.push(k, k + 1, k + 2)
   }
   return g
 }
@@ -103,7 +187,7 @@ function leaf() {
   return g
 }
 
-export const coverForms = { grass, pebble, weed, leaf }
+export const coverForms = { grass, sward, scrub, crop, pebble, weed, leaf }
 export type CoverKind = keyof typeof coverForms
 export const coverSize = 10
 export const tuftSize = 5
@@ -112,53 +196,129 @@ const empty = (): Batch => ({ matrices: [], colors: [] })
 
 // Shear the two ground axes into the local tangent plane. Stems still
 // grow upright on a bank. Babylon uploads the four columns per instance.
+// Two spare slots carry the curve of the ground under the widest tufts.
 function plant(
   batch: Batch, x: number, y: number, z: number,
-  dx: number, dz: number, a: number, width: number, h: number,
+  dx: number, dz: number, a: number, width: number, h: number, bendX = 0, bendZ = 0,
 ) {
   const c = Math.cos(a) * width, s = Math.sin(a) * width
-  batch.matrices.push(c, c * dx + s * dz, s, 0, 0, h, 0, 0, -s, -s * dx + c * dz, c, 0, x, y, z, 1)
+  batch.matrices.push(c, c * dx + s * dz, s, bendX, 0, h, 0, 0, -s, -s * dx + c * dz, c, bendZ, x, y, z, 1)
+}
+
+// The tangent plane and curve of the ground across the foot of one plant.
+function lie(ground: (x: number, z: number) => number, x: number, y: number, z: number, base: number) {
+  const east = ground(x + base, z), west = ground(x - base, z)
+  const north = ground(x, z + base), south = ground(x, z - base)
+  return {
+    dx: (east - west) / (2 * base), dz: (north - south) / (2 * base),
+    bendX: (east + west - 2 * y) / (2 * base * base), bendZ: (north + south - 2 * y) / (2 * base * base),
+  }
 }
 
 // Jitter one fan per small cell. Continuous noise varies whole swathes of
-// grass across tile boundaries without leaving gaps in open pasture.
-export function tuftPatch(cx: number, cz: number, ground: (x: number, z: number) => number, software: boolean) {
+// grass across tile boundaries without leaving gaps in open pasture. Each
+// level out doubles the tile and the width of its tufts, not their number.
+export function tuftPatch(
+  cx: number, cz: number, ground: (x: number, z: number) => number, software: boolean, level = 0,
+) {
   const grass = empty()
+  const scale = 2 ** level, span = tuftSize * scale
   const random = randomSequence(Math.imul(cx * 2, 37139) ^ Math.imul(cz * 2, 901211) ^ 0x473a51)
   const side = software ? 12 : 16
-  for (let i = 0; i < side * side; i++) {
-    // Interleave lower, spreading shoots with the upright tufts. Only
-    // the taller half needs to reach the edge of the streaming radius.
-    const col = i % side, row = Math.floor(i / side)
-    const short = ((col + row) & 1) === 1
-    const x = cx - tuftSize / 2 + (col + 0.21 + 0.58 * random()) * tuftSize / side
-    const z = cz - tuftSize / 2 + (row + 0.21 + 0.58 * random()) * tuftSize / side
+  // A distant tuft can reach across the kerb, chalk line or ledge beside it.
+  // Survey one extra cell all round to find the ones that need trimming.
+  const rim = level ? 1 : 0, row = side + 2 * rim
+  const base = level ? 0.26 * scale : 0.16
+  const roots = Array.from({ length: row * row }, (_, i) => {
+    const col = (i % row) - rim, line = Math.floor(i / row) - rim
+    const x = cx - span / 2 + (col + 0.21 + 0.58 * random()) * span / side
+    const z = cz - span / 2 + (line + 0.21 + 0.58 * random()) * span / side
     const size = random(), yaw = random() * TAU
     const site = meadowSite(x, z, ground, "grass")
-    if (!site || site.cover < 0.2 || site.y < 0.4) continue
-    if (ashCover(x, z) > 0.5) continue
+    if (!site || site.cover < 0.2 || site.y < 0.4) return
+    if (ashCover(x, z) > 0.5) return
     const stream = watercourse(x, z)
-    if (stream && (stream.edge < 0.56 || (stream.edge < 7 && site.y <= stream.level))) continue
-    const dx = (ground(x + 0.16, z) - ground(x - 0.16, z)) / 0.32
-    const dz = (ground(x, z + 0.16) - ground(x, z - 0.16)) / 0.32
-    const slope = Math.hypot(dx, dz)
-    if (slope > 1.1) continue
+    if (stream && (stream.edge < 0.56 || (stream.edge < 7 && site.y <= stream.level))) return
+    const foot = lie(ground, x, site.y, z, base)
+    const slope = Math.hypot(foot.dx, foot.dz)
+    // Wide blades stand out like fallen leaves against a bare rock face.
+    if (slope > (level ? 0.5 : 1.1)) return
+    return { ...site, ...foot, x, z, size, yaw, slope, col, line }
+  })
+  const around = [-row - 1, -row, 1 - row, -1, 1, row - 1, row, row + 1]
+  roots.forEach((root, i) => {
+    if (!root || Math.min(root.col, root.line) < 0 || Math.max(root.col, root.line) >= side) return
+    const { x, y, z, size, yaw, dx, dz, slope, bendX, bendZ, cover, patch, habitat } = root
+    // Interleave lower, spreading shoots with the upright tufts. Only
+    // the taller half needs to reach the edge of the streaming radius.
+    const short = ((root.col + root.line) & 1) === 1
     const stand = smooth(-0.8, 0.8, noise(x, z, 3.7) + 0.52 * noise(z, x, 1.37))
-    const growth = (0.72 + 0.39 * stand + 0.27 * size) * site.cover * (1 - smooth(0.55, 1.2, slope))
+    const growth = (0.72 + 0.39 * stand + 0.27 * size) * cover * (1 - smooth(0.55, 1.2, slope))
     const height = short ? growth * 0.69 : growth
-    if (height < 0.17) continue
+    if (height < 0.17) return
     const width = (1.1 + 0.22 * size + 0.09 * stand) * (software ? 1.31 : 1)
-    const pitch = site.habitat === "pitch"
-    plant(grass, x, site.y, z, dx, dz, yaw, pitch ? width * 0.8 : width, height)
-    const light = (short ? 0.7 : 0.87) + 0.17 * size + 0.08 * stand
-    const warm = site.habitat === "upland" ? -0.22 : pitch ? -0.09 : 0.08 * site.patch
+    const pitch = habitat === "pitch"
+    let light = (short ? 0.7 : 0.87) + 0.17 * size + 0.08 * stand
+    const warm = habitat === "upland" ? -0.22 : pitch ? -0.09 : 0.08 * patch
+    if (level) {
+      // Clipped or thin turf is too low for its few blades to overlap.
+      const gap = 1 - cover
+      light *= 0.9 - 0.13 * gap
+      const spread = around.some((j) => !roots[i + j]) ? 0.55 : width * (1 + 0.5 * gap)
+      plant(grass, x, y, z, dx, dz, yaw, scale * spread, height * (1 + gap), bendX, bendZ)
+    } else plant(grass, x, y, z, dx, dz, yaw, pitch ? width * 0.8 : width, height)
     // The sign selects the player-centred fade in the shared cover shader.
     const reach = short
-      ? (software ? 0.53 : 0.43) + 0.16 * size
+      ? (software ? 0.53 : level ? 0.55 : 0.43) + 0.16 * size
       : software ? 0.7 + 0.3 * size : 0.6 + 0.4 * size
-    grass.colors.push(light + warm, light, light - warm, -reach)
-  }
+    grass.colors.push(light + warm, light, light - warm, -reach * scale)
+  })
   return { grass }
+}
+
+// Brush past the near thickets grows by the same rules, in stands as wide as
+// several plants. Beside a road, field or wall a stand narrows until it fits.
+export function scrubPatch(
+  cx: number, cz: number, ground: (x: number, z: number) => number, scale: number, reach: number,
+) {
+  const scrub = empty()
+  const random = randomSequence(Math.imul(cx, 44249) ^ Math.imul(cz, 316081) ^ scale)
+  const count = 15, cell = (thicketSize * scale) / count
+  for (let i = 0; i < count * count; i++) {
+    const x = cx + ((i % count) + random() - count / 2) * cell
+    const z = cz + (Math.floor(i / count) + random() - count / 2) * cell
+    const chance = random(), size = random(), yaw = random() * TAU, hue = random()
+    const site = thicketSite(x, z, chance)
+    if (!site) continue
+    const y = ground(x, z)
+    if (y < 0.28 || y > 117) continue
+    const mass = 0.56 + 0.44 * site.cover + 0.49 * size
+    let spread = scale
+    while (spread > 1 && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([u, v]) => !thicketSite(x + u * spread, z + v * spread, 0)))
+      spread /= 2
+    const width = mass * spread
+    const { dx, dz, bendX, bendZ } = lie(ground, x, y, z, 0.6 * width)
+    if (Math.hypot(dx, dz) > 1.4) continue
+    plant(scrub, x, y, z, dx, dz, yaw, width, mass, bendX, bendZ)
+    const light = 0.86 + 0.26 * size, warm = 0.24 * (hue - 0.5)
+    scrub.colors.push(light + warm, light, light - warm, -reach * (0.85 + 0.15 * hue))
+  }
+  return { scrub }
+}
+
+export function cropPatch(
+  cx: number, cz: number, ground: (x: number, z: number) => number, scale: number, reach: number,
+) {
+  const crop = empty()
+  farRows(cx, cz, 10 * scale, scale, (x, z, field, width, random) => {
+    const y = ground(x, z)
+    const { dx, dz, bendX, bendZ } = lie(ground, x, y, z, 0.8 * width)
+    const tint = crops[field.crop].blade, light = 0.95 + 0.2 * random()
+    plant(crop, x, y, z, dx, dz, Math.atan2(field.cos, -field.sin), width,
+      cropHeight[field.crop] * (0.84 + 0.29 * random()), bendX, bendZ)
+    crop.colors.push(...[16, 8, 0].map((shift) => (light * ((tint >> shift) & 255)) / 255), -reach * (0.85 + 0.15 * random()))
+  })
+  return { crop }
 }
 
 // Jitter potential roots, then mask whole communities with world-space noise.
