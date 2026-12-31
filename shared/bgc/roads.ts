@@ -198,9 +198,14 @@ export function metroGrade(x: number, z: number, base: number) {
   return base
 }
 
-export function metroClearance(x: number, z: number) {
+export function metroClearance(x: number, z: number, shortGrass = false) {
   if (z > 470)
     return Math.min(downtownEdge(x, z) - 3, roadCut(x, z, parkway).distance - 17, skyline.clearance(x, z))
-  if (x > 0 && x < 343 && z < 2 && z >= -565) return roadCut(x, z, campDrive).distance - 7.6
+  if (x > 0 && x < 343 && z < 2 && z >= -565) {
+    // The mown verge reaches the painted shoulder. Keep the wider sight
+    // line for trees, boulders and tall plants.
+    const margin = shortGrass ? campDrive.width / 2 + campDrive.walk + 0.14 : 7.6
+    return roadCut(x, z, campDrive).distance - margin
+  }
   return Infinity
 }

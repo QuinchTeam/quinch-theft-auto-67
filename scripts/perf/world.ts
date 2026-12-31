@@ -30,7 +30,8 @@ function report(values: number[]) {
 async function measure(run: string) {
   if (run === "facade") return facade()
   if (run === "sparks") return sparks()
-  if (!["drive", "battle", "distant", "metro", "lake", "camera"].includes(run)) throw new Error("Unknown scene " + run)
+  if (!["drive", "battle", "distant", "metro", "lake", "meadow", "camera"].includes(run))
+    throw new Error("Unknown scene " + run)
   const metro = run === "metro"
   const crowd = run === "battle" || run === "distant"
   const state = new WorldState({ dayTick: metro ? 0 : run === "lake" ? 18100 : ticksPerDay / 2, fireLit: true })
@@ -39,6 +40,10 @@ async function measure(run: string) {
   if (run === "lake") {
     me.x = lake.x + 2
     me.z = lake.z + 19
+  }
+  if (run === "meadow") {
+    me.x = 105
+    me.z = 110
   }
   state.players.set("0", me)
   if (crowd) {
@@ -71,6 +76,7 @@ async function measure(run: string) {
     const scene = EngineStore.LastCreatedScene!
     const engine = scene.getEngine() as Engine
     if (run === "lake") controls.look(116, -32)
+    if (run === "meadow") (scene.activeCamera as ArcRotateCamera).beta = 1.06
     if (run === "camera") {
       const radius = () => (scene.activeCamera as ArcRotateCamera).radius
       const step = () => new Promise<void>((resolve) => scene.onAfterRenderObservable.addOnce(() => resolve()))
@@ -127,7 +133,7 @@ async function measure(run: string) {
               id: key, at: end, hit: true, age: +id % 2 ? 0 : 34 / 165 })
           }
         } else if (run === "lake") me.x += .04
-        else me.z += 0.65
+        else me.z += run === "meadow" ? 0.115 : 0.65
         controls.look((crowd ? 0.6 : 2.5) * Math.cos(frame / 38), 0.7 * Math.sin(frame / 26))
       })
       engine.onEndFrameObservable.add(() => {

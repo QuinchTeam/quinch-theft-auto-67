@@ -20,11 +20,19 @@ In **BGC**, look beside the benches at 29th Street. The planters have branching 
 
 The [paving plans](../client/src/world/terrain/paving/plots.ts) describe both the painted ground and the footprint available to plants. The [lawn index](../client/src/world/vegetation/grass/lawns.ts) checks the topmost feature at each seed. Buildings, paths, water and the three bridge approaches stay clear. Baguio and BGC lawns can grow inside the wider exclusion zone for woodland and boulders. In Pantalan, the same check makes room for grass around the nursery, plaza and spring.
 
-Each 12 × 12 metre [grass patch](../client/src/world/vegetation/grass/clumps.ts) tries 352 seeded tufts with five blades apiece. A [height sampler](../client/src/world/terrain/grid.ts) fits each blade to the terrain triangle beneath it. This keeps roots grounded across tile seams. In Baguio, grass thins out where the hillside gives way to bare rock. Lawns spread the blades farther apart and bend less in the wind. Sports fields keep them shorter and leave the chalk lines exposed.
+Short grass fills the gaps between taller plants, including in the Windmill Ogre’s clearing and along the shoulder of Camp Drive. Each 5 × 5 metre patch of open grassland holds up to 256 [tufts](../client/src/world/vegetation/grass/litter.ts) on GPU or 144 on software. Half grow lower and spread between their neighbours. Each tuft has 18 blades on 24 triangles. Their roots follow the slope, and the tips sway in the wind and bend underfoot. Lawns and sports fields keep a shorter cut with the chalk lines exposed.
 
-Moving between detail levels preserves the seed positions. Close grass switches to a simpler mesh at 17 metres on GPU or 9 on software, then fades out by 38 or 19 metres. The [streamer](../client/src/world/vegetation/grass/meadow.ts) retains meshes a little longer on the way out.
+[![Short grass between wildflowers on the slope beside the road](screenshots/grass-patches.webp)](screenshots/grass-patches.webp)
 
-Nearby [ground cover](../client/src/world/vegetation/grass/cover.ts) uses four GPU-instanced meshes for tufts, weeds, pebbles and fallen leaves. The [placement rules](../client/src/world/vegetation/grass/litter.ts) sample 10 metre patches, favouring stones on paths and leaves under trees. The instances follow the terrain and shrink out of view at 21 metres on GPU or 13 on software. See the [landscape gallery](landscape/README.md) for roadside and woodland views.
+The [ground cover renderer](../client/src/world/vegetation/grass/cover.ts) draws both heights in one instanced batch. The lower tufts fade first. All disappear by 12 metres from the player on GPU or 7 metres on software. The renderer checks each root against its own range after half a metre of movement, including vertically. It keeps one step of overlap so the fade can finish before a tuft leaves the batch.
+
+The [root shadows](../client/src/world/vegetation/grass/shade.ts) darken the ground under clusters of blades. A 64 × 64 single-channel texture covers 32 metres around the player. It uses the surveyed roots before distance culling, so the shade stays in place as individual tufts fade. Shorter grass casts less shade. The [terrain shader](../client/src/world/terrain/ground.ts) blends this shadow into the painted grass at the edge of the patch.
+
+Each 12 × 12 metre [meadow patch](../client/src/world/vegetation/grass/clumps.ts) tries another 352 seeded tufts with five taller blades apiece. A [height sampler](../client/src/world/terrain/grid.ts) fits each blade to the terrain triangle beneath it. This keeps roots grounded across tile seams. In Baguio, grass thins out where the hillside gives way to bare rock.
+
+Moving between detail levels preserves the seed positions. The taller grass switches to a simpler mesh at 17 metres on GPU or 9 on software, then fades out by 38 or 19 metres. The [streamer](../client/src/world/vegetation/grass/meadow.ts) retains meshes a little longer on the way out.
+
+The other three ground cover batches draw weeds, pebbles and fallen leaves. The [placement rules](../client/src/world/vegetation/grass/litter.ts) sample 10 metre patches, favouring stones on paths and leaves under trees. These instances shrink out of view at 21 metres from the camera on GPU or 13 on software. See the [landscape gallery](landscape/README.md) for roadside and woodland views.
 
 ## Adding a plant
 

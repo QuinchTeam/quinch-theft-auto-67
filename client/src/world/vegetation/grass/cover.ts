@@ -1,11 +1,13 @@
 import "@babylonjs/core/Meshes/thinInstanceMesh.js"
 import type { Scene } from "@babylonjs/core/scene.js"
+import type { Position } from "../../../../../shared/actions.js"
 import { surface } from "../../../rendering/lighting.js"
 import { lodRanges } from "../../../rendering/lod.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../../rendering/pixels.js"
 import { common, shader, vertex } from "../../../rendering/shaders.js"
 import type { PatchSampler } from "../../terrain/grid.js"
-import { coverForms, coverPatch, coverSize, type CoverKind } from "./litter.js"
+import { coverForms, coverPatch, coverSize, tuftPatch, tuftSize, type Batch, type CoverKind } from "./litter.js"
+import { grassShade } from "./shade.js"
 
 const coverVertex =
   common +
@@ -16,6 +18,7 @@ attribute vec4 world0, world1, world2, world3;
 attribute vec4 instanceColor;
 #endif
 uniform float coverRange;
+uniform float tuftRange;
 uniform vec3 hero;
 varying vec3 vRest;
 void main() {
@@ -25,12 +28,20 @@ void main() {
   vec3 offset=basis*position;
   vRest=root-${pixelOrigin}+offset;
   // Smaller specimens disappear first, thinning each cluster gradually.
-  float range=coverRange*instanceColor.a;
-  float scale=1.-smoothstep(.72*range,range,distance(cameraPosition,root));
+  // A negative range weight marks grass. Keep it around the player's
+  // feet even when the camera zooms back or orbits to the other side.
+  bool grass=instanceColor.a<0.;
+  float range=grass ? -tuftRange*instanceColor.a : coverRange*instanceColor.a;
+  float scale=1.-smoothstep(.72*range,range,distance(grass ? hero : cameraPosition,root));
   vec3 p=root+scale*offset;
   float gust=sin(dot(root.xz,vec2(.66,.35))-time*2.35);
-  p.x+=.068*color.a*scale*gust;
-  p.y-=.17*color.a*scale*(1.-smoothstep(.15,.67,distance(hero.xz,root.xz)));
+  float sway=color.a*scale*(grass ? basis[1].y : 1.);
+  p.x+=.068*sway*gust;
+  // Bend short tips away from the foot without burying the whole tuft.
+  vec2 foot=root.xz-hero.xz;
+  float press=sway*(1.-smoothstep(.12,.57,length(foot)));
+  if(grass) p.xz+=.28*foot*press;
+  p.y-=(grass ? min(.14,.57*position.y) : .17)*press;
   vPosition=p;
   vColor=vec4(color.rgb*instanceColor.rgb,color.a);
   // Inverse transpose for the sheared terrain basis, up to normalization.
@@ -62,12 +73,14 @@ void main() {
 }
 `
 
-type Patch = ReturnType<typeof coverPatch>
 type Tile = { key: number; x: number; z: number; distance: number }
 
 // One reusable draw per silhouette, independent of the number of active
 // tiles. Only upload a new set of transforms when a tile enters or leaves.
-function instances(kind: CoverKind, material: ReturnType<typeof shader>) {
+// The dense grass batch also drops out-of-range roots at each movement step.
+function instances<K extends CoverKind>(
+  kind: K, material: ReturnType<typeof shader>, range: number, step: number,
+) {
   const mesh = coverForms[kind]().mesh("ground cover " + kind, material)
   mesh.freezeWorldMatrix()
   mesh.setEnabled(false)
@@ -77,21 +90,36 @@ function instances(kind: CoverKind, material: ReturnType<typeof shader>) {
   mesh.doNotSyncBoundingInfo = true
   let matrices = new Float32Array(0),
     colors = new Float32Array(0)
-  return (patches: Map<number, Patch>) => {
-    let count = 0
-    for (const patch of patches.values()) count += patch[kind].matrices.length / 16
-    const grow = count * 16 > matrices.length
+  return (patches: Map<number, Record<K, Batch>>, focus: Position) => {
+    let total = 0
+    for (const patch of patches.values()) total += patch[kind].matrices.length / 16
+    const grow = total * 16 > matrices.length
     if (grow) {
-      const capacity = Math.max(128, count, matrices.length / 8)
+      const capacity = Math.max(128, total, matrices.length / 8)
       matrices = new Float32Array(capacity * 16)
       colors = new Float32Array(capacity * 4)
     }
-    let offset = 0
+    let count = 0
     for (const patch of patches.values()) {
       const batch = patch[kind]
-      matrices.set(batch.matrices, offset * 16)
-      colors.set(batch.colors, offset * 4)
-      offset += batch.matrices.length / 16
+      if (kind !== "grass") {
+        matrices.set(batch.matrices, count * 16)
+        colors.set(batch.colors, count * 4)
+        count += batch.matrices.length / 16
+        continue
+      }
+      // Skip fans that will stay faded until the next movement update.
+      // Keep one step of slack so the shader always finishes the fade.
+      for (let m = 0, c = 0; m < batch.matrices.length; m += 16, c += 4) {
+        const dx = batch.matrices[m + 12] - focus.x
+        const dy = batch.matrices[m + 13] - focus.y
+        const dz = batch.matrices[m + 14] - focus.z
+        const limit = step + range * Math.abs(batch.colors[c + 3])
+        if (dx * dx + dy * dy + dz * dz > limit * limit) continue
+        for (let j = 0; j < 16; j++) matrices[16 * count + j] = batch.matrices[m + j]
+        for (let j = 0; j < 4; j++) colors[4 * count + j] = batch.colors[c + j]
+        count++
+      }
     }
     if (grow) {
       mesh.thinInstanceSetBuffer("matrix", matrices, 16, false)
@@ -100,48 +128,47 @@ function instances(kind: CoverKind, material: ReturnType<typeof shader>) {
     mesh.thinInstanceCount = count
     if (count && !grow) {
       mesh.thinInstanceBufferUpdated("matrix")
-      mesh.thinInstanceBufferUpdated("color")
+      mesh.thinInstancePartialBufferUpdate("color", count, 0)
     }
     mesh.setEnabled(count > 0)
   }
 }
 
-export function createGroundCover(scene: Scene, software: boolean) {
-  const material = shader(scene, "instanced ground cover", coverVertex, coverFragment)
-  const { near, retain } = lodRanges("meadow", software)
-  const range = near + retain.near
-  material.setFloat("coverRange", range)
-  material.setTexture("coverPixels", pixelGrain(scene))
-  const draws = (Object.keys(coverForms) as CoverKind[]).map((kind) => instances(kind, material))
-  const tiles = new Map<number, Patch>()
+function stream<K extends CoverKind>(
+  material: ReturnType<typeof shader>,
+  kinds: K[],
+  size: number,
+  range: number,
+  build: (x: number, z: number, ground: ReturnType<PatchSampler>) => Record<K, Batch>,
+  onSurvey?: (tiles: ReadonlyMap<number, Record<K, Batch>>, focus: Position, changed: boolean) => void,
+) {
+  const grass = kinds.some((kind) => kind === "grass")
+  const step = grass ? 0.5 : size / 4
+  const draws = kinds.map((kind) => instances(kind, material, range, step))
+  const tiles = new Map<number, Record<K, Batch>>()
   const pending: Tile[] = []
-  const reach = Math.ceil((range + 3) / coverSize)
-  let lastX = Infinity,
-    lastZ = Infinity
-  function update(x: number, z: number, sample: PatchSampler) {
-    const camera = scene.activeCamera?.position
-    if (camera && Math.hypot(camera.x - x, camera.z - z) < 20) {
-      x = camera.x
-      z = camera.z
-    }
+  const radius = range + size * 0.3
+  const reach = Math.ceil(radius / size)
+  let focus: Position = { x: Infinity, y: Infinity, z: Infinity }
+  return ({ x, y, z }: Position, sample: PatchSampler) => {
     let changed = false
-    if (Math.hypot(x - lastX, z - lastZ) > 2.5) {
-      lastX = x
-      lastZ = z
+    const moved = Math.hypot(x - focus.x, grass ? y - focus.y : 0, z - focus.z) > step
+    if (moved) {
+      focus = { x, y, z }
       pending.length = 0
       const active = new Set<number>()
-      const col = Math.floor(x / coverSize),
-        row = Math.floor(z / coverSize)
+      const col = Math.floor(x / size),
+        row = Math.floor(z / size)
       for (let i = col - reach; i <= col + reach; i++)
         for (let j = row - reach; j <= row + reach; j++) {
-          const px = (i + 0.5) * coverSize,
-            pz = (j + 0.5) * coverSize
+          const px = (i + 0.5) * size,
+            pz = (j + 0.5) * size
           const distance = Math.hypot(
-            Math.max(0, Math.abs(x - px) - coverSize / 2),
-            Math.max(0, Math.abs(z - pz) - coverSize / 2),
+            Math.max(0, Math.abs(x - px) - size / 2),
+            Math.max(0, Math.abs(z - pz) - size / 2),
           )
-          if (distance > range + 3) continue
-          const key = i * 1024 + j
+          if (distance > radius) continue
+          const key = i * 2048 + j
           active.add(key)
           if (!tiles.has(key)) pending.push({ key, x: px, z: pz, distance })
         }
@@ -155,10 +182,35 @@ export function createGroundCover(scene: Scene, software: boolean) {
     // Split the initial survey and new strips over frames, closest first.
     const tile = pending.pop()
     if (tile) {
-      tiles.set(tile.key, coverPatch(tile.x, tile.z, sample(tile.x, tile.z, coverSize / 2 + 0.2)))
+      tiles.set(tile.key, build(tile.x, tile.z, sample(tile.x, tile.z, size / 2 + 1)))
       changed = true
     }
-    if (changed) for (const draw of draws) draw(tiles)
+    if (changed || (grass && moved)) {
+      onSurvey?.(tiles, focus, changed)
+      for (const draw of draws) draw(tiles, focus)
+    }
   }
-  return { material, update }
+}
+
+export function createGroundCover(scene: Scene, software: boolean) {
+  const material = shader(scene, "instanced ground cover", coverVertex, coverFragment)
+  const { near, retain } = lodRanges("meadow", software)
+  const range = near + retain.near
+  const tuftRange = software ? 7 : 12
+  material.setFloat("coverRange", range)
+  material.setFloat("tuftRange", tuftRange)
+  material.setTexture("coverPixels", pixelGrain(scene))
+  const shade = grassShade(scene, tuftRange)
+  const grass = stream(
+    material, ["grass"], tuftSize, tuftRange,
+    (x, z, ground) => tuftPatch(x, z, ground, software),
+    shade.update,
+  )
+  const litter = stream(material, ["pebble", "weed", "leaf"], coverSize, range, coverPatch)
+  function update(hero: Position, sample: PatchSampler) {
+    grass(hero, sample)
+    const camera = scene.activeCamera?.position
+    litter(camera && Math.hypot(camera.x - hero.x, camera.z - hero.z) < 20 ? camera : hero, sample)
+  }
+  return { material, update, shade }
 }

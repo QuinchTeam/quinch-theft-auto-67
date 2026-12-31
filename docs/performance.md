@@ -6,7 +6,7 @@ Run the renderer locally from the project root after installing dependencies. Th
 
 ```sh
 node --import tsx --test tests/render-performance.test.ts
-pnpm perf:render drive battle distant metro lake facade sparks camera
+pnpm perf:render drive battle distant metro lake meadow facade sparks camera
 ```
 
 Set `CHROME_PATH` for a system Chrome installation. On Linux, point `DISPLAY` to an active GPU display. Check the renderer string in the JSON output before comparing timing. `PERF_SOFTWARE=1` exercises Chromium's software path at its lower in-game resolution.
@@ -20,6 +20,7 @@ Use the same GPU, browser, viewport and power settings for both versions. Close 
 | `drive` | Advance along Fifth Avenue in BGC by 195 m with a moving camera. |
 | `metro` | Move 195 m through Metro Manila at night from an elevated viewpoint. |
 | `lake` | Swim 12 m across Burnham Lake at dusk, facing the pavilion and its reflection. |
+| `meadow` | Walk 34.5 m through grass and wildflowers with the camera angled toward the ground. |
 | `battle` | Ten nearby players. Nine moving opponents produce five lightning beams, four bullets and their impact events every 12 frames. |
 | `distant` | Repeat the same fight 600 m further away. |
 | `facade` | Pan across a real office wall at noon and midnight at 35, 250, 650 and 1,200 m. |
@@ -54,6 +55,27 @@ On a GTX 1650, the same dusk swim took **16.7 ms per frame at the median** and *
 | Triangles p50 | 468,373 | 496,365 |
 
 The [reflection](../client/src/world/districts/baguio/reflection.ts) draws a single mesh at 320 × 192. The [water audit](../scripts/assets/water.ts) limits it to 26,000 triangles. The scene also draws lamp shafts in the existing halo pass. On the `lake` route, check that `lakePasses` reaches 300 on hardware. Software renderers keep the cloud reflection and report zero extra passes.
+
+### Short grass
+
+The `meadow` route uses the same walk and camera path on both builds. The baseline uses the renderer from `83bec6f`. Each value is the median of five 300-frame runs in Chrome with ANGLE Vulkan on an NVIDIA GTX 1650. Other CPU workloads varied during the runs, so the frame intervals include some scheduling noise.
+
+| Meadow walk | Before | With [short grass](vegetation.md#where-grass-grows) |
+| --- | ---: | ---: |
+| Frame interval p50 | 16.7 ms | 16.7 ms |
+| Frame interval p95 | 23.6 ms | 27.5 ms |
+| Frame interval p99 | 31.3 ms | 40.6 ms |
+| Main thread p50 | 5.6 ms | 6.1 ms |
+| Draw calls p50 | 191 | 191 |
+| Triangles p50 | 1,116,251 | 1,160,515 |
+
+The extra blades added 4.0% to the median triangle count on this route. They reuse the existing grass batch and fade out by 12 metres on hardware or 7 metres on software. The median number of frames over 33.34 ms rose from three to six per 300-frame walk.
+
+On the `drive` route, the median frame interval changed from 16.8 to 16.9 ms. The p95 interval rose from 24.2 to 29.5 ms and the p99 interval rose from 58.6 to 61.4 ms. Both builds used 187 draw calls at the median.
+
+In a separate run, the [ground cover update](../client/src/world/vegetation/grass/cover.ts) took 1.8 ms at p95 on the walk and 0.7 ms at p95 on the drive. These timings include the grass, root shadows and litter on the main thread. They exclude GPU execution.
+
+To check coverage, stand beside Camp Drive at `(30, -42)` at noon. Set the camera radius to 5.9 metres, alpha to −π/2 and beta to 1.06 radians. Count visible terrain pixels within four horizontal metres of the player. Divide by the count with only the short grass hidden, leaving the taller plants in place. In this [roadside view](screenshots/grass-patches.webp), 6.6% of those pixels remained visible on the GPU and 17.3% on the software renderer.
 
 ### Camera motion and building detail
 

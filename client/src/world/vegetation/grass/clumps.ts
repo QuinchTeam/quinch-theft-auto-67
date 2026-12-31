@@ -1,4 +1,4 @@
-import { fieldEdge, MILL, trailDistance } from "../../../../../shared/geography.js"
+import { fieldEdge, MILL, OGRE_CLEARING, trailDistance } from "../../../../../shared/geography.js"
 import { rockyCoast } from "../../../../../shared/baguio/coast.js"
 import { sandWidth } from "../../../../../shared/province/relief.js"
 import { citySand } from "../../../../../shared/waterfront/dunes.js"
@@ -229,6 +229,66 @@ function clump(
   }
 }
 
+// Both layers use the same turf, paving and shoreline masks. Sample the
+// rendered terrain so low shoots also stay rooted on sloping ground.
+export function meadowSite(px: number, pz: number, ground: Ground, layer: "tall" | "grass") {
+  const site = grassSite(px, pz)
+  if (site === false) return
+  const verge = typeof site === "object" ? site.gap : Infinity
+  const turf = typeof site === "object" ? undefined : site
+  const short = layer === "grass"
+  const crop = short || verge > fieldRoadMargin ? fieldAt(px, pz) : undefined
+  if (crop && (short || crop.gap > 0.64)) return
+  const coast = inland(px, pz)
+  const shore = coast - sandWidth(px, pz)
+  if (shore < 5.6 + 12 * rockyCoast(px, pz)) return
+  const water = bank(px, pz)
+  if (water < -0.36) return
+  const field = (short || verge === Infinity) && fieldEdge(px, pz) < 0
+  const border = water < 2.37 || shore < 11.5
+  if (short && !turf && (field || border)) return
+  const patch = Math.sin(px * 0.53 + Math.sin(pz)) + Math.sin(pz * 0.87 + px * 0.33)
+  const groundCover = turf
+    ? turf === "pitch"
+      ? 0.36
+      : 0.63
+    : (field
+        ? smooth(5, 9, Math.hypot(px - MILL.x, pz - MILL.z))
+        : verge < Infinity
+          ? 0.4 + 0.68 * smooth(0.12, 1.5, verge)
+          : smooth(0, short ? 0.78 : 1.7, siteClearance(px, pz, coast, layer))) *
+      smooth(0.22, 1, villageClearance(px, pz))
+  let cover =
+    smooth(5.6, 9.1, shore) *
+    smooth(1.75, 3.75, Math.hypot(px, pz)) *
+    smooth(-0.36, 0.27, water) *
+    (border ? smooth(-0.42, 0.53, patch) : 1) *
+    groundCover *
+    (1 - citySand(px, pz, coast)) *
+    smooth(0.2, 1.3, trailDistance(px, pz))
+  if (cover < 0.09) return
+  if (short && Math.abs(px - OGRE_CLEARING.x) < OGRE_CLEARING.radius) {
+    const edge = Math.hypot(px - OGRE_CLEARING.x, pz - OGRE_CLEARING.z) - OGRE_CLEARING.radius
+    cover *= 0.75 + 0.25 * smooth(-4, 0, edge)
+  }
+  const y = ground(px, pz)
+  if (y > 116) return
+  // The city boundary also encloses Kennon's exposed rock cuts. Thin
+  // the lawn where the ground shader blends the meadow into bare rock.
+  if (turf === "lawn") {
+    // Average the bank over two metres so a small clod doesn't turn a
+    // grass-covered slope into a patch of bare cliff on the finer mesh.
+    const dx = (ground(px + 1, pz) - ground(px - 1, pz)) / 2,
+      dz = (ground(px, pz + 1) - ground(px, pz - 1)) / 2
+    cover *= smooth(0.57, 0.81, 1 / Math.hypot(1, dx, dz) + patch * 0.027)
+    if (cover < 0.09) return
+  }
+  const habitat: Habitat =
+    turf ??
+    (field ? "wheat" : water < 2.37 ? "reeds" : shore < 11.5 ? "dunes" : y > 60 ? "upland" : "meadow")
+  return { habitat, cover, patch, y }
+}
+
 export function meadowPatch(x: number, z: number, detail: Detail, software = false, sample?: PatchSampler) {
   const seed = 192 + (x + 132) * 537 + (z + 132) * 103
   const random = randomSequence(seed)
@@ -249,53 +309,9 @@ export function meadowPatch(x: number, z: number, detail: Detail, software = fal
   for (let i = 0; i < 352; i++) {
     const px = x + patchSize * (random() - 0.5),
       pz = z + patchSize * (random() - 0.5)
-    const site = grassSite(px, pz)
-    if (site === false) continue
-    const verge = typeof site === "object" ? site.gap : Infinity
-    const turf = typeof site === "object" ? undefined : site
-    if (verge > fieldRoadMargin && (fieldAt(px, pz)?.gap ?? 0) > 0.64) continue
-    const coast = inland(px, pz)
-    const shore = coast - sandWidth(px, pz)
-    if (shore < 5.6 + 12 * rockyCoast(px, pz)) continue
-    const water = bank(px, pz)
-    if (water < -0.36) continue
-    const field = verge === Infinity && fieldEdge(px, pz) < 0
-    const patch = Math.sin(px * 0.53 + Math.sin(pz)) + Math.sin(pz * 0.87 + px * 0.33)
-    const groundCover = turf
-      ? turf === "pitch"
-        ? 0.36
-        : 0.63
-      : (field
-          ? smooth(5, 9, Math.hypot(px - MILL.x, pz - MILL.z))
-          : verge < Infinity
-            ? 0.4 + 0.68 * smooth(0.12, 1.5, verge)
-            : smooth(0, 1.7, siteClearance(px, pz))) *
-        smooth(0.22, 1, villageClearance(px, pz))
-    const border = water < 2.37 || shore < 11.5
-    let cover =
-      smooth(5.6, 9.1, shore) *
-      smooth(1.75, 3.75, Math.hypot(px, pz)) *
-      smooth(-0.36, 0.27, water) *
-      (border ? smooth(-0.42, 0.53, patch) : 1) *
-      groundCover * (1 - citySand(px, pz, coast)) *
-      smooth(0.2, 1.3, trailDistance(px, pz))
-    if (cover < 0.09) continue
-    const y = ground(px, pz)
-    if (y > 116) continue
-    // The city boundary also encloses Kennon's exposed rock cuts. Thin
-    // the lawn where the ground shader blends the meadow into bare rock.
-    if (turf === "lawn") {
-      // Average the bank over two metres so a small clod doesn't turn a
-      // grass-covered slope into a patch of bare cliff on the finer mesh.
-      const dx = (ground(px + 1, pz) - ground(px - 1, pz)) / 2,
-        dz = (ground(px, pz + 1) - ground(px, pz - 1)) / 2
-      cover *= smooth(0.57, 0.81, 1 / Math.hypot(1, dx, dz) + patch * 0.027)
-      if (cover < 0.09) continue
-    }
-    const habitat =
-      turf ??
-      (field ? "wheat" : water < 2.37 ? "reeds" : shore < 11.5 ? "dunes" : y > 60 ? "upland" : "meadow")
-    clump(g, ground, px, pz, habitat, cover, patch, Math.imul(seed + i, 2654435761), detail)
+    const site = meadowSite(px, pz, ground, "tall")
+    if (!site) continue
+    clump(g, ground, px, pz, site.habitat, site.cover, site.patch, Math.imul(seed + i, 2654435761), detail)
   }
   return g
 }

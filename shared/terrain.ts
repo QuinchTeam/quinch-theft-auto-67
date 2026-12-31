@@ -7,6 +7,7 @@ import {
   MILL,
   OGRE_CLEARING,
   TOWER,
+  archPiers,
   bank,
   fieldEdge,
   inland,
@@ -278,28 +279,38 @@ export function nearby(x: number, z: number) {
   return cells.get(key(cell(x), cell(z))) ?? empty
 }
 
-export function siteClearance(x: number, z: number, coast?: number) {
+export function siteClearance(x: number, z: number, coast?: number, layer: "tall" | "grass" = "tall") {
+  const grass = layer === "grass"
   if ((z > 1540 || x > 2230) && citySand(x,z,coast ?? inland(x,z)) > 0.81) return -1
+  // Grass roots already use the exact road, drive, lay-by and riverbank
+  // footprints. Only larger plants and rocks need these wider setbacks.
   if (
+    !grass &&
     x < 130 &&
     z < 780 &&
     (ruralRoad(x, z).gap < 7 || farmClearance(x, z) < 4 || waysideClearance(x, z) < 2)
   )
     return -1
-  if (x < -357 && z < 547) {
+  if (!grass && x < -357 && z < 547) {
     const edge = watercourse(x, z)?.edge ?? Infinity
     if (edge < 8 || (coast ?? inland(x, z)) < sandWidth(x, z) + 4) return -1
   }
+  // Trees and rocks leave the entire charge lane and stone arch clear.
+  // Low grass can fill the pasture and grow up to the actual piers.
+  let arch = Infinity
+  if (grass) {
+    for (const pier of archPiers) arch = Math.min(arch, Math.hypot(x - pier.x, z - pier.z) - pier.radius)
+  } else arch = Math.hypot(x - ARCH.x, z - ARCH.z) - 23
   return Math.min(
     Math.hypot(x - TOWER.x, z - TOWER.z) - 5,
-    Math.hypot(x - OGRE_CLEARING.x, z - OGRE_CLEARING.z) - OGRE_CLEARING.radius,
+    grass ? Infinity : Math.hypot(x - OGRE_CLEARING.x, z - OGRE_CLEARING.z) - OGRE_CLEARING.radius,
     Math.hypot(x - BEACON.x, z - BEACON.z) - 6,
     slopeRadius(x, z) - fenceRadius - 6,
     Math.max(Math.abs(x - summitGate.x) - 25, Math.abs(z - summitGate.z + 22) - 28),
-    Math.hypot(x - ARCH.x, z - ARCH.z) - 23,
+    arch,
     fieldEdge(x, z),
     urbanEdge(x, z),
-    metroClearance(x, z),
+    metroClearance(x, z, grass),
     manilaClearance(x, z),
     waterfrontClearance(x, z),
     estateEdge(x, z),

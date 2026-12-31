@@ -16,7 +16,7 @@ const tiered = {
     "world/vegetation/trees/regional",
     "world/vegetation/trees/shade",
   ],
-  meadow: ["world/vegetation/grass/meadow", "world/vegetation/grass/cover"],
+  meadow: ["world/vegetation/grass/meadow", "world/vegetation/grass/cover", "world/vegetation/grass/shade"],
   thickets: ["world/vegetation/grass/thickets"],
   baguio: ["world/districts/baguio/district"],
   pantalan: [

@@ -10,8 +10,11 @@ export function auditGroundCover() {
   for (const kind of forms) checkMesh("ground cover " + kind, coverForms[kind], limits[kind], "projection")
   checkPaint((scene) => {
     const cover = createGroundCover(scene, false)
-    cover.update(5, -5, () => () => 26)
+    cover.update({ x: 5, y: 26, z: -5 }, () => () => 26)
     assert.equal(scene.meshes.length, forms.length)
+    const { width, height } = cover.shade.texture.getSize()
+    assert.equal(width * height, 64 * 64, "Grass root shadow texture budget")
+    assert.equal(cover.shade.area.z, 12, "Grass shadow range")
     for (const mesh of scene.meshes) {
       assert.ok(mesh.hasThinInstances && mesh.material === cover.material)
       for (const attr of ["world0", "world1", "world2", "world3", "instanceColor"])

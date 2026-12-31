@@ -6,6 +6,7 @@ import { surface, townMask } from "../../rendering/lighting.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../rendering/pixels.js"
 import { beach } from "../shoreline/beach.js"
 import { coastLight } from "../water/optics.js"
+import { rootShade } from "../vegetation/grass/shade.js"
 import { geology } from "./geology.js"
 import { grottoLight } from "./grotto.js"
 import { terrainOcclusion } from "./occlusion.js"
@@ -27,6 +28,7 @@ const ground =
   geology +
   grottoLight +
   terrainOcclusion +
+  rootShade +
   `
 uniform sampler2D pavingMap;
 uniform sampler2D landPixels;
@@ -112,6 +114,9 @@ void main() {
   meadow=mix(meadow,vec3(.21,.481,.298),.37*smoothstep(.62,.87,clover));
   meadow*=.91+.177*noise(pixel*4.)+.145*grain+.116*fleck.a;
   meadow+=close*(vec3(.189,.125,.032)*straw-vec3(.054,.069,.026)*leaf);
+  // Carry a little of the root shade past the last raised blades so a
+  // thinning meadow blends back into the painted grass between clumps.
+  meadow*=mix(vec3(1.),vec3(.81,.88,.85),close);
   // Shallow rain channels expose patches of reddish loam between clumps.
   float wash=noise(.072*pixel+.016*paint.y)+.48*patches+.11*grain;
   float bare=.81*smoothstep(.82,1.36,wash+.4*(1.-normal.y));
@@ -259,6 +264,7 @@ void main() {
     col = mix(col,bed,smoothstep(.02,.63,-paint.y));
     col = dapple(col,paint,-paint.y,1.-.58*fresh,close);
   }
+  col = shadeRoots(col,paint);
   col = (litSurface(col, light * groundShade(paint), paint) - col * blockedSky) * contact(paint);
   col += firelight(paint) * 0.42;
   if (paint.y < -.65) col = grotto(col,paint);
