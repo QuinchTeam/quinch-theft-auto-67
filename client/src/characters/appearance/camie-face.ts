@@ -1,12 +1,10 @@
 import { Geometry, TAU } from "../../rendering/geometry.js"
 import { faceProfile } from "./sculpt.js"
-import { flower } from "./embroidery.js"
 import { mix } from "../../animation/motion.js"
 
-export const porcelain = 0xffdaca
-const lash = 0x271926
-const pupil = 0x291320
-const rose = 0xc7616c
+export const porcelain = 0xffd3bd
+const lash = 0x1b1024
+const pupil = 0x291226
 
 // A short chin, a tapered jaw and a nearly flat plane under the eyes.
 // Each ring gives height, half width, front depth and back depth.
@@ -35,7 +33,7 @@ function eyes(g: Geometry, s: number) {
   const edge = (t: number) => {
     const arc = Math.sin(t * Math.PI)
     const tilt = 0.006 * t - 0.004
-    return [tilt - 0.02 * arc ** 0.76, tilt + 0.021 * arc ** 0.49]
+    return [tilt - 0.022 * arc ** 0.76, tilt + 0.022 * arc ** 0.49]
   }
   for (let i = 0; i <= 22; i++) {
     const t = i / 22
@@ -52,10 +50,10 @@ function eyes(g: Geometry, s: number) {
   }
   // Clip the iris to the lids, with a warm reflected crescent below the pupil.
   for (const [rx, ry, cy, bottom, top, depth] of [
-    [0.0208, 0.025, 0.002, 0x4e2035, 0x2c1729, 0.003],
-    [0.0183, 0.0225, 0.0015, 0xe48583, 0x53293e, 0.004],
-    [0.0158, 0.008, -0.011, 0xffc28e, 0xbf5272, 0.005],
-    [0.0098, 0.015, 0.004, pupil, pupil, 0.0062],
+    [0.022, 0.027, 0.002, 0x7b1e3e, 0x27112d, 0.003],
+    [0.019, 0.024, 0.0015, 0xff7648, 0x661c41, 0.004],
+    [0.0162, 0.008, -0.011, 0xffc456, 0xe03654, 0.005],
+    [0.0105, 0.016, 0.003, pupil, pupil, 0.0062],
   ]) {
     for (let i = 0; i <= 22; i++) {
       const t = i / 11 - 1
@@ -77,8 +75,8 @@ function eyes(g: Geometry, s: number) {
       [s * 0.011, -0.004, 0.0007],
       [s * 0.02, 0.009, 0.002],
       [s * 0.032, 0.017, 0.0035],
-      [s * 0.05, 0.02, 0.0047],
-      [s * 0.066, 0.019, 0.0055],
+      [s * 0.05, 0.02, 0.0054],
+      [s * 0.066, 0.019, 0.006],
       [s * 0.078, 0.012, 0.005],
       [s * 0.088, 0.017, 0.0003],
     ],
@@ -127,8 +125,8 @@ function eyes(g: Geometry, s: number) {
     0.0042,
   )
   for (const [dx, y, r, color] of [
-    [-0.007, 0.008, 0.0056, 0xfffef8],
-    [0.008, -0.011, 0.0028, 0xfff6cd],
+    [-0.007, 0.008, 0.0068, 0xfffef8],
+    [0.008, -0.011, 0.0034, 0xfff6cd],
     [-0.012, 0.0003, 0.0018, 0xffe0d1],
   ]) {
     const x = s * 0.044 + dx
@@ -213,43 +211,22 @@ export function camieFace(g: Geometry, lids: Geometry) {
     0xca7368,
     0.005,
   )
+  // A single tapered curve keeps the smile closed even at gameplay scale.
   stroke(
     g,
     [
-      [-0.022, -0.074, 0.0004],
-      [-0.01, -0.077, 0.0019],
-      [0, -0.078, 0.0022],
-      [0.012, -0.077, 0.0017],
-      [0.023, -0.073, 0.0004],
+      [-0.025, -0.066, 0.0014],
+      [-0.02, -0.071, 0.0029],
+      [-0.012, -0.075, 0.0031],
+      [-0.003, -0.077, 0.0032],
+      [0.007, -0.077, 0.0032],
+      [0.017, -0.073, 0.0031],
+      [0.025, -0.065, 0.0014],
     ],
-    0x8c384e,
-    0.0035,
-  )
-  stroke(
-    g,
-    [
-      [-0.019, -0.076, 0.0003],
-      [-0.009, -0.08, 0.0017],
-      [0.001, -0.081, 0.003],
-      [0.012, -0.079, 0.001],
-      [0.021, -0.075, 0.0002],
-    ],
-    rose,
-    0.003,
-  )
-  stroke(
-    g,
-    [
-      [-0.008, -0.082, 0.0002],
-      [0.002, -0.082, 0.0011],
-      [0.008, -0.081, 0.0002],
-    ],
-    0xffc8b1,
-    0.004,
+    0x85334a,
+    0.0026,
   )
   // The longer layers are skinned to the head, shoulders and back in the outfit.
   g.oval([0, 0.039, -0.026], [0.114, 0.124, 0.123], 0xa29eb4, 32)
   g.oval([0, 0.148, -0.019], [0.065, 0.029, 0.069], 0xd7d4e8, 20)
-  flower(g, 0.119, 0.048, 0.076, 0.026, 0xffd5b5, 1.05)
-  flower(g, 0.112, 0.074, 0.079, 0.014, 0xfff0cd, 0.79)
 }

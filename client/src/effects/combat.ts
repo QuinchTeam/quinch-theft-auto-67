@@ -6,7 +6,7 @@ import type { Material } from "@babylonjs/core/Materials/material.js"
 import { strikeTiming, type Effect, type Strike } from "../../../shared/actions.js"
 import { MAX_STACKS } from "../../../shared/runes.js"
 import type { Player } from "../../../server/state.js"
-import { Geometry } from "../rendering/geometry.js"
+import { Geometry, TAU, type XYZ } from "../rendering/geometry.js"
 import { shader, vertex } from "../rendering/shaders.js"
 import type { createTraveler } from "../characters/traveler.js"
 import { bladeTip } from "../characters/weapons.js"
@@ -15,51 +15,78 @@ import { heavyStrike } from "../animation/heavy-motion.js"
 import { createRanged, timed } from "./ranged.js"
 import { createHeavy } from "./heavy.js"
 import { beaconEffects } from "./beacon.js"
-import { movementWave, runeMarks } from "./runes.js"
+import { runeMarks } from "./runes.js"
+import { chips, flame, glint, pixelLight, storm, stroke, sun, surf, tide, wave, type Paint } from "./strokes.js"
 import { createShards } from "./shards.js"
 
 type Actor = ReturnType<typeof createTraveler>
 type Impact = Extract<Effect, { kind: "impact" }>
 type Attack = Extract<Effect, { kind: Strike }>
-const white = 0xfffce0,
-  aqua = 0x32eaff,
+const aqua = 0x32eaff,
   gold = 0xffb437,
   jade = 0x46ffbf
-const cuts = [0x44ddff, 0x47ffca, 0xffbb46, 0x8bdfff]
+const cuts = [surf, tide, sun, storm]
+
+function strikePaint(attack: Attack) {
+  if (attack.rate || attack.kind === "punch") return flame
+  if (attack.kind === "spin") return sun
+  if (attack.kind === "dash") return surf
+  if (attack.kind === "airDash") return storm
+  return heavyStrike(attack.kind) ? tide : cuts[attack.variant] ?? surf
+}
 
 function strikeDuration(attack: Attack) {
   return strikeTiming(attack.kind, attack.variant).seconds / (attack.rate ?? 1)
+}
+
+// Keep two broken crests in the continuous trail's vertex buffer. Orient
+// them from the live blade so changes in spin speed cannot leave them behind.
+function whirlCrests(g: Geometry, ink: Paint) {
+  const offset = g.positions.length
+  for (const side of [-1, 1]) {
+    const point = (a: number, r: number, y: number): XYZ =>
+      [side * r * Math.sin(a), y, side * r * Math.cos(a)]
+    for (let band = 0; band < 2; band++) {
+      for (let i = 0; i <= 16; i++) {
+        const t = i / 16
+        const a = 0.03 + t * TAU * (band ? 0.28 : 0.413) + band * 0.53
+        const r = 1 + 0.065 * band - 0.22 * t * t
+        const w = Math.sin(t * Math.PI) * (band ? 0.042 : 0.123)
+        const lift = 0.16 + 0.21 * band - t * 0.55
+        stroke(g, i, ink.thread, point(a, r, lift), point(a, -w, w * 1.9))
+      }
+    }
+    glint(g, point(0.56, 1.034, 0.225), 0.081, ink)
+    for (const a of [0.31, 0.94, 1.68]) chips(g, point(a, 1.048, 0.3 - 0.16 * a), 0.019, ink, side)
+  }
+  const local = g.positions.slice(offset)
+  return (positions: Float32Array, center: Vector3, tip: Vector3) => {
+    const dx = tip.x - center.x
+    const dz = tip.z - center.z
+    const height = Math.max(center.y + 0.42, tip.y - 0.14)
+    for (let i = 0; i < local.length; i += 3) {
+      const x = local[i], z = local[i + 2]
+      positions[offset + i] = center.x + x * dz + z * dx
+      positions[offset + i + 1] = height + local[i + 1]
+      positions[offset + i + 2] = center.z + z * dz - x * dx
+    }
+  }
 }
 
 // A swept ribbon samples actual weapon transforms. Keep the leading edge sharp
 // and collapse old samples to the tip to give each swing a tapered tail.
 function ribbon(material: Material, actor: Actor, attack: Attack, start: number) {
   const fist = attack.kind === "punch"
-  const dash = attack.kind === "dash" || attack.kind === "airDash"
   const heavy = heavyStrike(attack.kind)
   const whirl = attack.kind === "whirl"
   const source = fist ? actor.hands[attack.variant % 2] : heavy ? actor.greatsword : actor.blade
   const mesh = new Mesh(attack.kind + " arc", material.getScene())
   const g = new Geometry()
   const rows = 20
-  const accent = heavy
-    ? jade
-    : attack.kind === "spin"
-      ? gold
-      : dash
-        ? aqua
-        : fist
-          ? 0xff8446
-          : cuts[attack.variant]
-  for (let i = 0; i < rows; i++) {
-    const k = g.point(0, 0, 0, accent, 0, 1, 0, -0.61)
-    g.point(0, 0, 0, white, 0, 1, 0, -0.97)
-    g.point(0, 0, 0, accent, 0, 1, 0, -0.015)
-    if (i) {
-      g.quad(k - 3, k - 2, k + 1, k)
-      g.quad(k - 2, k - 1, k + 2, k + 1)
-    }
-  }
+  const ink = strikePaint(attack)
+  const profile = ink.blade
+  for (let i = 0; i < rows; i++) stroke(g, i, profile, [0, 0, 0], [0, 0, 0])
+  const crests = whirl ? whirlCrests(g, ink) : undefined
   const data = new VertexData()
   const positions = new Float32Array(g.positions)
   data.positions = positions
@@ -107,13 +134,14 @@ function ribbon(material: Material, actor: Actor, attack: Attack, start: number)
     for (let i = 0; i < rows; i++) {
       const { tip, inside, time: birth } = samples[Math.min(i, samples.length - 1)]
       const w = Math.max(0, 1 - (time - birth) / life)
-      tip.toArray(positions, i * 9)
-      Vector3.LerpToRef(tip, inside, 0.29 * w, edge)
-      edge.toArray(positions, i * 9 + 3)
-      Vector3.LerpToRef(tip, inside, w, edge)
-      if (attack.kind === "spin" || whirl) edge.y += w * 0.285
-      edge.toArray(positions, i * 9 + 6)
+      for (let j = 0; j < profile.length; j++) {
+        const fraction = profile[j][0] * w
+        Vector3.LerpToRef(tip, inside, fraction, edge)
+        if (attack.kind === "spin" || whirl) edge.y -= fraction * (whirl ? 0.53 : 0.32)
+        edge.toArray(positions, (i * profile.length + j) * 3)
+      }
     }
+    crests?.(positions, actor.root.position, samples[0].tip)
     mesh.updateVerticesData("position", positions)
     return true
   }
@@ -127,26 +155,19 @@ function slipstream(material: Material, actor: Actor, air: boolean) {
   for (let i = 0; i < (air ? 16 : 12); i++) {
     const a = i * 2.4
     const len = (air ? 6.9 : 5.2) * (0.68 + 0.32 * Math.sin(i * 3.51))
-    const radius = 0.26 + 0.057 * i
-    for (let j = 0; j <= 12; j++) {
-      const t = j / 12
-      const b = a + (air ? 2.1 : 0.24) * t
-      const r = radius * (0.63 + 0.53 * t)
-      const width = (i % 3 === 0 ? 0.136 : 0.091) * Math.sin(t * Math.PI)
+    const radius = 0.4 + 0.043 * i
+    const ink = i % 4 === 0 ? sun : air ? storm : surf
+    for (let j = 0; j <= 16; j++) {
+      const t = j / 16
+      const b = a + (air ? 2.65 : 0.39) * t
+      const x = Math.cos(b), y = Math.sin(b)
+      const r = radius * (0.69 + 0.57 * t)
+      const w = (i % 3 === 0 ? 0.19 : 0.095) * Math.sin(t * Math.PI)
       const z = 0.828 - len * t - 0.17 * (i % 4)
-      const k = g.point(Math.cos(b) * r, Math.sin(b) * r, z, white, 0, 1, 0, -0.86)
-      g.point(
-        Math.cos(b) * (r + width),
-        Math.sin(b) * (r + width),
-        z,
-        i % 3 === 0 ? gold : aqua,
-        0,
-        1,
-        0,
-        -0.29,
-      )
-      if (j) g.quad(k - 2, k - 1, k + 1, k)
+      stroke(g, j, i % 3 === 0 ? ink.blade : ink.thread, [x * r, y * r, z], [x * w, y * w, -w])
     }
+    if (i % 3 === 1) glint(g, [Math.cos(a) * radius, Math.sin(a) * radius, -len * 0.49], 0.094, ink)
+    if (i % 2) chips(g, [Math.cos(a) * radius, Math.sin(a) * radius, -len * 0.68], 0.047, ink, i % 3 ? 1 : -1)
   }
   const mesh = g.mesh("slipstream", material, actor.root)
   mesh.position.set(0, air ? 0.93 : 1.02, 0)
@@ -170,18 +191,16 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
         alpha=normal.x*(1.-smoothstep(normal.z,1.,t));
       } else if(color.a>0.){
         float t=clamp((time-color.a)/.43,0.,1.);
-        p=p*(1.-t*t)+normal*t*(2.-t);
-        p.y-=.36*t*t;
-        alpha*=1.-smoothstep(.22,.98,t);
+        float lift=t*(2.-t);
+        p.xy*=mix(normal.y,1.,lift);
+        p.z=p.z*(1.-t*t)+normal.z*lift;
+        alpha=normal.x*(1.-smoothstep(.22,.98,t));
       }
       vColor=vec4(color.rgb,alpha);
       gl_Position=viewProjection*world*vec4(p,1.);
     }
   `,
-    `precision highp float;
-    varying vec4 vColor;
-    void main(){gl_FragColor=vColor;}
-  `,
+    pixelLight,
   )
   glow.alpha = 0.99
   const ranged = createRanged(material, glow, impact)
@@ -264,7 +283,7 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     const spin = event.kind === "spin"
     const cleave = event.kind === "cleave"
     const g = new Geometry()
-    const tint = event.rate ? 0xff6842 : cleave ? jade : spin ? gold : cuts[event.variant]
+    const ink = strikePaint(event)
     const tilt = cleave
       ? event.variant % 2
         ? -0.124
@@ -272,26 +291,45 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
       : spin
         ? 0.098
         : [0.365, -0.141, 1.465, -0.539][event.variant]
-    const row = (a: number, r: number, color: number, opacity: number) => {
+    const radius = spin ? 2.56 : cleave ? 2.836 : 2.173
+    const span = spin ? 1.97 : 2.535
+    const depth = spin ? 0.73 : cleave ? 0.79 : 0.56
+    const point = (a: number, r: number, lift = 0): XYZ => {
       const x = Math.sin(a) * r
-      return g.point(x * Math.cos(tilt), x * Math.sin(tilt), Math.cos(a) * r, color, 0, 1, 0, -opacity)
+      return [x * Math.cos(tilt), x * Math.sin(tilt) + lift, Math.cos(a) * r]
     }
-    for (let j = 0; j < (spin ? 3 : 2); j++) {
-      const outer = j === 1 && !spin
-      const span = spin ? 1.859 : outer ? 1.93 : 2.535
-      const start = spin ? j * 2.094 : -span / 2 + (outer ? 0.217 : 0)
-      for (let i = 0; i <= 32; i++) {
-        const t = i / 32
-        const a = start + span * t
-        const w = Math.sin(t * Math.PI) * (outer ? 0.086 : cleave ? 0.674 : 0.381)
-        const r = (spin ? 2.56 : outer ? 2.373 : 2.173) + (cleave ? 0.663 : 0)
-        const k = row(a, r, tint, 0.72)
-        row(a, r - w * 0.27, white, 0.98)
-        row(a, r - w, tint, 0.028)
-        if (i) {
-          g.quad(k - 3, k - 2, k + 1, k)
-          g.quad(k - 2, k - 1, k + 2, k + 1)
+    // Split the orbit into scythes with a leading star, an echo outside
+    // the blade and short hooked streaks breaking away from the inner rim.
+    for (let sector = 0; sector < (spin ? 3 : 1); sector++) {
+      const start = spin ? sector * (2 * Math.PI / 3) : -span / 2
+      const arc = (t: number) => start + span * (event.variant % 2 ? 1 - t : t)
+      const rise = (t: number) => (spin ? 0.37 : 0.12) * (t - 0.5)
+      for (let band = 0; band < 2; band++) {
+        for (let i = 0; i <= 36; i++) {
+          const t = i / 36
+          const a = arc(band ? 0.14 + 0.81 * t : t)
+          const w = Math.sin(t * Math.PI) * (band ? 0.129 : depth) * (1.34 - t * 0.68)
+          const r = radius + (band ? 0.21 : 0) - depth * 0.46 * (1 - t) ** 3
+          stroke(g, i, band ? ink.thread : ink.blade,
+            point(a, r, rise(t) + band * 0.08), point(a, -w, -w * 0.21))
         }
+      }
+      for (let j = 0; j < 5; j++) {
+        const end = 0.31 + j * 0.149
+        for (let i = 0; i <= 10; i++) {
+          const t = i / 10
+          const a = arc(end - t * (0.133 + (j % 3) * 0.028))
+          const w = depth * Math.sin(t * Math.PI) * 0.39
+          const r = radius - depth * (0.22 + (j % 2 ? 0.81 : 1.21) * Math.sin(t * 2.05))
+          stroke(g, i, ink.thread, point(a, r, rise(end) - 0.25 * t), point(a, -w, w * 0.46))
+        }
+        if (j !== 2) glint(g, point(arc(end), radius + 0.12, rise(end)), j === 4 ? 0.165 : 0.062, ink)
+      }
+      for (let j = 0; j < 9; j++) {
+        const t = 0.11 + j * 0.102
+        const r = radius + 0.121 + 0.097 * Math.cos(j * 7.79)
+        const h = rise(t) + 0.105 * Math.sin(j * 4.3)
+        chips(g, point(arc(t), r, h), 0.028 + 0.013 * (j % 3), ink, j % 2 ? 1 : -1)
       }
     }
     const life = (spin || cleave ? 0.377 : 0.227) / (event.rate ?? 1)
@@ -309,27 +347,9 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
   // still visible when the shoulder hides the fist or blade.
   function shock(at: Vector3, event: Attack, actor: Actor, start: number) {
     const dash = event.kind === "dash" || event.kind === "airDash"
-    const g = new Geometry()
-    const radius = dash ? 1.42 : 0.635
-    for (let arc = 0; arc < 3; arc++) {
-      const a0 = (arc * Math.PI * 2) / 3 + event.variant * 0.64
-      for (let i = 0; i <= 9; i++) {
-        const angle = a0 + i * 0.18
-        const x = Math.cos(angle),
-          y = Math.sin(angle)
-        const w = Math.sin((Math.PI * i) / 9)
-        const point = (r: number, z: number, tint: number) =>
-          g.point(x * r, y * r, z, tint, x * radius, y * radius, dash ? -0.56 : 0.46, start)
-        const k = point(dash ? 0.17 : 0.045, 0, white)
-        point((dash ? 0.17 : 0.045) + 0.048 * w, dash ? -0.065 * w : 0, white)
-        point((dash ? 0.17 : 0.045) + 0.133 * w, dash ? -0.32 * w : -0.09 * w, dash ? aqua : gold)
-        if (i) {
-          g.quad(k - 3, k - 2, k + 1, k)
-          g.quad(k - 2, k - 1, k + 2, k + 1)
-        }
-      }
-    }
+    const g = wave(strikePaint(event), start, dash ? 1.42 : 0.635, dash ? -0.56 : 0.46, 3)
     const mesh = g.mesh("pressure wave", glow, dash ? actor.root : undefined)
+    mesh.rotation.z = event.variant * 0.64
     if (dash) mesh.position.set(0.09, event.kind === "airDash" ? 0.96 : 1.07, 1.86)
     else {
       mesh.position.copyFrom(at)
@@ -345,12 +365,13 @@ export function createEffects(material: Material, splash?: (at: Impact["at"]) =>
     if (event.kind === "burst") {
       actor?.burst(event.style, start)
       const jump = event.style === "jump"
-      const wave = movementWave(jump, start).mesh(jump ? "updraft" : "breakthrough", glow)
-      wave.position.set(event.at.x, event.at.y + (jump ? 0 : 0.89), event.at.z)
-      wave.rotation.set(jump ? Math.PI / 2 : 0, event.yaw, 0)
-      wave.alwaysSelectAsActiveMesh = true
-      fading.set(wave, start + 0.43)
-      burst(wave.position, jump ? aqua : 0xff653f, 1.14, 19)
+      const crest = jump ? wave(surf, start, 1.36, 0.12, 6) : wave(flame, start, 1.65, -0.53, 5)
+      const mesh = crest.mesh(jump ? "updraft" : "breakthrough", glow)
+      mesh.position.set(event.at.x, event.at.y + (jump ? 0 : 0.89), event.at.z)
+      mesh.rotation.set(jump ? Math.PI / 2 : 0, event.yaw, 0)
+      mesh.alwaysSelectAsActiveMesh = true
+      fading.set(mesh, start + 0.43)
+      burst(mesh.position, jump ? aqua : 0xff653f, 1.14, 19)
     } else if (event.kind === "throw") actor?.throwBomb(event.charged, start)
     else if (event.kind === "bomb") heavy.launch(event, actor, start)
     else if (event.kind === "fuse") heavy.fuse(event)

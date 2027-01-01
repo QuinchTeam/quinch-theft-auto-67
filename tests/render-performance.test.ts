@@ -99,6 +99,43 @@ test("consecutive lightning casts preserve independent birth times and retire se
   assert.deepEqual(births(), [])
 })
 
+test("a volley shares like trails and releases their buffers after the last shot", (t) => {
+  const { scene, material } = setup(t)
+  const fx = createEffects(material)
+  const arrow = { kind: "arrow", charged: true, origin: eye, owner: "a", velocity: { x: 0, y: 0, z: 52 } } as const
+  fx.play({ ...arrow, id: "a" }, undefined, 1)
+  fx.play({ ...arrow, id: "b" }, undefined, 1.05)
+  fx.play({ ...arrow, id: "c", blue: true }, undefined, 1.05)
+  fx.update(1.08)
+  const [first, second, frost] = scene.meshes.filter((m) => m.name === "arrow trail") as Mesh[]
+  const buffers = first.geometry!
+  assert.equal(second.geometry, buffers)
+  assert.notEqual(frost.geometry, buffers)
+  assert.notEqual(first.scaling.z, second.scaling.z)
+  fx.play({ kind: "impact", id: "a", hit: true, at: eye, age: 0.1 }, undefined, 1.1)
+  fx.update(1.12)
+  assert.ok(first.isDisposed() && !buffers.isDisposed())
+  fx.update(4)
+  assert.ok(buffers.isDisposed())
+  assert.equal(scene.meshes.length, 0)
+})
+
+test("decorative beam strokes stay between the muzzle and the hit, including at point blank", (t) => {
+  const { scene, material } = setup(t)
+  const fx = createEffects(material)
+  for (const style of [undefined, "sniper", "storm", "lightning", "sky"] as const) {
+    for (const z of [0, 10, 150]) {
+      const end = { ...eye, z }
+      fx.play({ kind: "beam", id: String(z), owner: "a", origin: eye, style, end }, undefined, 1)
+      const beam = scene.meshes.at(-1)!
+      const vertices = beam.getVerticesData("position")!
+      assert.ok(vertices.every((v, i) => Number.isFinite(v) && (i % 3 !== 2 || (v >= 0 && v <= 1))))
+    }
+  }
+  fx.update(2)
+  assert.equal(scene.meshes.length, 0)
+})
+
 test("culling a traveler immediately retires a continuous strike and its pending accent", (t) => {
   const { scene, material } = setup(t)
   const actor = createTraveler(material, false)

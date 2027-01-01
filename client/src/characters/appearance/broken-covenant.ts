@@ -1,15 +1,15 @@
 import { mix } from "../../animation/motion.js"
 import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
 import { armLength, legLength } from "../rig.js"
-import { seam } from "./embroidery.js"
+import { creaseFold, seam } from "./embroidery.js"
 import { skin } from "./face.js"
 
-const wool = 0x1b1a21
-const damask = 0x303039
-const shadow = 0x0e0e14
-const satin = 0x27272f
-const gold = 0xe6ac5c
-const braid = 0xffdb8b
+const wool = 0x242138
+const damask = 0x6b6078
+const shadow = 0x0d0b18
+const satin = 0x403953
+const gold = 0xffb83f
+const braid = 0xffdb81
 const bronze = 0x885426
 const silver = 0xdddce2
 
@@ -112,7 +112,7 @@ function star(g: Geometry, [x, y, z]: XYZ, radius: number, rays: number) {
 function sash(g: Geometry) {
   // The band dips to a small gathering on the left. Alternating ridges
   // across its width give the black satin a different finish from the wool.
-  const shades = [shadow, 0x36353d, satin, 0x1e1e26, 0x393941, shadow]
+  const shades = [shadow, 0x48405a, satin, 0x1e192f, 0x746182, shadow]
   for (let i = 0; i <= 40; i++) {
     const a = (TAU * i) / 40
     const pinch = Math.max(0, Math.cos(a + 0.48)) ** 10
@@ -130,11 +130,11 @@ function sash(g: Geometry) {
   for (const [h, angle] of [[0.101, -0.18], [0.09, -0.77]])
     star(g, surface(h, angle, 0.022), 0.012, 5)
   g.oval(knot, [0.029, 0.023, 0.015], shadow, 10)
-  star(g, [x, y, z + 0.014], 0.026, 9)
-  g.oval([x, y, z + 0.021], [0.008, 0.008, 0.005], silver, 8)
+  star(g, [x, y, z + 0.02], 0.042, 5)
+  g.oval([x, y, z + 0.026], [0.009, 0.009, 0.005], 0xffec9b, 8)
 }
 
-function jacket(detailed: boolean) {
+function jacket() {
   const g = new Geometry()
   g.loft(tunic, wool, 32)
   g.loft([tunic[0], [-0.052, 0.199, 0.118]], shadow, 32)
@@ -151,22 +151,22 @@ function jacket(detailed: boolean) {
     seam(g, front, 0.0034, s > 0 ? shadow : damask)
     seam(g, dart, 0.0028, shadow)
     seam(g, back, 0.003, damask)
-    if (detailed) {
-      const vine: XYZ[] = []
-      for (let j = 0; j < 9; j++) {
-        const y = 0.197 + j * 0.038
-        const a = s * (0.224 + 0.042 * Math.sin(j * 1.9))
-        vine.push(surface(y, a, 0.004), surface(y + 0.019, a - s * 0.026, 0.004))
-        leaf(g, surface(y, a, 0.004), surface(y + 0.028, a + s * 0.072, 0.004), 0.0065, damask)
-        leaf(g, surface(y, a, 0.004), surface(y + 0.02, a - s * 0.061, 0.004), 0.005, shadow)
-      }
-      seam(g, vine, 0.0021, 0x28262e)
+    // Space the leaf pairs far enough apart to read on another player's coat.
+    const vine: XYZ[] = []
+    for (let j = 0; j < 7; j++) {
+      const y = 0.201 + j * 0.05
+      const a = s * (0.291 + 0.012 * Math.sin(j * 1.9))
+      const base = surface(y, a, 0.006)
+      vine.push(base, surface(y + 0.024, a, 0.006))
+      leaf(g, base, surface(y + 0.036, a + s * 0.103, 0.006), 0.01, 0x83738d)
+      leaf(g, base, surface(y + 0.028, a - s * 0.087, 0.006), 0.008, damask)
     }
+    seam(g, vine, 0.0035, damask)
   }
   for (const y of [0.004, 0.212, 0.295, 0.378, 0.461, 0.544]) {
     const [, , z] = surface(y, 0, 0.004)
-    g.oval([0, y, z], [0.011, 0.011, 0.006], shadow, 8)
-    g.oval([0, y, z + 0.004], [0.0075, 0.0075, 0.004], 0x66636a, 6)
+    g.oval([0, y, z], [0.015, 0.015, 0.006], shadow, 8)
+    g.oval([0, y, z + 0.004], [0.011, 0.011, 0.005], 0xbfb5c0, 8)
     g.tube([-0.004, y + 0.004, z + 0.008], [0.001, y + 0.005, z + 0.008], 0.002, 0.0013, silver, 4)
   }
   sash(g)
@@ -228,18 +228,18 @@ function epaulette(g: Geometry, s: number) {
   // the cloth beneath them as the arm lifts to adjust the glasses.
   const cord: XYZ[] = []
   const threads = [0xffd888, 0xcd8e42, 0xe3ac63, 0xad7136, 0xeeb76a]
-  for (let j = 0; j <= 26; j++) {
-    const a = -0.76 + 2.24 * (j / 26)
+  for (let j = 0; j <= 16; j++) {
+    const a = -0.76 + 2.24 * (j / 16)
     const dx = s * Math.cos(a)
     const dz = Math.sin(a)
     const y = 0.028 - 0.018 * Math.cos(2.2 * (a - 0.51))
-    const end = -0.118 + 0.009 * Math.sin(j * 0.88) + 0.023 * Math.abs(a - 0.3)
+    const end = -0.136 + 0.009 * Math.sin(j * 0.88) + 0.023 * Math.abs(a - 0.3)
     const start: XYZ = [dx * 0.099 - s * 0.009, y, dz * 0.107]
     const mid: XYZ = [dx * 0.105, -0.024 + 0.01 * Math.sin(j * 1.17), dz * 0.114]
     const tip: XYZ = [dx * 0.104, end, dz * 0.112 - 0.006]
     cord.push(start)
-    g.tube(start, mid, 0.0052, 0.005, threads[j % 5], 4)
-    g.tube(mid, tip, 0.005, 0.0026, threads[j % 5], 4)
+    g.tube(start, mid, 0.0066, 0.006, threads[j % 5], 5)
+    g.tube(mid, tip, 0.006, 0.0058, threads[j % 5], 5)
   }
   seam(g, cord, 0.006, braid)
 }
@@ -273,6 +273,9 @@ function sleeve(s: number) {
     16,
   )
   epaulette(sleeve, s)
+  creaseFold(sleeve, s, [-0.261, 0.084, 0.083], -0.43, 1.94, 0.055, satin, shadow)
+  creaseFold(sleeve, s, [-0.413, 0.078, 0.079], -0.6, 1.54, -0.052, satin, shadow)
+  creaseFold(sleeve, s, [-0.574, 0.069, 0.072], -0.62, 1.8, 0.046, satin, shadow)
   const fore = new Geometry()
   fore.loft(
     [
@@ -314,7 +317,7 @@ function coatTail(g: Geometry, s: number) {
         s * x,
         y + drop * drop * (fold * 0.009 - t * 0.032),
         z,
-        hem ? satin : fold < -0.56 ? 0x0b0b10 : 0x15141b,
+        hem ? satin : fold < -0.56 ? 0x0b0b15 : fold > 0.61 ? 0x443854 : 0x211d32,
         s * Math.sin(turn),
         0.07,
         Math.cos(turn),
@@ -404,7 +407,7 @@ function dressShoe() {
 
 function trousers(s: number) {
   const pants = new Geometry()
-  const cloth = 0x212029
+  const cloth = 0x29253c
   const n = 20
   pants.loft(
     [
@@ -437,6 +440,8 @@ function trousers(s: number) {
     pants.quad(base - n + j, base - n + next, base + next, base + j)
   }
   coatTail(pants, s)
+  creaseFold(pants, s, [-0.767, 0.119, 0.125], -0.95, 0.8, -0.089, satin, shadow)
+  creaseFold(pants, s, [-0.85, 0.12, 0.13], -0.86, 0.86, 0.047, satin, shadow)
   if (s < 0) sashEnds(pants)
   pants.oval([s * 0.032, -0.086, 0.152], [0.009, 0.009, 0.005], silver, 7)
   const shin = new Geometry()

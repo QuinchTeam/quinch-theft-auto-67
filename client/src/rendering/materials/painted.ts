@@ -4,6 +4,7 @@ import type { Scene } from "@babylonjs/core/scene.js"
 import { common, shader, vertex } from "../shaders.js"
 import { surface } from "../lighting.js"
 import { bindHitFlash, hitTint } from "../hit-flash.js"
+import { bindInk } from "../character-ink.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../pixels.js"
 
 const objectVertex =
@@ -41,12 +42,13 @@ const clearSight = `
   }
 `
 
-export function painted(scene: Scene, kind: "character" | "stone", local = false) {
-  const landscape = kind !== "character"
+export function painted(scene: Scene, kind: "character" | "portrait" | "stone", local = false) {
+  const landscape = kind === "stone"
   const fragment =
     common +
     surface +
     (landscape ? pixelProjection : hitTint) +
+    (landscape ? "" : "uniform float inkPart;\n") +
     (local ? clearSight : "") +
     `
   varying vec3 vRest;
@@ -71,16 +73,34 @@ export function painted(scene: Scene, kind: "character" | "stone", local = false
       + 0.21 * smoothstep(0.66, 0.75, diffuse);
     vec3 col = vColor.rgb;
     ${
-      kind === "character"
+      !landscape
         ? `
       float key = mix(band, smoothstep(-.86, .95, diffuse), .34);
-      col *= mix(vec3(.51,.55,.71), vec3(1.17,1.09,.98), key);
-      col += vec3(.036,.048,.063) * (1.+n.y) * .5;
-      col += mix(vec3(.05,.08,.115), vec3(.35,.24,.13), max(0., diffuse)) * rim;
+      if (inkPart > .5) {
+        // Reserve the deepest cool shade for folds. Lit skin stays peach
+        // while the shadow planes pick up violet instead of neutral grey.
+        float light = diffuse + .14 * n.y;
+        float warm = smoothstep(.07,.15,col.r-col.g) * smoothstep(.64,.81,col.r);
+        float dark = 1. - smoothstep(.27,.62,max(col.r,max(col.g,col.b)));
+        vec3 shadow = mix(vec3(.43,.39,.60),vec3(.73,.44,.48),warm);
+        vec3 halfTone = mix(vec3(.71,.66,.82),vec3(.97,.72,.71),warm);
+        vec3 tint = mix(shadow, halfTone, step(-.34,light));
+        tint = mix(tint, vec3(1.04,.98,1.), step(.03,light));
+        tint = mix(tint, vec3(1.15,1.10,1.07), step(.68,light));
+        col = col * tint + vec3(.012,.009,.034) * step(light,.03);
+        col += dark * vec3(.065,.054,.081) * step(.54,light);
+        col += vec3(.16,.15,.20) * step(.28,rim) * step(.06,light);
+        col *= 1. - .25 * step(.46,rim) * step(light,.06);
+        col = floor(col * 48. + .5) / 48.;
+      } else {
+        col *= mix(vec3(.51,.55,.71), vec3(1.17,1.09,.98), key);
+        col += vec3(.036,.048,.063) * (1.+n.y) * .5;
+        col += mix(vec3(.05,.08,.115), vec3(.35,.24,.13), max(0., diffuse)) * rim;
+      }
       // A sliver of cool rim light keeps a dark outfit readable at night.
       col *= mix(vec3(1.),ambientTint(),.76);
       col += vec3(.079,.119,.19)*rim*cycle.z;
-      col += lamplight(vPosition)*(vColor.rgb+.04)*.76;
+      ${kind === "portrait" ? "" : "col += lamplight(vPosition)*(vColor.rgb+.04)*.76;"}
       col += firelight(vPosition) * (.25+.16*cycle.z);
       col = mix(col,max(col,vColor.rgb),clamp(-vColor.a,0.,1.)*cycle.z);
       col = tintHit(col, rim);
@@ -90,11 +110,14 @@ export function painted(scene: Scene, kind: "character" | "stone", local = false
       col += firelight(vPosition) * 0.55;
     `
     }
-    gl_FragColor = vec4(mist(col, vPosition), ${local ? "opacity()" : "1."});
+    gl_FragColor = vec4(mist(col, vPosition), ${local ? "opacity()" : kind === "portrait" ? "inkPart > 1.5 ? .5 : 1." : "1."});
   }
   `
   const material = shader(scene, kind, objectVertex, fragment)
   if (landscape) material.setTexture("paint", pixelGrain(scene))
-  else bindHitFlash(material)
+  else {
+    bindHitFlash(material)
+    bindInk(material)
+  }
   return material
 }

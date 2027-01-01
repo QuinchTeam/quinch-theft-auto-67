@@ -2,19 +2,19 @@ import type { Material } from "@babylonjs/core/Materials/material.js"
 import { armLength, legLength, type TravelerRig } from "../rig.js"
 import { skin } from "./face.js"
 import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
-import { seam } from "./embroidery.js"
+import { creaseFold, seam } from "./embroidery.js"
 import { Spring } from "../../animation/motion.js"
 
-const shell = 0x6787b7,
-  shoulder = 0x6283b2,
-  piping = 0x85a2c9
+const shell = 0x6086cb,
+  shoulder = 0x5478ba,
+  piping = 0x97b8f5
 const rib = 0x12131b,
   shirt = 0x17171d,
-  zipper = 0xc6cdd5,
+  zipper = 0xeff0fc,
   rubber = 0x15161a
-const canvas = 0x25282a,
-  pocket = 0x30323b,
-  crease = 0x1c1d25
+const canvas = 0x282838,
+  pocket = 0x39384a,
+  crease = 0x121322
 const leather = 0x17181f,
   polish = 0x383940
 
@@ -55,24 +55,24 @@ function jacket(g: Geometry, detailed: boolean) {
         }
       }
     }
-    seam(g, teeth, 0.0065, 0x172028)
+    seam(g, teeth, 0.008, 0x101427)
     seam(
       g,
       teeth.map(([x, y, z]) => [x - 0.004 * s, y, z + 0.003]),
-      0.0025,
-      0x738195,
+      detailed ? 0.0035 : 0.0045,
+      detailed ? 0xa2adc6 : 0xd5d9e2,
     )
     if (detailed) {
       for (let j = 1; j < teeth.length; j++) {
         const [x0, y0, z0] = teeth[j - 1],
           [x1, y1, z1] = teeth[j]
-        const count = Math.round((y1 - y0) / 0.01)
+        const count = Math.round((y1 - y0) / 0.014)
         for (let k = 0; k < count; k++) {
           const t = (k + 0.5) / count
           const x = x0 + (x1 - x0) * t,
             y = y0 + (y1 - y0) * t,
             z = z0 + (z1 - z0) * t + 0.005
-          g.tube([x, y, z], [x - 0.008 * s, y, z], 0.0025, 0.002, zipper, 4)
+          g.tube([x, y, z], [x - 0.009 * s, y, z], 0.0032, 0.0027, zipper, 4)
         }
       }
     }
@@ -282,8 +282,8 @@ export function bomber(detailed: boolean) {
     seam(
       g,
       [
-        [0, 0.355, 0.151],
-        [s * 0.032, 0.44, 0.146],
+        [0, 0.355, 0.155],
+        [s * 0.032, 0.44, 0.149],
         [s * 0.058, 0.526, 0.122],
         [s * 0.063, 0.569, 0.08],
         [s * 0.068, 0.586, 0.049],
@@ -291,12 +291,12 @@ export function bomber(detailed: boolean) {
         [s * 0.051, 0.587, -0.056],
         [0, 0.585, -0.076],
       ],
-      0.0026,
+      0.004,
       zipper,
     )
   }
-  g.tube([0, 0.363, 0.154], [0, 0.304, 0.155], 0.005, 0.004, 0xe5e8ec, 7)
-  g.tube([-0.018, 0.344, 0.155], [0.018, 0.344, 0.155], 0.004, 0.004, 0xffffff, 7)
+  g.tube([0, 0.37, 0.158], [0, 0.292, 0.16], 0.006, 0.006, 0xf8f1e6, 8)
+  g.tube([-0.024, 0.344, 0.16], [0.024, 0.344, 0.16], 0.0055, 0.0055, 0xffffff, 8)
   g.loft(
     [
       [0.016, 0.22, 0.16],
@@ -308,7 +308,7 @@ export function bomber(detailed: boolean) {
   const buckle: XYZ[] = []
   for (let i = 0; i <= 18; i++)
     buckle.push([0.052 * Math.sin((TAU * i) / 18), 0.041 + 0.021 * Math.cos((TAU * i) / 18), 0.163])
-  seam(g, buckle, 0.005, zipper)
+  seam(g, buckle, 0.007, zipper)
   g.tube([-0.039, 0.044, 0.163], [0.038, 0.044, 0.163], 0.003, 0.004, zipper)
   jacket(g, detailed)
   yoke(g)
@@ -376,6 +376,10 @@ export function denimSleeve(s: number) {
     shoulder,
     16,
   )
+  creaseFold(sleeve, s, [-0.27, 0.081, 0.084], -0.1, 1.8, 0.05, 0x658acb, 0x354881)
+  creaseFold(sleeve, s, [-0.405, 0.077, 0.077], -0.8, 1.32, -0.053, 0x7f9ddd, 0x304279)
+  creaseFold(sleeve, s, [-0.523, 0.072, 0.072], 0.1, 2.3, 0.032, 0x7599d5, 0x394e89)
+  creaseFold(sleeve, s, [-0.558, 0.068, 0.069], -1.1, 0.74, -0.027, 0x7093cd, 0x334379)
   const fore = new Geometry()
   fore.loft(
     [
@@ -465,6 +469,13 @@ export function cargos(s: number) {
     if (j) leg.quad(base + n + ((n + s * (j - 1)) % n), base + n + ((n + s * j) % n), k, k - 1)
   }
   leg.tube([s * 0.093, -0.106, 0.01], [s * 0.082, -0.401, 0.01], 0.006, 0.005, crease)
+  for (const [y, rx, rz, start, end, slope] of [
+    [-0.368, 0.104, 0.111, -1.1, 0.78, 0.052],
+    [-0.523, 0.101, 0.109, -0.48, 1.5, -0.049],
+    [-0.765, 0.105, 0.111, 0.12, 2.4, 0.066],
+    [-0.812, 0.107, 0.111, -0.92, 0.84, -0.048],
+    [-0.851, 0.108, 0.111, -0.43, 1.51, 0.046],
+  ]) creaseFold(leg, s, [y, rx, rz], start, end, slope, 0x444152, crease)
   // Stitched patch pockets across the seat, above the side cargo flaps.
   const welt: XYZ[] = [
     [-s * 0.061, -0.043, -0.134],
@@ -527,8 +538,8 @@ export function cargos(s: number) {
       for (let k = 0; k <= 30; k++) {
         const t = k / 30
         const a = 0.05 + 1.94 * t
-        const point: XYZ = [0.131 * Math.sin(a), 0.026 - drop * Math.sin(Math.PI * t), 0.143 * Math.cos(a)]
-        if (last) leg.tube(last, point, 0.0038, 0.0035, k % 2 ? zipper : 0x6c7781, 5)
+        const point: XYZ = [0.146 * Math.sin(a), 0.026 - drop * Math.sin(Math.PI * t), 0.154 * Math.cos(a)]
+        if (last) leg.tube(last, point, 0.0062, 0.0053, k % 2 ? zipper : 0x999fb3, 6)
         last = point
       }
     }

@@ -15,6 +15,7 @@ import { crystalTip, muzzle, sniperMuzzle } from "../characters/ranged.js"
 import { arrow } from "../characters/weapons.js"
 import type { createTraveler } from "../characters/traveler.js"
 import { lightning, sniperTrace } from "./runes.js"
+import { chips, flame, glint, storm, stroke, sun, surf, type Paint } from "./strokes.js"
 
 type Actor = ReturnType<typeof createTraveler>
 type Beam = Extract<Effect, { kind: "beam" }>
@@ -96,12 +97,14 @@ function arc(
 
 function corona(bow: boolean, frost: boolean) {
   const g = new Geometry()
+  const ink = frost ? surf : bow ? flame : storm
   const outer = frost ? cobalt : bow ? red : iris
   const inner = frost ? ice : bow ? amber : blue
   const size = bow ? 0.237 : 0.285
   spokes(g, 12, size * 1.3, inner, bow ? 0.42 : 0.16)
   for (let i = 0; i < 4; i++) {
     const a = (TAU * i) / 4
+    glint(g, [Math.sin(a) * size, Math.cos(a) * size, 0], 0.074, ink)
     arc(g, a, a + 1.22, size * 0.94, 0.032, outer)
     arc(g, a + 0.65, a + 1.91, size * 0.73, 0.018, inner, 0.03)
   }
@@ -137,9 +140,7 @@ function corona(bow: boolean, frost: boolean) {
 // beside the grip makes a full draw visible from behind the archer's shoulder.
 function limbFire(frost: boolean) {
   const g = new Geometry()
-  const core = frost ? ice : amber
-  const flame = frost ? blue : vermilion
-  const edge = frost ? cobalt : red
+  const ink = frost ? surf : flame
   for (const side of [-1, 1]) {
     for (let j = 0; j < 7; j++) {
       const dir = j % 2 ? 1 : -1
@@ -149,14 +150,8 @@ function limbFire(frost: boolean) {
         const span = from + t * (0.217 + 0.035 * Math.sin(7 * j))
         const z = 0.052 - 0.371 * smooth(0.276, 0.81, span) - 0.054 * t
         const x = dir * (0.016 + t * (0.043 + 0.036 * Math.sin(t * TAU + j)))
-        const width = Math.sin(t * Math.PI) * 0.054 * dir
-        const k = g.point(x, side * span, z, core, 0, 1, 0, -0.95)
-        g.point(x + width, side * span, z - 0.023, edge, 0, 1, 0, -0.61)
-        g.point(x + width * 1.68, side * span, z - 0.038, flame, 0, 1, 0, -0.03)
-        if (i) {
-          g.quad(k - 3, k - 2, k + 1, k)
-          g.quad(k - 2, k - 1, k + 2, k + 1)
-        }
+        const w = Math.sin(t * Math.PI) * 0.094
+        stroke(g, i, ink.blade, [x, side * span, z], [w * dir, 0, -0.51 * w])
       }
       const x = dir * (0.083 + 0.063 * Math.cos(j * 4))
       const y = side * (from + 0.206)
@@ -165,7 +160,7 @@ function limbFire(frost: boolean) {
         [x + 0.027 * dir, y + side * 0.067, -0.187],
         0.018,
         0,
-        j % 3 ? flame : core,
+        j % 3 ? ink.light : ink.core,
         4,
       )
     }
@@ -178,6 +173,7 @@ const round = fixedMesh("hot round", () => {
   g.tube([0, 0, -0.238], [0, 0, -0.045], 0.043, 0.05, amber, 7)
   g.tube([0, 0, -0.045], [0, 0, 0.053], 0.05, 0, white, 7)
   spokes(g, 6, 0.129, amber, 0.162)
+  glint(g, [0, 0, -0.08], 0.119, sun)
   return g
 })
 
@@ -186,6 +182,7 @@ const orb = fixedMesh("energy orb", () => {
   g.oval([0, 0, 0], [0.158, 0.158, 0.158], blue, 10, -0.83)
   g.oval([0, 0, 0], [0.129, 0.129, 0.165], ice, 9)
   spokes(g, 12, 0.365, iris, 0.13)
+  glint(g, [0, 0, 0], 0.367, storm)
   for (let i = 0; i < 3; i++) arc(g, i * 2.1, i * 2.1 + 1.83, 0.178, 0.059, iris)
   return g
 })
@@ -201,112 +198,113 @@ function flightHead(shot: Missile, material: Material, glow: Material) {
   return shot.kind === "bullet" ? round(glow) : orb(glow)
 }
 
-function trailLength(shot: Missile) {
-  if (shot.kind === "bullet") return 4.56
-  if (shot.kind === "orb") return 3.19
-  if (shot.blue) return shot.charged ? 8.47 : 4.78
-  return shot.charged ? 6.95 : 2.61
+// The same six silhouettes repeat across volleys. Simultaneous shots can
+// share immutable buffers. Length also bounds the trail at close impacts.
+function tracer(kind: Missile["kind"], length: number, ink: Paint, plume = false) {
+  return { length, mesh: fixedMesh(kind + " trail", () => streak(kind, length, ink, plume)) }
+}
+const bulletTrail = tracer("bullet", 4.56, sun)
+const orbTrail = tracer("orb", 3.19, storm)
+const arrowTrail = tracer("arrow", 2.61, sun)
+const fireTrail = tracer("arrow", 6.95, flame, true)
+const frostTrail = tracer("arrow", 4.78, surf, true)
+const frostFireTrail = tracer("arrow", 8.47, surf, true)
+
+function trailFor(shot: Missile) {
+  if (shot.kind === "bullet") return bulletTrail
+  if (shot.kind === "orb") return orbTrail
+  if (shot.blue) return shot.charged ? frostFireTrail : frostTrail
+  return shot.charged ? fireTrail : arrowTrail
 }
 
-function streak(shot: Missile) {
+function streak(kind: Missile["kind"], length: number, ink: Paint, plume: boolean) {
   const g = new Geometry()
-  const length = trailLength(shot)
-  if (shot.kind === "bullet") {
-    g.tube([0, 0, 0], [0, 0, -length], 0.037, 0.009, white, 5, -0.08, -1)
-    g.tube([0, 0, -0.146], [0, 0, -3.72], 0.091, 0.014, amber, 5, -0.035, -0.66)
-    return g
-  }
-  const orb = shot.kind === "orb"
-  const frost = !orb && shot.blue
-  const fire = !orb && (shot.charged || frost)
-  const count = fire ? 7 : orb ? 5 : 3
-  const tail = frost ? cobalt : orb ? iris : fire ? red : amber
-  const core = frost ? ice : fire ? amber : white
-  const tongue = frost ? blue : vermilion
-  g.tube(
-    [0, 0, -0.05],
-    [0, 0, -length],
-    orb ? 0.133 : fire ? 0.081 : 0.041,
-    0,
-    orb ? blue : core,
-    7,
-    -0.014,
-    -0.82,
-  )
+  const orb = kind === "orb"
+  const count = plume ? 6 : orb ? 4 : 3
+  const radius = plume ? 0.32 : orb ? 0.235 : 0.095
+  const core = plume ? 0.074 : orb ? 0.117 : 0.035
+  const turns = plume ? 4.86 : orb ? 6.27 : 0.79
+  const rows = plume || orb ? 24 : 9
+  // Disjoint flames split off the luminous spine. A serrated inner edge
+  // keeps the spiral legible in profile and creates flicker as it rolls.
   for (let j = 0; j < count; j++) {
-    const a = (j * TAU) / count
-    for (let i = 0; i <= 18; i++) {
-      const t = i / 18
-      const angle = a + t * (fire ? 4.45 : orb ? 5.89 : 0.62)
-      const r = fire
-        ? 0.035 + 0.213 * t + 0.028 * Math.sin(17 * t + j)
-        : orb
-          ? 0.112 + 0.098 * t
-          : 0.025 + 0.052 * t
-      const w = Math.sin(t * Math.PI) * (fire ? 0.139 : orb ? 0.106 : 0.033)
-      const z = -0.066 - t * length * (0.65 + (j % 3) * 0.173)
-      const x = Math.sin(angle),
-        y = Math.cos(angle)
-      const k = g.point(
-        r * x,
-        r * y,
-        z,
-        fire ? (j % 2 ? core : tongue) : orb ? blue : white,
-        0,
-        1,
-        0,
-        -0.98 * (1 - t),
-      )
-      g.point((r + w) * x, (r + w) * y, z, tail, 0, 1, 0, -0.13 * (1 - t))
-      if (i) g.quad(k - 2, k - 1, k + 1, k)
+    const span = length * (0.55 + (j % 3) * 0.216)
+    for (let i = 0; i <= rows; i++) {
+      const t = i / rows
+      const a = (j * TAU) / count + t * turns
+      const x = Math.sin(a), y = Math.cos(a)
+      const wave = Math.sin(Math.PI * t)
+      const flare = plume ? 0.15 * Math.sin(i * 1.57 + j * 2.1) : 0
+      const r = radius * (0.13 + (0.57 + flare) * wave + 0.46 * t)
+      const w = radius * wave * (plume ? 0.83 + flare : 0.63)
+      stroke(g, i, j % 2 ? ink.thread : ink.blade,
+        [r * x, r * y, -span * t], [w * x, w * y, 0], 1 - 0.87 * t * t)
+    }
+    if (plume) {
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12
+        const a = j * 2.4 + t * 2.5
+        const x = Math.sin(a), y = Math.cos(a)
+        const r = radius * t * (1.24 + 0.43 * Math.sin(4 * t))
+        const w = radius * Math.sin(Math.PI * t) * 0.73
+        const z = -span * (0.009 + 0.072 * j + 0.29 * t)
+        stroke(g, i, ink.thread, [x * r, y * r, z], [x * w, y * w, 0])
+      }
     }
   }
-  if (orb || fire)
-    for (let j = 0; j < 23; j++) {
-      const t = (j + 1) / 24
-      const r = 0.153 + 0.331 * t
-      const x = r * Math.sin(j * 2.4),
-        y = r * Math.cos(j * 2.4),
-        z = -length * t
-      g.tube(
-        [x, y, z],
-        [x * 1.12, y * 1.12, z - 0.19],
-        0.024,
-        0,
-        j % 2 ? tail : orb ? ice : core,
-        4,
-        -0.045,
-        -0.97,
-      )
-    }
+  for (let j = 0; j < (plume || orb ? 17 : 4); j++) {
+    const t = (j + 1) / (plume || orb ? 19 : 6)
+    const r = radius * (0.95 + 0.81 * t)
+    const x = r * Math.sin(j * 2.4), y = r * Math.cos(j * 2.4), z = -length * t
+    if (j % 3 === 1) chips(g, [x, y, z], orb || plume ? 0.054 : 0.036, ink, j % 2 ? 1 : -1)
+    else if (j % 4 === 0) glint(g, [x, y, z], radius * 0.33, ink)
+    else g.tube([x, y, z], [x * 1.21, y * 1.21, z - 0.27],
+      0.027, 0, j % 2 ? ink.body : ink.light, 4, -0.12, -1)
+  }
+  g.tube([0, 0, 0], [0, 0, -length], core * 1.9, 0, ink.light, 6, -0.03, -0.83)
+  g.tube([0, 0, 0], [0, 0, -length], core, 0, ink.core, 6, -0.09, -1)
   return g
 }
 
 function lance() {
   const g = new Geometry()
   // Build over one metre, then stretch axially to the first solid surface.
-  for (const [r, tint, opacity] of [
-    [0.084, ice, 1],
-    [0.131, blue, 0.72],
-    [0.208, iris, 0.26],
-    [0.313, violet, 0.11],
-  ]) {
-    g.tube([0, 0, 0], [0, 0, 1], r, r, tint, 10, -opacity, -opacity)
+  // Let the light fan out of the crystal before the first ring.
+  function core(radius: number, tip: number, tint: number, alpha: number) {
+    g.tube([0, 0, 0], [0, 0, 0.016], radius * 0.17, radius, tint, 10, -alpha, -alpha)
+    g.tube([0, 0, 0.016], [0, 0, 1], radius, tip, tint, 10, -alpha, -alpha)
   }
+  core(0.34, 0.32, violet, 0.16)
+  core(0.23, 0.21, cobalt, 0.68)
+  spokes(g, 12, 0.49, surf.light, -0.019)
+  // A pair of twisting folds and interrupted loops build pressure around
+  // the straight white centre. Keep every loop inside the normalized span.
   for (let i = 0; i < 4; i++) {
-    for (let j = 0; j <= 85; j++) {
-      const z = j / 85
-      const a = (i * TAU) / 4 + z * 29
-      const x = Math.cos(a),
-        y = Math.sin(a)
-      const r = 0.19 + 0.08 * Math.sin(a * 2.26)
-      const k = g.point(x * r, y * r, z, ice, 0, 1, 0, -0.89)
-      g.point(x * (r + 0.091), y * (r + 0.091), z, i % 2 ? iris : blue, 0, 1, 0, -0.07)
-      if (j) g.quad(k - 2, k - 1, k + 1, k)
+    const ink = i % 2 ? storm : surf
+    for (let j = 0; j <= 84; j++) {
+      const z = j / 84
+      const a = (i * TAU) / 4 + z * 24
+      const x = Math.cos(a), y = Math.sin(a)
+      const spread = smooth(0, 0.023, z)
+      const r = spread * (0.204 + 0.097 * Math.sin(a * 2.26))
+      const w = spread * (0.127 + 0.058 * Math.cos(j * 1.34 + i))
+      stroke(g, j, ink.thread, [x * r, y * r, z], [x * w, y * w, 0])
     }
   }
-  for (const z of [0.014, 0.043, 0.108, 0.21, 0.485, 0.77, 0.986])
-    for (let i = 0; i < 4; i++) arc(g, i * 1.57, i * 1.57 + 1.406, 0.326, 0.121, iris, z, 0.016)
+  for (const z of [0.014, 0.05, 0.141, 0.337, 0.625, 0.788, 0.986]) {
+    const radius = 0.38 + 0.056 * Math.sin(z * 16)
+    for (let i = 0; i < 3; i++) {
+      for (let j = 0; j <= 12; j++) {
+        const t = j / 12
+        const a = (i * TAU) / 3 + z * 18 + t * 1.94
+        const x = Math.cos(a), y = Math.sin(a)
+        const w = 0.146 * Math.sin(t * Math.PI)
+        stroke(g, j, storm.blade, [x * radius, y * radius, z], [x * w, y * w, -0.05 * w])
+      }
+    }
+  }
+  core(0.156, 0.147, blue, 0.86)
+  core(0.089, 0.101, ice, 1)
   return g
 }
 
@@ -316,7 +314,13 @@ function blast() {
     for (let i = 0; i < 7; i++) {
       const a = i * (TAU / 7)
       const first = g.positions.length
-      arc(g, a, a + 0.768, 0.916, 0.086, plane === 1 ? iris : blue)
+      const ink = plane === 1 ? storm : surf
+      for (let k = 0; k <= 8; k++) {
+        const angle = a + k * 0.094
+        const x = Math.sin(angle), y = Math.cos(angle)
+        const w = Math.sin(Math.PI * k / 8) * 0.214
+        stroke(g, k, ink.blade, [x * 0.92, y * 0.92, 0], [-x * w, -y * w, 0])
+      }
       for (let j = first; j < g.positions.length; j += 3) {
         const x = g.positions[j],
           y = g.positions[j + 1]
@@ -336,21 +340,24 @@ function blast() {
 
 function muzzleFlash() {
   const g = new Geometry()
-  spokes(g, 10, 0.418, amber, 0.131)
-  g.tube([0, 0, 0], [0, 0, 0.33], 0.085, 0, white, 6, -0.19, -1)
-  for (let i = 0; i < 6; i++) {
-    const t = (TAU * i) / 6
-    g.tube(
-      [0, 0, 0],
-      [0.09 * Math.cos(t), 0.09 * Math.sin(t), 0.28 + 0.14 * Math.sin(i * 7)],
-      0.052,
-      0,
-      amber,
-      5,
-      -0.025,
-      -0.84,
-    )
+  spokes(g, 10, 0.51, amber, 0.11)
+  for (let j = 0; j < 8; j++) {
+    const a = (TAU * j) / 8
+    const x = Math.cos(a), y = Math.sin(a)
+    const reach = 0.51 + 0.19 * Math.sin(j * 9.79)
+    for (let i = 0; i <= 6; i++) {
+      const t = i / 6
+      const w = 0.153 * Math.sin(t * Math.PI)
+      const r = (j % 2 ? 0.268 : 0.062) * t
+      stroke(g, i, j % 2 ? flame.blade : sun.blade, [x * r, y * r, reach * t], [x * w, y * w, 0])
+    }
+    if (j % 2) {
+      arc(g, a - 0.41, a + 0.58, 0.153, 0.064, vermilion, 0.211)
+      chips(g, [x * 0.32, y * 0.32, reach], 0.046, flame, j < 4 ? 1 : -1)
+    }
   }
+  glint(g, [0, 0, 0.15], 0.29, sun)
+  g.tube([0, 0, 0], [0, 0, 0.62], 0.138, 0, sun.core, 6, -0.36, -1)
   return g
 }
 
@@ -430,7 +437,7 @@ export function createRanged(material: Material, glow: Material, impact: (event:
       if (event.style !== "sky") actor?.fire(recoil, yaw, pitch, start)
     } else actor?.fire(event.kind, yaw, pitch, start)
     if ((event.kind === "bullet" || sniper) && actor) {
-      const flash = cast("flash", "muzzle flare", start, () => timed(muzzleFlash(), 0, 0.085), actor.gun)
+      const flash = cast("flash", "muzzle flare", start, () => timed(muzzleFlash(), 0, 0.085, 0.54), actor.gun)
       flash.position.copyFrom(sniper ? sniperPoint : muzzlePoint)
       if (sniper) flash.scaling.setAll(1.58)
       flash.rotation.z = start * 37
@@ -462,7 +469,7 @@ export function createRanged(material: Material, glow: Material, impact: (event:
     mesh.position.copyFromFloats(event.origin.x, event.origin.y, event.origin.z)
     mesh.rotation.y = yaw
     mesh.rotation.x = -pitch
-    const trail = streak(event).mesh(event.kind + " trail", glow, mesh)
+    const trail = trailFor(event).mesh(glow, mesh)
     // Keep the broadhead exposed in profile, even inside a charged plume.
     if (event.kind === "arrow") {
       trail.position.z = event.charged ? -0.285 : -0.211
@@ -587,7 +594,7 @@ export function createRanged(material: Material, glow: Material, impact: (event:
         flight.socket?.scaleAndAddToRef(ease, mesh.position)
       }
       // A nearby impact must not leave a full-length trail behind the shooter.
-      trail.scaling.z = Math.max(0.001, Math.min(1, (t * speed + trail.position.z) / trailLength(shot)))
+      trail.scaling.z = Math.max(0.001, Math.min(1, (t * speed + trail.position.z) / trailFor(shot).length))
       if (shot.kind === "orb") mesh.rotation.z = 7 * elapsed
       else if (shot.kind === "arrow" && (shot.charged || shot.blue)) trail.rotation.z = 12 * elapsed
       if (hit && elapsed >= duration) {

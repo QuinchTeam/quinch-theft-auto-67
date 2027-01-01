@@ -2,16 +2,16 @@ import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
 import { seam } from "./embroidery.js"
 
 const onyx = 0x0c0d13,
-  wire = 0xe5b48a
+  wire = 0xb76725
 const lensDepth = (x: number) => 0.125 - 0.031 * (x / 0.113) ** 2
 
 export function glasses(g: Geometry, clear: boolean) {
   const frame = clear ? wire : onyx
-  const radius = clear ? 0.0011 : 0.0045
-  const center = clear ? -0.009 : -0.005
-  const half = clear ? 0.048 : 0.045
-  const height = clear ? 0.038 : 0.029
-  const rounded = (a: number) => Math.sign(a) * Math.abs(a) ** (clear ? 0.49 : 0.62)
+  const radius = clear ? 0.0027 : 0.0054
+  const center = clear ? -0.006 : -0.007
+  const half = clear ? 0.047 : 0.044
+  const height = clear ? 0.036 : 0.023
+  const rounded = (a: number) => Math.sign(a) * Math.abs(a) ** (clear ? 0.65 : 0.58)
   for (const s of [-1, 1]) {
     const rim: XYZ[] = []
     const hub = clear ? -1 : g.point(0.058 * s, center, lensDepth(0.058), 0x181d26, 0.17 * s, 0, 1)
@@ -20,11 +20,11 @@ export function glasses(g: Geometry, clear: boolean) {
       const u = rounded(Math.cos(a)),
         v = rounded(Math.sin(a))
       const x = s * (0.058 + half * u + (clear ? 0 : 0.004 * v))
-      const y = center + height * v + 0.004 * u
+      const y = center + height * v + (clear ? 0.002 : 0.006) * u
       const z = lensDepth(x)
       rim.push([x, y, z])
       if (!clear) {
-        const k = g.point(x, y, z, v < 0 ? 0x323543 : 0x090b11, 3 * x, 0.14 * v, 1)
+        const k = g.point(x, y, z, v < 0 ? 0x302e44 : 0x090a15, 3 * x, 0.14 * v, 1)
         if (i) g.indices.push(hub, k - 1, k)
       }
     }
@@ -44,21 +44,21 @@ export function glasses(g: Geometry, clear: boolean) {
     if (clear) {
       seam(
         g,
-        rim.slice(4, 11).map(([x, y, z]) => [x, y, z + 0.0014]),
-        0.0008,
-        0xffefdc,
+        rim.slice(4, 13).map(([x, y, z]) => [x, y, z + 0.0026]),
+        0.0015,
+        0xffd267,
       )
       g.oval([s * 0.014, -0.019, 0.121], [0.003, 0.006, 0.002], 0xdaa987, 6)
     } else {
       // Narrow streak of sky reflected in both lenses.
       for (const [off, w] of [
-        [0, 0.0024],
-        [0.011, 0.0011],
+        [0, 0.0034],
+        [0.011, 0.0016],
       ]) {
         const x = s * 0.068 + off
         g.tube(
-          [x, 0.015, lensDepth(x) + 0.001],
-          [x - 0.021, -0.008, lensDepth(x - 0.021) + 0.001],
+          [x, 0.009, lensDepth(x) + 0.001],
+          [x - 0.021, -0.011, lensDepth(x - 0.021) + 0.001],
           w,
           0.00025,
           0x56677a,

@@ -46,7 +46,7 @@ function rig(t: TestContext, weapon: number) {
   return { player, avatar, effects, scene, origin, pose, endpoint }
 }
 
-test("hit tints stay on the correct traveler even when both share one material", (t) => {
+test("hit tints and outline detail stay with their meshes on a shared traveler material", (t) => {
   const engine = new NullEngine()
   t.after(() => engine.dispose())
   const scene = new Scene(engine)
@@ -54,20 +54,29 @@ test("hit tints stay on the correct traveler even when both share one material",
   const first = createTraveler(paint, false)
   const second = createTraveler(paint, false)
   const pulses: number[] = []
+  const parts: number[] = []
   t.mock.method(paint, "getEffect", () => ({
     setFloat(key: string, value: number) {
-      assert.equal(key, "hitUntil")
-      pulses.push(value)
+      if (key === "hitUntil") pulses.push(value)
+      else {
+        assert.equal(key, "inkPart")
+        parts.push(value)
+      }
     },
   }))
-  const draw = (avatar: typeof first) => paint.onBindObservable.notifyObservers(avatar.root.getChildMeshes()[0])
+  const draw = (avatar: typeof first, name: string) => {
+    const mesh = avatar.root.getChildMeshes().find((mesh) => mesh.name === name)
+    assert.ok(mesh)
+    paint.onBindObservable.notifyObservers(mesh)
+  }
   flashHit(first.root, 10)
-  draw(first)
-  draw(second)
+  draw(first, "traveler")
+  draw(second, "streetwear")
   flashHit(second.root, 11, true)
-  draw(second)
-  draw(first)
+  draw(second, "almond eyes")
+  paint.onBindObservable.notifyObservers(first.blade)
   assert.deepEqual(pulses, [10.36, 0, -11.36, 10.36])
+  assert.deepEqual(parts, [2, 1, 2, 0])
 })
 
 test("the sniper magnifies the center pixel by the selected optical factor", () => {

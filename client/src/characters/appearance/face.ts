@@ -1,7 +1,10 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import type { Geometry as VertexBuffers } from "@babylonjs/core/Meshes/geometry.js"
+import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
+import type { Knot } from "./strand.js"
 import { Geometry, reuseMesh, type XYZ } from "../../rendering/geometry.js"
+import { inkPart } from "../../rendering/character-ink.js"
 import { mix } from "../../animation/motion.js"
 import type { Character } from "../../../../shared/characters.js"
 import { glasses } from "./eyewear.js"
@@ -9,14 +12,14 @@ import { camieFace } from "./camie-face.js"
 import { quinchFace } from "./quinch-face.js"
 import { denielFace } from "./deniel-face.js"
 
-export const skin = 0xefaf86
+export const skin = 0xffbf8e
 const ink = 0x21181d
-const black = 0x12151e
+const black = 0x0d0c1a
 const cheek = 0xdf916e
 const skull: [number, number, number, number, number][] = [
-  [-0.138, 0.009, 0.017, 0, 0.061],
-  [-0.132, 0.034, 0.037, 0, 0.052],
-  [-0.111, 0.064, 0.069, 0, 0.025],
+  [-0.138, 0.006, 0.017, 0, 0.061],
+  [-0.132, 0.023, 0.037, 0, 0.052],
+  [-0.111, 0.055, 0.069, 0, 0.025],
   [-0.087, 0.086, 0.087, 0, 0.011],
   [-0.058, 0.097, 0.099, 0, 0.005],
   [-0.032, 0.105, 0.106, 0, 0.001],
@@ -140,11 +143,39 @@ function lock(g: Geometry, a: XYZ, b: XYZ, c: XYZ, width: number, angle: number,
   }
 }
 
+function spike(g: Geometry, angle: number, path: Knot[]) {
+  const outward = new Vector3(Math.sin(angle), 0.22, Math.cos(angle))
+  const centers = path.map(([x, y, z]) => new Vector3(x, y, z))
+  const cross = [[-1, 0], [-0.82, 0.27], [-0.24, 0.54], [0.64, 0.4], [1, 0], [0, -0.54]]
+  const sections = centers.map((center, i) => {
+    const tangent = centers[Math.min(i + 1, path.length - 1)].subtract(centers[Math.max(0, i - 1)])
+    const across = Vector3.Cross(outward, tangent).normalize()
+    const normal = Vector3.Cross(tangent, across).normalize()
+    const radius = path[i][3]
+    return cross.map(([u, v]) => center.add(across.scale(radius * u)).addInPlace(normal.scale(radius * v)))
+  })
+  const palette = [black, 0x29273f, 0x1c1b30, black, 0x141223, black]
+  for (let i = 1; i < path.length; i++) {
+    const previous = sections[i - 1]
+    const current = sections[i]
+    for (let j = 0; j < cross.length; j++) {
+      const next = (j + 1) % cross.length
+      const glint = i === 2 && path.length > 3
+      const tone = glint && j === 1 ? 0x645d7a : glint && j === 2 ? 0x38374d : palette[j]
+      const n = Vector3.Cross(current[j].subtract(previous[j]), previous[next].subtract(previous[j])).normalize()
+      const start = g.positions.length / 3
+      for (const p of [previous[j], previous[next], current[next], current[j]])
+        g.point(p.x, p.y, p.z, tone, n.x, n.y, n.z)
+      g.quad(start, start + 1, start + 2, start + 3)
+    }
+  }
+}
+
 function hair(g: Geometry) {
   g.oval([0.001, 0.05, -0.033], [0.122, 0.116, 0.124], black, 24)
   g.oval([0, 0.005, -0.063], [0.105, 0.093, 0.069], 0x10131a, 18)
   // Slightly off-centre part, swept out above the brows, loose at the nape.
-  const shades = [0x191d28, 0x202532, 0x131722, 0x242938]
+  const shades = [0x161526, 0x28243b, 0x111222, 0x353149]
   for (let i = 0; i < 22; i++) {
     const a = 1.13 + 4.02 * (i / 21),
       x = Math.sin(a),
@@ -174,62 +205,87 @@ function hair(g: Geometry) {
       g,
       [0.01 + 0.022 * x, 0.164, 0.025 * z - 0.024],
       [0.137 * x, 0.128 + 0.023 * Math.cos(i * 2.7), 0.179 * z - 0.025],
-      [0.12 * x + 0.027 * Math.cos(a), 0.015 + 0.041 * Math.cos(i * 2.7), 0.14 * z - 0.027],
+      [0.137 * x + 0.033 * Math.cos(a), 0.015 + 0.041 * Math.cos(i * 2.7), 0.155 * z - 0.027],
       0.034,
       a,
       shades[(i + 1) % 4],
     )
   }
-  for (let i = 0; i < 9; i++) {
-    const x = i / 8 - 0.5
-    lock(
-      g,
-      [0.019, 0.167, -0.033],
-      [0.222 * x, 0.195 - 0.133 * x * x, 0.065],
-      [0.237 * x, 0.047 + 0.026 * Math.sin(i * 2.4), 0.126 - x * x * 0.27],
-      0.033,
-      1.5 * x,
-      shades[i % 3],
-    )
-  }
-  lock(g, [0.045, 0.114, -0.002], [-0.018, 0.189, 0.003], [-0.092, 0.086, 0.093], 0.038, -0.54, 0x1a1d28)
-  lock(g, [-0.002, 0.143, 0.034], [-0.076, 0.14, 0.159], [-0.048, 0.013, 0.106], 0.016, -0.57, 0x191d27)
-  lock(g, [0.025, 0.148, 0.052], [0.088, 0.136, 0.14], [0.081, -0.022, 0.091], 0.022, 0.52, 0x181b29)
+  // Break up the outline above the part and at the temples. Each clump
+  // has an ink edge, a broad plane and a short band of reflected skylight.
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
-      const x = 0.108 + i * 0.005
-      lock(
-        g,
-        [s * 0.058, 0.118, 0.04 - i * 0.018],
-        [s * 0.141, 0.082, 0.087 - i * 0.013],
-        [s * x, -0.027 + i * 0.005, 0.068 - i * 0.009],
-        0.023,
-        1.24 * s,
-        shades[i],
-      )
+      const z = 0.032 - i * 0.037
+      spike(g, s * (1.13 + i * 0.33), [
+        [s * 0.043, 0.149, z * 0.54, 0.019],
+        [s * 0.104, 0.128, z, 0.035],
+        [s * 0.128, 0.089 - i * 0.008, z, 0.028],
+        [s * (0.146 + i % 2 * 0.016), 0.057 - i * 0.009, z - 0.008, 0],
+      ])
     }
+    spike(g, s * 1.04, [
+      [s * 0.047, 0.137, 0.028, 0.024], [s * 0.1, 0.109, 0.069, 0.034],
+      [s * 0.119, 0.064, 0.066, 0.03], [s * 0.123, 0.021, 0.065, 0.018],
+      [s * 0.107, -0.029, 0.059, 0],
+    ])
   }
-  for (const [x0, x1, x2, y, z, w, i] of [
-    [-0.03, -0.126, -0.106, -0.044, 0.069, 0.031, 0],
-    [-0.015, -0.115, -0.093, -0.022, 0.094, 0.031, 2],
-    [0.012, -0.108, -0.081, -0.011, 0.096, 0.031, 1],
-    [0.022, -0.071, -0.071, 0.017, 0.117, 0.028, 0],
-    [0.012, -0.035, -0.042, 0.044, 0.125, 0.023, 3],
-    [0.041, 0.126, 0.107, -0.04, 0.068, 0.031, 0],
-    [0.025, 0.126, 0.086, -0.006, 0.094, 0.032, 1],
-    [0.019, 0.093, 0.07, 0.014, 0.109, 0.027, 2],
-    [0.022, 0.067, 0.051, 0.037, 0.12, 0.021, 0],
-    [0.025, 0.044, 0.02, 0.015, 0.119, 0.017, 1],
-    [0.016, 0.011, -0.016, 0.025, 0.119, 0.015, 0],
-    [0.001, -0.038, -0.031, 0.002, 0.112, 0.01, 2],
-  ]) {
-    lock(g, [x0, 0.134, 0.047], [x1, 0.123, 0.169 - Math.abs(x1) * 0.24], [x2, y, z], w, x2 * 6, shades[i])
-  }
+  spike(g, -0.6, [
+    [-0.012, 0.147, -0.025, 0.021], [-0.048, 0.178, -0.032, 0.022],
+    [-0.079, 0.174, -0.016, 0.016], [-0.112, 0.15, -0.01, 0],
+  ])
+  spike(g, 0.3, [
+    [-0.037, 0.145, -0.007, 0.029], [-0.022, 0.184, 0.001, 0.026],
+    [0.001, 0.2, 0.009, 0.021], [0.071, 0.217, 0.008, 0],
+  ])
+  spike(g, 0.5, [
+    [-0.018, 0.153, 0.019, 0.02], [0.021, 0.183, 0.035, 0.025],
+    [0.066, 0.165, 0.051, 0.022], [0.117, 0.18, 0.035, 0],
+  ])
+  // Taper the fringe into separate wedges, deliberately leaving a gap
+  // above one lens. Their ridges sit in front of the round cap in profile.
+  spike(g, 0.76, [
+    [-0.014, 0.151, 0.022, 0.018], [0.05, 0.156, 0.065, 0.036],
+    [0.113, 0.118, 0.073, 0.03], [0.166, 0.117, 0.044, 0],
+  ])
+  spike(g, -0.64, [
+    [-0.01, 0.16, 0.041, 0.019], [-0.065, 0.15, 0.075, 0.033],
+    [-0.104, 0.102, 0.088, 0.03], [-0.124, 0.062, 0.066, 0.018], [-0.137, 0.027, 0.052, 0],
+  ])
+  spike(g, -0.38, [
+    [-0.024, 0.158, 0.034, 0.017], [-0.069, 0.133, 0.083, 0.034],
+    [-0.085, 0.096, 0.103, 0.034], [-0.091, 0.058, 0.101, 0.021], [-0.082, 0.008, 0.096, 0],
+  ])
+  spike(g, 0.56, [
+    [-0.013, 0.148, 0.043, 0.026], [0.061, 0.139, 0.094, 0.034],
+    [0.095, 0.095, 0.11, 0.031], [0.121, 0.058, 0.092, 0.02], [0.139, 0.032, 0.075, 0],
+  ])
+  spike(g, 0.36, [
+    [-0.03, 0.151, 0.052, 0.017], [0.021, 0.135, 0.095, 0.034],
+    [0.063, 0.101, 0.126, 0.032], [0.089, 0.061, 0.116, 0.016], [0.094, 0.014, 0.104, 0],
+  ])
+  spike(g, -0.18, [
+    [-0.021, 0.163, 0.055, 0.012], [-0.042, 0.137, 0.103, 0.025],
+    [-0.053, 0.101, 0.126, 0.026], [-0.055, 0.072, 0.126, 0.016], [-0.036, 0.028, 0.126, 0],
+  ])
+  spike(g, 0.04, [
+    [-0.032, 0.158, 0.062, 0.009], [-0.024, 0.13, 0.115, 0.023],
+    [-0.016, 0.097, 0.14, 0.024], [0.004, 0.054, 0.137, 0.012], [0.022, 0.016, 0.124, 0],
+  ])
+  spike(g, 0.1, [
+    [-0.026, 0.157, 0.052, 0.01], [0.009, 0.142, 0.106, 0.024],
+    [0.035, 0.111, 0.134, 0.025], [0.05, 0.075, 0.132, 0.016], [0.05, 0.037, 0.118, 0],
+  ])
 }
 
 function shabuFace(g: Geometry, lids: Geometry) {
   const tone = skin
-  g.loft(skull, tone, 36)
+  g.loft(skull, tone, 48)
+  // Keep a single bright cheek plane from the temple to the jaw.
+  for (let i = 0; i < g.normals.length; i += 3) {
+    const front = Math.max(0, g.normals[i + 2])
+    g.normals[i] *= 1 - 0.53 * front
+    g.normals[i + 1] = 0.32 * front - Math.max(0, -0.103 - g.positions[i + 1]) * 16
+  }
   for (const s of [-1, 1]) {
     g.oval([s * 0.104, -0.035, -0.008], [0.019, 0.035, 0.022], tone, 10)
     g.oval([s * 0.115, -0.034, 0.001], [0.01, 0.022, 0.012], cheek, 9)
@@ -276,12 +332,12 @@ function shabuFace(g: Geometry, lids: Geometry) {
     g,
     [
       [-0.029, -0.086, 0.0006],
-      [-0.017, -0.084, 0.0017],
-      [0, -0.0845, 0.0016],
-      [0.018, -0.084, 0.0016],
+      [-0.017, -0.084, 0.0037],
+      [0, -0.0845, 0.0038],
+      [0.018, -0.084, 0.0035],
       [0.029, -0.085, 0.0004],
     ],
-    0x773f39,
+    0x5c2c35,
     0.0026,
   )
   line(
@@ -323,9 +379,15 @@ function portrait(material: Material, parent: TransformNode, character: Characte
   return { face, gaze }
 }
 
+export function headScale(character: Character) {
+  return character === "Camie" ? 1.15 : character === "Shabu" ? 1.075 : 1
+}
+
 export function head(material: Material, parent: TransformNode, character: Character) {
   const { face, gaze } = portrait(material, parent, character)
-  face.scaling.setAll(character === "Camie" ? 1.02 : character === "Shabu" ? 1.035 : 1)
+  inkPart(face, true)
+  inkPart(gaze, true)
+  face.scaling.setAll(headScale(character))
   if (character === "Quinch") face.position.set(0, -0.017, 0.047)
   return { face, gaze }
 }

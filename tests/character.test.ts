@@ -227,7 +227,16 @@ test("a whirl ribbon waits for the equip snapshot and expires if it never arrive
   player.spinning = true
   frame(3.05)
   frame(3.07)
-  assert.ok(mesh("whirl arc").isVisible)
+  const arc = mesh("whirl arc")
+  assert.ok(arc.isVisible)
+  const vertices = arc.getVerticesData("position")!
+  assert.ok(vertices.every(Number.isFinite))
+  // Even at the start of a turn, the two crests reach opposite sides.
+  const across = vertices.filter((_, i) => i % 3 === 2)
+  assert.ok(Math.min(...across) < avatar.root.position.z - 1)
+  assert.ok(Math.max(...across) > avatar.root.position.z + 1)
+  effects.play(spin, avatar, 3.07)
+  assert.deepEqual(avatar.root.getScene().meshes.filter((m) => m.name === "whirl arc"), [arc])
   player.stunned = true
   frame(3.08)
   assert.ok(!avatar.whirling)
@@ -436,6 +445,29 @@ poseTest("face and skinned clothing stay attached through a climb and a crouch",
     if (frame % 15 === 0) {
       skeleton.prepare(true)
       assert.ok(body.getPositionData(true)!.every(Number.isFinite))
+    }
+  }
+})
+
+poseTest("free hands hang below the hips with soft elbows, including beside the scabbard", (equip) => {
+  const { player, scene, pose, at } = equip(0)
+  const joint = (name: string) => at(scene.getTransformNodeByName(name)!)
+  let time = 2
+  for (const weapon of [0, 2] as const) {
+    player.weapon = weapon
+    for (let frame = 0; frame < 150; frame++) {
+      pose((time += 1 / 60))
+      if (frame < 30 || frame % 10) continue
+      const hips = joint("hips")
+      for (const side of weapon ? ["left"] : ["left", "right"]) {
+        const shoulder = joint(side + " shoulder")
+        const elbow = joint(side + " elbow")
+        const hand = joint(side + " wrist")
+        assert.ok(hand.y < hips.y - 0.12 && hand.z > elbow.z, side + " hand should fall by the thigh")
+        assert.ok(Math.abs(hand.x - shoulder.x) < 0.245, side + " arm lifts away from the body")
+        const bend = Vector3.Dot(elbow.subtract(shoulder).normalize(), hand.subtract(elbow).normalize())
+        assert.ok(bend > 0.8 && bend < 0.995, side + " elbow folds or locks at rest")
+      }
     }
   }
 })

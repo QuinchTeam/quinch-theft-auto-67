@@ -96,7 +96,7 @@ function clearChest(point: Vector3, chest: Joint, side: number, weight: number) 
 // The elbow moves on a circle perpendicular to the shoulder-wrist line.
 // Clip that circle against the side of the jacket and take the nearest
 // feasible bend. This preserves both bone lengths and the contact point.
-function clearElbow(chest: Joint, side: number, radius: number, distance: number) {
+function clearElbow(chest: Joint, side: number, radius: number, distance: number, width: number) {
   chest.orientation.conjugateToRef(inverse)
   center.subtractToRef(chest.position, local)
   center.addToRef(bend, elbow)
@@ -111,7 +111,7 @@ function clearElbow(chest: Joint, side: number, radius: number, distance: number
   const angle = Math.atan2(forward, outward)
   const x = side * Math.cos(angle),
     z = Math.sin(angle)
-  const shell = Math.hypot(x * 0.312, z * 0.238) * Math.sqrt(1 - (y / 0.16) ** 2)
+  const shell = Math.hypot(x * width, z * 0.238) * Math.sqrt(1 - (y / 0.16) ** 2)
   const plane = shell + Math.min(0.052, Math.max(0, shell - x * second.x - z * second.z))
   if (x * elbow.x + z * elbow.z >= plane) return
   correction.set(x, 0, z).applyRotationQuaternionInPlace(chest.orientation)
@@ -160,7 +160,7 @@ class Chain {
 
   // Each segment points along local -Y. Solve an equal-length two-bone
   // chain in character space, using the pole to choose the knee or elbow side.
-  solve(goal: Vector3, pole: Vector3, dt: number, chest?: Joint, lock = 0) {
+  solve(goal: Vector3, pole: Vector3, dt: number, chest?: Joint, lock = 0, elbowInset = 0) {
     const { upper, lower, end, length, parent, fold } = this
     upper.locate(parent)
     if (chest && lock < 1) clearChest(goal, chest, this.side, 1 - lock)
@@ -202,7 +202,7 @@ class Chain {
     if (chest) {
       center.copyFrom(upper.position)
       axis.scaleAndAddToRef(distance * 0.5, center)
-      clearElbow(chest, this.side, radius, distance)
+      clearElbow(chest, this.side, radius, distance, 0.312 - elbowInset)
     }
     this.lastBend.copyFrom(bend).normalize()
     axis.scaleToRef(0.5 * distance, first)

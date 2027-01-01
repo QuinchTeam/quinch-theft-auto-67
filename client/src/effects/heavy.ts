@@ -16,6 +16,7 @@ import { grenade } from "../characters/heavy.js"
 import type { createTraveler } from "../characters/traveler.js"
 import { Geometry, TAU } from "../rendering/geometry.js"
 import { timed } from "./ranged.js"
+import { chips, flame, glint, stroke, sun, tide } from "./strokes.js"
 
 type Actor = ReturnType<typeof createTraveler>
 type Fuse = Extract<Effect, { kind: "fuse" }>
@@ -30,45 +31,74 @@ type Flight = {
 type Wave = { mesh: Mesh; start: number; life: number; radius: number; rise: number }
 
 const white = 0xfff9ce,
-  orange = 0xff8a1d,
-  red = 0xef3811,
-  mint = 0x57ffd6
+  orange = 0xff8a1d
 
 // Paint the underside and the crown in one mesh. A low camera sees the
 // teeth on the crest, a high camera sees a broken ring and its inner wake.
 function pressure(slam: boolean, charged: boolean) {
   const g = new Geometry()
-  const color = slam ? mint : charged ? red : orange
+  const ink = slam ? tide : charged ? flame : sun
   for (let arc = 0; arc < 13; arc++) {
     const start = (arc * TAU) / 13
-    for (let i = 0; i <= 9; i++) {
-      const t = i / 9
-      const angle = start + t * 0.463
-      const tip = Math.sin(t * Math.PI)
-      const height = (0.17 + 0.12 * Math.cos(arc * 8)) * tip
-      const point = (r: number, y: number, c: number, alpha: number) =>
-        g.point(r * Math.sin(angle), y, r * Math.cos(angle), c, 0, 1, 0, -alpha)
-      const k = point(1, 0, color, 0.04)
-      point(1 - 0.041 * tip, 0.023 * tip, white, 0.96)
-      point(1 - 0.078 * tip, height, color, 0.13)
-      point(1 - 0.282 * tip, 0.008, color, 0.025)
-      if (i) for (let j = 0; j < 3; j++) g.quad(k - 4 + j, k - 3 + j, k + 1 + j, k + j)
+    // The plunge throws long jade splinters. A bomb's crest folds back
+    // along the ground, leaving gaps through which the target stays visible.
+    const crest = (1 + 0.42 * Math.sin(arc * 8)) * (slam ? 0.38 : 0.083)
+    for (let band = 0; band < 2; band++) {
+      for (let i = 0; i <= 12; i++) {
+        const t = i / 12
+        const a = start + t * 0.46 + band * 0.19
+        const x = Math.sin(a), z = Math.cos(a)
+        const peak = Math.sin(t * Math.PI)
+        const tip = slam ? Math.max(0, 1 - Math.abs(8 * t - 5)) : peak
+        const h = band ? 0 : tip * crest
+        const r = band ? 0.88 - 0.072 * t : 0.984 - h * 0.17
+        const w = peak * (band ? 0.047 : 0.093)
+        stroke(g, i, band ? ink.thread : ink.blade,
+          [x * r, 0.017 + h, z * r], [x * -w, -h, z * -w])
+      }
     }
+    const x = Math.sin(start), z = Math.cos(start)
+    if (arc % 2) glint(g, [x * 0.95, 0.043, z * 0.95], 0.063, ink)
+    if (slam) g.tube([0, 0.013, 0], [x * 0.91, 0.01, z * 0.91], 0.037, 0, ink.light, 4, -0.19, -0.82)
   }
   return g
 }
 
+// Curl separate flame fronts around a compact flash. Angular peaks break
+// up the outline, with longer red jets on a charged detonation.
 function fireball(charged: boolean) {
   const g = new Geometry()
-  g.oval([0, 0.16, 0], [0.55, 0.63, 0.55], white, 10, -0.98)
-  for (let i = 0; i < 14; i++) {
-    const angle = i * 2.4
-    const r = i % 2 ? 0.51 : 0.35
-    const h = 0.27 + 0.17 * Math.cos(i * 6.8)
-    const x = r * Math.sin(angle),
-      z = r * Math.cos(angle)
-    g.oval([x, h, z], [0.41, 0.52, 0.42], i % 3 ? orange : red, 7, -0.68)
-    g.tube([x, h, z], [x * 2.6, h * 3.6, z * 2.6], 0.084, 0, charged ? white : orange, 4, -0.02, -0.9)
+  for (let j = 0; j < 9; j++) {
+    const a = j * TAU / 9
+    const x = Math.sin(a) * 0.56, z = Math.cos(a) * 0.56
+    const y = 0.27 + 0.13 * Math.sin(j * 8.1)
+    g.oval([x, y, z], [0.43, 0.49, 0.43], flame.rim, 7, -0.72)
+    g.oval([x, y, z], [0.38, 0.45, 0.38], flame.body, 7, -0.94)
+    g.oval([x, y - 0.05, z], [0.35, 0.32, 0.35], sun.light, 6, -0.88)
+  }
+  g.oval([0, 0.14, 0], [0.68, 0.62, 0.68], flame.body, 10, -0.64)
+  g.oval([0, 0.23, 0], [0.57, 0.51, 0.57], sun.light, 9, -0.89)
+  g.oval([0, 0.17, 0], [0.44, 0.5, 0.44], white, 9, -1)
+  for (let j = 0; j < 13; j++) {
+    const a = j * TAU / 13
+    const x = Math.sin(a), z = Math.cos(a)
+    const h = 0.74 + 0.43 * Math.cos(j * 3.74)
+    const reach = (charged ? 1.78 : 1.62) - h * 0.38
+    const ink = j % 3 === 0 ? sun : flame
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14
+      const r = 0.35 + 0.41 * Math.sin(t * 2.93) + t * 0.21
+      const w = 0.61 * Math.sin(Math.PI * t) * (1.27 - t)
+      const bend = 0.21 * Math.sin(t * 6.28) + 0.37 * t
+      stroke(g, i, ink.blade, [x * r + z * bend, h * t, z * r - x * bend],
+        [-z * w, -0.31 * w, x * w])
+    }
+    g.tube([x * 0.4, 0.12, z * 0.4], [x * reach, h * 1.51, z * reach],
+      0.122, 0, ink.body, 4, -0.043, -0.92)
+    g.tube([x * 0.48, 0.14, z * 0.48], [x * reach, h * 1.47, z * reach],
+      0.054, 0, ink.core, 4, -0.32, -1)
+    if (j % 2) glint(g, [x * reach, h * 1.23, z * reach], 0.113, ink)
+    chips(g, [x * 1.18, h * 1.29, z * 1.18], 0.078, ink, j % 2 ? -1 : 1)
   }
   return g
 }
@@ -80,12 +110,11 @@ function sparkRing() {
       const a = (j * TAU) / 6 + i * 0.102
       const x = Math.cos(a),
         y = Math.sin(a)
-      const r = 0.271 + 0.069 * Math.sin((i * Math.PI) / 8)
-      const k = g.point(x * 0.27, y * 0.27, 0, white, 0, 1, 0, -1)
-      g.point(x * r, y * r, 0.05, red, 0, 1, 0, -0.64)
-      if (i) g.quad(k - 2, k - 1, k + 1, k)
+      const w = 0.131 * Math.sin((i * Math.PI) / 8)
+      stroke(g, i, flame.blade, [x * 0.27, y * 0.27, 0], [x * w, y * w, w * 0.71])
     }
     const a = (j * TAU) / 6
+    glint(g, [0.34 * Math.cos(a), 0.34 * Math.sin(a), 0.03], 0.075, sun)
     g.tube([0, 0, 0], [0.388 * Math.cos(a), 0.388 * Math.sin(a), 0], 0.041, 0, orange, 5, -0.07, -0.92)
   }
   return g
@@ -99,13 +128,11 @@ function streak(charged: boolean) {
     for (let i = 0; i <= 12; i++) {
       const t = i / 12,
         a = j * 2.4 + 4.1 * t
-      const r = (charged ? 0.193 : 0.113) * (1 - t)
+      const r = (charged ? 0.22 : 0.113) * (1 - t) + 0.025 * Math.sin(t * 18 + j)
       const x = r * Math.sin(a),
         y = r * Math.cos(a)
       const z = -length * t * (0.612 + 0.067 * j)
-      const k = g.point(x, y, z, orange, 0, 1, 0, -0.92)
-      g.point(x * 1.73, y * 1.73, z, charged ? red : orange, 0, 1, 0, -0.035)
-      if (i) g.quad(k - 2, k - 1, k + 1, k)
+      stroke(g, i, charged ? flame.blade : sun.thread, [x, y, z], [x, y, 0], 1 - t * 0.87)
     }
   }
   return g

@@ -4,6 +4,7 @@ import type { Scene } from "@babylonjs/core/scene.js"
 import type { Position } from "../../../shared/actions.js"
 import { Geometry } from "../rendering/geometry.js"
 import { shader, vertex } from "../rendering/shaders.js"
+import { pixelLight } from "./strokes.js"
 
 const lifetime = 0.43
 export const shardLimit = 2048
@@ -36,18 +37,29 @@ function shardPaint(scene: Scene) {
 #ifdef THIN_INSTANCES
     float t=clamp((time-world0.w)/${lifetime},0.,1.);
     vec3 c=mod(floor(world1.w/vec3(65536.,256.,1.)),256.)/255.;
-    vec3 p=world0.xyz*position.x+world1.xyz*position.y+world2.xyz*position.z*world2.w;
-    p=world3.xyz+p*(1.-t*t)+world2.xyz*t*(2.-t);
-    p.y-=.36*t*t;
-    vColor=vec4(c,.91*(1.-smoothstep(.22,.98,t)));
+    vec3 p;
+    if(world2.w<0.){
+      // Three short, stationary rays form the impact star. It clears
+      // before the flying sparks so the struck target stays readable.
+      t=min(t*2.72,1.);
+      p=position*vec3(.135,.135,position.z<0. ? 1.65 : 1.);
+      if(world3.w==1.) p=p.yzx;
+      if(world3.w==2.) p=p.zxy;
+      p=world3.xyz-p*world2.w*(1.-t*t);
+      c=mix(vec3(1.),c,min(1.,abs(position.z)*2.));
+    } else {
+      p=world0.xyz*position.x+world1.xyz*position.y+world2.xyz*position.z*world2.w;
+      p=world3.xyz+p*(1.-t*t)+world2.xyz*t*(2.-t);
+      p.y-=.36*t*t;
+      if(world2.w>.05) c=mix(c,vec3(1.),position.z>0. ? .82 : 0.);
+    }
+    vColor=vec4(c,1.-smoothstep(.22,.98,t));
     gl_Position=viewProjection*vec4(p,1.);
 #else
     gl_Position=vec4(2.,2.,2.,1.);
 #endif
   }
-  `, `precision highp float;
-  varying vec4 vColor;
-  void main(){gl_FragColor=vColor;}`)
+  `, pixelLight)
   material.alpha = 0.99
   return material
 }
@@ -73,7 +85,7 @@ export function createShards(scene: Scene) {
       const a = i * 2.4, sin = Math.sin(a), cos = Math.cos(a)
       const radius = size * (0.38 + 0.69 * Math.random())
       const y = dust ? 0.36 + Math.random() * 0.4 : (Math.random() - 0.27) * size
-      const w = (0.009 + 0.021 * Math.random()) * width
+      const w = ((dust ? 0.009 : 0.014) + 0.021 * Math.random()) * width
       const side = w / Math.sqrt(radius * radius + y * y)
       const p = count++ * stride
       particles[p] = cos * w
@@ -82,15 +94,16 @@ export function createShards(scene: Scene) {
       particles[p + 4] = -sin * y * side
       particles[p + 5] = radius * side
       particles[p + 6] = -cos * y * side
-      particles[p + 7] = i % 3 === 0 ? 0xfffce0 : color
+      const ray = !dust && i < 3
+      particles[p + 7] = !ray && i % 3 === 0 ? 0xfffce0 : color
       particles[p + 8] = sin * radius
       particles[p + 9] = y
       particles[p + 10] = cos * radius
-      particles[p + 11] = dust ? 0.045 : i % 3 === 0 ? 0.41 : 0.155
+      particles[p + 11] = ray ? -0.46 * width : dust ? 0.045 : i % 3 === 0 ? 0.41 : 0.155
       particles[p + 12] = at.x
       particles[p + 13] = at.y
       particles[p + 14] = at.z
-      particles[p + 15] = 1
+      particles[p + 15] = ray ? i : 1
     }
     dirty = true
   }

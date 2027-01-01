@@ -6,8 +6,17 @@ import { Color4 } from "@babylonjs/core/Maths/math.color.js"
 import { characters, defaultSkin, type Character, type Skin } from "../../../shared/characters.js"
 import { createTraveler } from "./traveler.js"
 import { painted } from "../rendering/materials/painted.js"
+import { characterInk } from "../rendering/character-ink.js"
 import { softwareRenderer } from "../rendering/lod.js"
 import { damp, mix, pulse } from "../animation/motion.js"
+
+// Keep the swept fringe, bow and blade in frame when zooming into a face.
+const portraitWidth: Record<Character, number> = {
+  Shabu: 0.46,
+  Camie: 0.535,
+  Quinch: 0.73,
+  Deniel: 0.43,
+}
 
 // All cards share a transparent canvas. Reuse the models and shader on reopen.
 export function characterPreview() {
@@ -25,7 +34,8 @@ export function characterPreview() {
   const supersampling = softwareRenderer.test(engine.getGlInfo().renderer) ? 1 : 2
   const scene = new Scene(engine)
   scene.clearColor = new Color4(0, 0, 0, 0)
-  const material = painted(scene, "character")
+  const ink = characterInk(scene, true)
+  const material = painted(scene, ink ? "portrait" : "character")
   material.setFloat("fireLit", 0)
   const reduced = matchMedia("(prefers-reduced-motion: reduce)")
   function makePortrait(character: Character) {
@@ -35,6 +45,9 @@ export function characterPreview() {
     const camera = new FreeCamera(character, new Vector3(x, 0, 6), scene)
     camera.setTarget(new Vector3(x, 0, 0))
     camera.mode = FreeCamera.ORTHOGRAPHIC_CAMERA
+    camera.minZ = 3
+    camera.maxZ = 9
+    ink?.attach(camera)
     const avatar = createTraveler(material, true, character)
     avatar.root.position.x = x
     const facing = character === "Quinch" ? -0.42 : i % 2 ? 0.18 : -0.19
@@ -76,8 +89,9 @@ export function characterPreview() {
   const resize = () => {
     if (!canvas.clientWidth || !canvas.clientHeight) return
     still = false
-    const scale = Math.min(supersampling, 2048 / Math.max(canvas.clientWidth, canvas.clientHeight))
+    const scale = Math.min(ink ? 1 : supersampling, 2048 / Math.max(canvas.clientWidth, canvas.clientHeight))
     engine.setSize(Math.round(canvas.clientWidth * scale), Math.round(canvas.clientHeight * scale))
+    let maxWidth = 0, maxHeight = 0
     for (const [i, { camera }] of visible.entries()) {
       const card = cards[i]
       const label = card.querySelector<HTMLElement>(".character-name")!
@@ -85,7 +99,11 @@ export function characterPreview() {
       camera.viewport.y = 1 - (card.offsetTop + card.clientTop + label.offsetTop) / canvas.clientHeight
       camera.viewport.width = card.clientWidth / canvas.clientWidth
       camera.viewport.height = label.offsetTop / canvas.clientHeight
+      maxWidth = Math.max(maxWidth, card.clientWidth)
+      maxHeight = Math.max(maxHeight, label.offsetTop)
     }
+    const density = Math.min(2, 512 / Math.max(1, maxHeight))
+    ink?.resize(2 * Math.round(maxWidth * density / 2), 2 * Math.round(maxHeight * density / 2))
   }
   const observer = new ResizeObserver(resize)
   function render() {
@@ -104,14 +122,14 @@ export function characterPreview() {
       const aspect = (width * canvas.clientWidth) / (frameHeight * canvas.clientHeight)
       const broad = state.character === "Quinch"
       const height = mix(
-        Math.max(2.14, (broad ? 1.37 : 0.96) / aspect),
-        Math.max(0.702, (broad ? 0.73 : 0.43) / aspect),
+        Math.max(2.19, (broad ? 1.32 : 1.02) / aspect),
+        Math.max(0.702, portraitWidth[state.character] / aspect),
         zoom,
       )
       // Narrow cards zoom out for broad outfits. Keep the feet on the
       // painted ground instead of lifting them above the other travelers.
       const top = visible.length === 1 ? 0.98 + height / 2 : 0.958 * height
-      camera.orthoTop = mix(top, 2.029, zoom)
+      camera.orthoTop = mix(top, 2.062, zoom)
       camera.orthoBottom = camera.orthoTop - height
       camera.orthoRight = height * aspect * 0.5
       camera.orthoLeft = -camera.orthoRight

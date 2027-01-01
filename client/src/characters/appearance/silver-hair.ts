@@ -4,17 +4,19 @@ import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
 import { flower, seam } from "./embroidery.js"
 import { Spring } from "../../animation/motion.js"
 
-const silver = [0xd7d4e8, 0xedeaf1, 0xb9b6d0, 0xe4dfea, 0xc8c6de]
+const silver = [0xddd8f2, 0xfff5e9, 0xb2aacd, 0xf7edf5, 0xd1c8e6]
 
 function strand(g: Geometry, path: Knot[], angle: number, tint: number) {
-  hairStrand(g, path, angle, tint, [0x968eae, 0xaca6c3, 0xfff9ef])
+  hairStrand(g, path, angle, tint, [0x584d79, 0x8c7fae, 0xfff9ef])
 }
 
 // Half-up waves gathered behind the head with an emerald bow.
-function ribbon(g: Geometry) {
-  const jade = 0x186050,
-    forest = 0x0d3a38,
-    edge = 0xe1b468
+function ribbon(g: Geometry, beach: boolean) {
+  const jade = beach ? 0x11acb6 : 0x22845e,
+    forest = beach ? 0x075973 : 0x073b37,
+    edge = beach ? 0xfff4cf : 0xf3bd5e
+  const center = beach ? 0 : -0.045
+  const size = beach ? 0.62 : 1
   for (const s of [-1, 1]) {
     for (let i = 0; i < 4; i++) {
       const lift = i * 0.012
@@ -25,7 +27,7 @@ function ribbon(g: Geometry) {
           [s * 0.125, 0.053 + lift * 0.3, -0.032, 0.016],
           [s * 0.109, -0.008 + lift, -0.117, 0.021],
           [s * 0.048, -0.04 + lift, -0.167, 0.022],
-          [0, -0.043, -0.182, 0],
+          [center, -0.043, -0.182, 0],
         ],
         s * 1.42,
         silver[i],
@@ -34,12 +36,12 @@ function ribbon(g: Geometry) {
     const hem: XYZ[] = []
     for (let i = 0; i <= 14; i++) {
       const t = i / 14
-      const width = 0.019 + 0.036 * Math.sin(t * 2.15)
-      const x = s * (0.01 + t * 0.116)
-      const y = -0.048 + 0.024 * t
-      const z = -0.192 - 0.027 * Math.sin(2.7 * t) + 0.056 * t * t
+      const width = size * (0.014 + 0.046 * Math.sin(t * 1.88) - 0.019 * t ** 9)
+      const x = center + s * size * (0.01 + t * 0.157)
+      const y = -0.048 + size * (0.056 * t - 0.021 * t ** 3)
+      const z = -0.195 - 0.027 * Math.sin(2.7 * t) + (s < 0 ? 0.078 : 0.016) * t * t
       hem.push([x, y + width, z])
-      const k = g.point(x, y + width, z, jade, 0, 0.5, -1)
+      const k = g.point(x, y + width, z, jade, 0, 0.85, -1)
       g.point(x, y + 0.004, z + 0.012, forest, 0, 0.1, -1)
       g.point(x, y - width, z, jade, 0, -0.28, -1)
       if (i) {
@@ -51,8 +53,8 @@ function ribbon(g: Geometry) {
     const tail: XYZ[] = []
     for (let i = 0; i <= 18; i++) {
       const t = i / 18
-      const x = s * (0.026 + 0.073 * t + 0.017 * Math.sin(7 * t))
-      const y = -0.059 - (s > 0 ? 0.274 : 0.22) * t
+      const x = center + s * size * (0.026 + 0.087 * t + 0.017 * Math.sin(7 * t))
+      const y = -0.059 - size * (s > 0 ? 0.245 : 0.202) * t
       const z = -0.209 - 0.025 * t - 0.013 * Math.sin(8 * t)
       const k = g.point(x - s * 0.02, y, z, forest, 0, -0.1, -1)
       g.point(x, y + 0.016 * t * t, z - 0.006, jade, 0, 0.16, -1)
@@ -65,11 +67,11 @@ function ribbon(g: Geometry) {
     }
     seam(g, tail, 0.002, edge)
   }
-  g.oval([0, -0.044, -0.208], [0.027, 0.03, 0.016], forest, 12)
-  flower(g, 0, -0.044, -0.225, 0.024, 0xffdab7, Math.PI)
+  g.oval([center, -0.044, -0.208], [0.027, 0.03, 0.016], forest, 12)
+  flower(g, center, -0.044, -0.225, 0.024, beach ? 0xff5949 : 0xffdab7, Math.PI)
 }
 
-export function longHair() {
+export function longHair(beach = false) {
   const g = new Geometry()
   for (let i = 0; i < 24; i++) {
     const a = 1.43 + ((TAU - 2.86) * i) / 23
@@ -77,7 +79,7 @@ export function longHair() {
       z = Math.cos(a)
     const wave = 0.012 * Math.sin(i * 4.36)
     const depth = -0.119 + z * 0.064 + wave
-    const length = 0.766 - 0.172 * x * x + 0.047 * Math.sin(2.3 * i) + 0.03 * Math.sin(i * 1.2)
+    const length = 0.888 - 0.113 * x * x + 0.047 * Math.sin(2.3 * i) + 0.03 * Math.sin(i * 1.2)
     strand(
       g,
       [
@@ -86,16 +88,21 @@ export function longHair() {
         [0.128 * x, 0.062, 0.125 * z - 0.029, 0.029],
         [0.125 * x, -0.058, 0.135 * z - 0.035, 0.025],
         [0.095 * x + wave * 0.6, -0.191, depth + 0.014, 0.024],
-        [0.154 * x + wave, -0.311, depth - 0.02, 0.032],
-        [0.146 * x - wave, -length * 0.65, depth + wave - 0.021, 0.032],
-        [0.173 * x - wave, -length * 0.84, depth - 0.02, 0.023],
-        [0.136 * x + wave * 2.3, -length, depth + 0.012 + wave, 0],
+        [0.173 * x + wave, -0.311, depth - 0.04, 0.039],
+        [0.155 * x - wave, -length * 0.6, depth + wave - 0.069, 0.044],
+        [0.211 * x - wave, -length * 0.81, depth - 0.088, 0.033],
+        [0.163 * x + wave * 2.3, -length, depth - 0.125 + wave, 0],
       ],
       a,
       silver[i % 5],
     )
   }
-  ribbon(g)
+  ribbon(g, beach)
+  if (!beach) {
+    flower(g, 0.124, 0.054, 0.089, 0.054, 0xfc5829, 0.48)
+    flower(g, 0.128, 0.055, 0.096, 0.03, 0xff9631, 0.48)
+    g.oval([0.132, 0.055, 0.104], [0.012, 0.012, 0.009], 0xffce46, 8)
+  }
   // A curved fringe sweeps across the forehead, ending just above one eye.
   for (let i = 0; i < 5; i++) {
     const t = i / 4
@@ -114,6 +121,24 @@ export function longHair() {
   }
   // Parted fringe and two longer face-framing pieces.
   for (const s of [-1, 1]) {
+    // Let the outer waves clear the waist. Alternating the position of the
+    // curl keeps the trailing ends distinct while the hair bone swings.
+    for (let i = 0; i < 4; i++) {
+      const d = i * 0.013
+      const end = -0.95 + 0.049 * i + 0.022 * s
+      strand(g, [
+        [s * 0.09, 0.113, -0.048, 0.017],
+        [s * (0.124 + d * 0.5), 0.022, -0.061 + d, 0.03],
+        [s * (0.094 + d), -0.17, -0.13, 0.032],
+        [s * (0.164 + d), -0.317, -0.159, 0.036],
+        [s * (0.15 + d), -0.465, -0.185, 0.037],
+        [s * (0.222 + d), -0.585 + d, -0.209 + d, 0.038],
+        [s * (0.215 + d), end + 0.166, -0.251 + d, 0.036],
+        [s * (0.237 + d), end + 0.086, -0.218, 0.023],
+        [s * (0.244 + d), end + 0.024, -0.173, 0.014],
+        [s * (0.223 + d), end + 0.039, -0.139, 0],
+      ], s * 0.34, [0x8f80ae, 0xf4edff, 0xc1bcde, 0xe5dbfb][i])
+    }
     // Stagger the short layers that curl away from the part above the brows.
     for (let i = 0; i < 3; i++) {
       const part = -0.027 + i * 0.004
@@ -173,10 +198,10 @@ export function longHair() {
         [-0.129 - d * 0.24, -0.029, 0.022 + d, 0.018],
         [-0.105 - d * 0.8, -0.151, 0.077 + d, 0.019],
         [-0.084 - d, -0.254, 0.152 + d * 0.27, 0.019],
-        [-0.124 - d, -0.383, 0.217 - d * 0.64, 0.024],
-        [-0.119 - d, -0.469, 0.17 - d * 0.29, 0.019],
-        [-0.08 - d, -0.542, 0.138 - d * 0.4, 0.014],
-        [-0.11 - d, -0.605 + Math.sin(i * 1.8) * 0.041, 0.128, 0],
+        [-0.124 - d, -0.383, 0.224 - d * 0.64, 0.026],
+        [-0.12 - d, -0.479, 0.186 - d * 0.29, 0.024],
+        [-0.087 - d, -0.567, 0.146 - d * 0.4, 0.02],
+        [-0.119 - d, -0.651 + Math.sin(i * 1.8) * 0.034, 0.137, 0],
       ],
       -0.51,
       silver[(i + 3) % 5],
@@ -200,7 +225,9 @@ export function hairMotion(rig: TravelerRig) {
     weapon: number,
   ) {
     const breeze = 0.024 * Math.sin(time * 2.05)
-    const roll = trail.follow(breeze - 0.24 * turn + 0.1 * sway - (weapon === 1 ? 0.24 : 0), dt)
+    // Sweep the long waves away from the quiver or hip scabbard.
+    const part = weapon === 1 ? -0.24 : weapon === 2 ? 0.137 : 0
+    const roll = trail.follow(breeze - 0.24 * turn + 0.1 * sway + part, dt)
     const pitch = lift.follow(
       0.012 + 0.062 * motion + 0.13 * pace + 0.12 * air - 0.18 * crawl + 0.036 * sway - breeze * 0.45,
       dt,

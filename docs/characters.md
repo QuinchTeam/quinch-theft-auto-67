@@ -8,13 +8,15 @@ Select a skin below Shabu or Camie to preview it, or press **Up** or **Down** on
 
 Choose **Portrait** for a [closer look at each face](characters/faces.webp). **Rotate** turns everyone a quarter turn. Choose **Full outfit** to zoom out.
 
+All four characters have dark pixel outlines and stepped shading. The menu renders faces at twice the pixel density of the clothes so eyes, glasses and expressions stay clear. Shabu and Camie keep their new facial features and hairstyles across both outfits.
+
 The clothing links for Shabu and Camie show cuts and details similar to their default outfits. The exact brands in the reference photos are unknown.
 
 ## Shabu
 
 Shabu adjusts his sunglasses when the menu opens. His open blue bomber shows a black shirt, silver cross and oval belt buckle. A double chain and a paisley bandana hang from the right hip. Turn him around to see the stitched yoke and back pockets.
 
-The photo’s blue `#6787B7` and charcoal `#25282A` set the base colors. The jacket uses ribbed trim and a metal zipper like [Diesel’s denim bomber](https://diesel.com/en-us/outerwear-%26-jackets/d-vinz-s-blue/A1312009I4601.html). The loose legs and mixed zip and flap pockets follow the construction of [these cargo jeans](https://www2.hm.com/en_us/productpage.1307436001.html).
+The jacket uses cornflower blue `#6086CB` and the trousers use a violet charcoal `#282838`. The jacket uses ribbed trim and a metal zipper like [Diesel’s denim bomber](https://diesel.com/en-us/outerwear-%26-jackets/d-vinz-s-blue/A1312009I4601.html). The loose legs and mixed zip and flap pockets follow the construction of [these cargo jeans](https://www2.hm.com/en_us/productpage.1307436001.html).
 
 **Broken Covenant Shabu** wears an embroidered black tunic with a gold laurel collar and silver rosettes on fringed epaulettes. A star clasp gathers his satin sash above wide trousers and split coat tails. Rotate the portrait to see his silver ear cuff and black drop earrings.
 
@@ -22,7 +24,7 @@ The photo’s blue `#6787B7` and charcoal `#25282A` set the base colors. The jac
 
 ## Camie
 
-Camie waves, then rests a hand on her waist. Fine gold frames sit low enough to see her lashes and rose-colored eyes. A small emerald pendant matches the ribbon that gathers her silver hair. The long layers sway when she turns.
+Camie smiles with her lips closed. She rests one hand on her waist while she waves, then lets both arms fall to her sides. Fine gold frames sit low enough to see her lashes and rose-colored eyes. A small emerald pendant matches the ribbon that gathers her silver hair. The long layers sway when she turns and sweep to one side when she equips a sword or bow.
 
 Her top keeps the small flowers of an [embroidered ivory blouse](https://makecollectives.com/collections/womens/products/white-floral-embroidered-puff-sleeve-top). Narrow straps leave the shoulders open. A [sweetheart neckline and fitted bodice](https://shopworthcollective.com/collections/dresses/products/embroidered-floral-corset-midi-dress-in-ivory-beige-gold) meet a deep green sash. A double gold hem traces the pleats of her skort.
 

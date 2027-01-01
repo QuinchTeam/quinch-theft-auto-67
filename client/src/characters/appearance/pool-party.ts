@@ -5,17 +5,17 @@ import { porcelain } from "./camie-face.js"
 import { flower, seam } from "./embroidery.js"
 import { longHair } from "./silver-hair.js"
 
-const lagoon = 0x10b8b6,
-  reef = 0x04717e,
-  deep = 0x12485b,
-  coral = 0xff5957,
+const lagoon = 0x0099a9,
+  reef = 0x075973,
+  deep = 0x0c344b,
+  coral = 0xfc443b,
   shell = 0xfff6d8,
   mango = 0xffb536
 
 // The clip rides on the same crown joint as the fringe. Curve the petals
 // up at the tips so the flower also has a silhouette in profile.
 function hair() {
-  const g = longHair()
+  const g = longHair(true)
   const clip = new Geometry()
   for (const [x, y] of [
     [0.043, 0.047],
@@ -48,7 +48,7 @@ function hair() {
   }
   clip.oval([0, 0, 0.013], [0.012, 0.012, 0.008], mango)
   clip.oval([0, 0, 0.019], [0.006, 0.006, 0.004], shell)
-  g.append(clip, 0.121, 0.082, 0.082, -0.73)
+  g.append(clip, 0.123, 0.072, 0.087, -0.52)
   return g
 }
 
@@ -76,9 +76,9 @@ function top() {
     if (row === 5) return reef
     return Math.abs(dx) > 0.86 ? reef : lagoon
   })
-  trim(g, 4, 0.005, coral, 0.002)
-  trim(g, 5, 0.0035, shell, 0.003)
-  trim(g, 10, 0.006, shell, 0.002)
+  trim(g, 4, 0.009, deep, 0.002)
+  trim(g, 5, 0.006, shell, 0.003)
+  trim(g, 10, 0.007, shell, 0.002)
   for (const s of [-1, 1]) {
     const strap: XYZ[] = [
       bodice(10, s * 0.69, 0.008),
@@ -97,11 +97,11 @@ function top() {
     g.oval(bodice(10, s * 0.69, 0.018), [0.009, 0.01, 0.007], shell, 8)
   }
   for (const [row, a, radius, tint] of [
-    [8, 0.38, 0.033, shell],
-    [9, 0.59, 0.018, mango],
-    [7, 0.61, 0.021, coral],
-    [7, -0.33, 0.016, shell],
-    [8, -0.53, 0.028, coral],
+    [8, 0.38, 0.039, shell],
+    [9, 0.57, 0.023, mango],
+    [7, 0.58, 0.026, mango],
+    [7, -0.15, 0.028, shell],
+    [8, -0.39, 0.039, coral],
   ])
     print(g, row, a, radius, tint)
   // Leave enough overlap beneath the waistband when the spine twists.
@@ -128,7 +128,7 @@ function drawstring(g: Geometry) {
         [s * 0.022, 0.021, 0.151],
         [s * 0.018, s * 0.009 - 0.008, 0.156],
       ],
-      0.0048,
+      0.007,
       shell,
     )
     g.oval([s * 0.018, s * 0.009 - 0.008, 0.156], [0.006, 0.01, 0.006], mango, 8)
@@ -156,23 +156,25 @@ function sleeve(s: number) {
 // Each half of the swimsuit starts as a closed thigh ring and fans out
 // into half the waistband. The two centre edges meet at the hip joint.
 function swimBottom(s: number) {
-  const pants = camieLeg(porcelain, 32)
+  const pants = camieLeg(s, porcelain, 32)
   const hip = 0.106
-  // Height, rise at the side, half-width, depth, hip blend, panel colour.
+  // Height, side rise, outer edge, front and back depths, hip blend, colour,
+  // and the inner edge where the rings meet the top of each leg.
   const bands = [
-    [-0.204, 0, 0.094, 0.105, 0, porcelain],
-    [-0.156, 0.012, 0.1, 0.111, 0, porcelain],
-    [-0.105, 0.064, hip, 0.117, 0, porcelain],
-    [-0.095, 0.064, 0.212, 0.133, 0.22, shell],
-    [-0.083, 0.064, 0.211, 0.145, 0.42, coral],
-    [-0.056, 0.047, 0.209, 0.152, 0.76, lagoon],
-    [-0.01, 0.023, 0.2, 0.15, 1, lagoon],
-    [0.025, 0.005, 0.19, 0.143, 1, lagoon],
-    [0.05, 0.002, 0.181, 0.136, 1, reef],
-    [0.068, 0.002, 0.171, 0.131, 1, coral],
-    [0.075, 0.002, 0.167, 0.128, 1, shell],
-    [0.1, 0, 0.155, 0.119, 1, reef],
-    [0.101, 0, 0.139, 0.098, 1, reef],
+    [-0.204, 0, 0.217, 0.105, 0.107, 0, porcelain, 0.013],
+    [-0.169, 0.012, 0.229, 0.111, 0.122, 0, porcelain, 0.006],
+    [-0.153, 0.032, 0.237, 0.118, 0.136, 0, porcelain],
+    [-0.14, 0.034, 0.24, 0.13, 0.153, 0.13, coral],
+    [-0.122, 0.036, 0.242, 0.144, 0.178, 0.28, shell],
+    [-0.086, 0.035, 0.242, 0.15, 0.203, 0.54, lagoon],
+    [-0.056, 0.03, 0.237, 0.152, 0.21, 0.76, lagoon],
+    [-0.01, 0.023, 0.222, 0.15, 0.196, 1, lagoon],
+    [0.025, 0.005, 0.203, 0.143, 0.17, 1, lagoon],
+    [0.038, 0.002, 0.196, 0.14, 0.159, 1, shell],
+    [0.052, 0.002, 0.187, 0.136, 0.15, 1, deep],
+    [0.08, 0.002, 0.168, 0.128, 0.134, 1, coral],
+    [0.1, 0, 0.155, 0.119, 0.12, 1, reef],
+    [0.101, 0, 0.139, 0.098, 0.098, 1, reef],
   ]
   for (const face of [-1, 1]) {
     for (let row = 1; row < bands.length; row++) {
@@ -182,19 +184,23 @@ function swimBottom(s: number) {
           dz = Math.sin(a)
         const hx = Math.sin(a * 0.5),
           hz = Math.cos(a * 0.5)
-        const color = bands[row][5]
+        const fabric = bands[row][6]
+        const color = fabric !== lagoon ? fabric : i >= 13 ? reef : i === 12 ? coral : i === 11 ? shell : lagoon
         for (const j of [row - 1, row]) {
-          const [y, rise, width, depth, blend] = bands[j]
-          const thigh = blend ? hip : width
-          const x = mix(hip + thigh * dx, width * hx, blend)
+          const [y, rise, width, front, back, blend, , inner = 0] = bands[j]
+          const x = mix(mix(inner, width, (dx + 1) / 2), width * hx, blend)
           const z = mix(dz, hz, blend)
+          const before = bands[Math.max(0, j - 1)]
+          const after = bands[Math.min(bands.length - 1, j + 1)]
+          const slope = (before[4] - after[4]) / Math.max(0.01, after[0] - before[0])
+          const tilt = blend * 0.32 - (1 - blend) * 0.09
           const k = pants.point(
             s * (x - hip),
             y + rise * hx ** 3,
-            face * z * depth,
-            color === lagoon && i >= 12 ? reef : color,
+            face * z * (face < 0 ? back : front),
+            color,
             s * mix(dx, hx, blend),
-            blend * 0.32 - (1 - blend) * 0.09,
+            face < 0 ? mix(tilt, slope, z * z) : tilt,
             face * z,
           )
           if (i && j === row) {

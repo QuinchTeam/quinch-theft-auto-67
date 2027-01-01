@@ -32,6 +32,7 @@ import { localLights } from "./world/terrain/lamps.js"
 import { createHorizon } from "./world/atmosphere/horizon.js"
 import { createLand } from "./world/terrain/ground.js"
 import { painted } from "./rendering/materials/painted.js"
+import { characterInk } from "./rendering/character-ink.js"
 import { daylight } from "./rendering/daylight.js"
 import { flashHit } from "./rendering/hit-flash.js"
 import { softwareRenderer } from "./rendering/lod.js"
@@ -179,6 +180,8 @@ export async function mountScene(
   const stone = painted(scene, "stone")
   const character = painted(scene, "character")
   const localCharacter = painted(scene, "character", true)
+  const ink = characterInk(scene)
+  ink?.attach(camera)
   const sight = new Vector3()
   await progress("trees")
   const timber = treeMaterial(scene)
@@ -481,6 +484,7 @@ export async function mountScene(
       Math.max(1, canvas.clientWidth / maxWidth, canvas.clientHeight / maxHeight),
     )
     engine.resize()
+    ink?.resize(engine.getRenderWidth(), engine.getRenderHeight())
   }
   resize()
   window.addEventListener("resize", resize)
@@ -660,6 +664,7 @@ export async function mountScene(
     localCharacter.setVector3("sight", sight)
     localCharacter.alpha = radius > 0 ? 0.99 : 1
     localCharacter.needDepthPrePass = radius > 0
+    ink?.fade(radius > 0)
     for (const [id, car] of cars) {
       const stateCar = state.cars.get(id)
       if (stateCar) waters.contacts.vehicle(id, car, stateCar)

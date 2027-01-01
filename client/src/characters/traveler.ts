@@ -583,6 +583,12 @@ export function createTraveler(
     // Quinch and Deniel breathe at rest with the feet even and arms down.
     const idle = straight && !action ? rest * lowered : rest
     const relaxed = !straight && !p.weapon && !tackle.item && !action ? idle * (1 - lowered) * (1 - climbing) : 0
+    // Let a free arm hang from its own shoulder. The menu wave still has
+    // a hand on the waist, then both wrists settle beside the hips.
+    const standing = (1 - lowered) * (1 - climbing) * rest
+    const busy = Math.max(sword?.weight ?? 0, punch?.hand.weight ?? 0, toss?.throwing ?? 0, raise, dash)
+    const resting = holdingRod || gunReady || hasClaymore ? 0 : Math.max(0, standing * (1 - busy))
+    const presenting = camie ? greeting * relaxed : 0
     const shift = Math.sin(time * 1.07 + 0.42 * breath) * idle
     body.position.set(
       (0.052 - 0.023 * pace + 0.025 * crouch) * balance -
@@ -592,7 +598,7 @@ export function createTraveler(
         leadShift +
         0.014 * idle +
         0.018 * shift,
-      hipsY - compress * upright * (1 - 0.62 * crouch),
+      hipsY + 0.012 * resting - compress * upright * (1 - 0.62 * crouch),
       -0.14 * crouch + (action?.advance ?? 0) - 0.087 * recoil + 0.012 * sway * swing,
     )
     body.rotation.set(
@@ -695,7 +701,7 @@ export function createTraveler(
         0.136 +
         fit.hip -
         0.034 * motion -
-        lightStep * (0.043 - 0.025 * motion) +
+        lightStep * (0.024 - 0.006 * motion) +
         0.117 * crouch +
         0.078 * crawl +
         0.101 * spin +
@@ -710,7 +716,7 @@ export function createTraveler(
         (leftFoot ? 0.14 : -0.26) * recoil
       ankle.set(x, 0.105 + lift + 0.015 * spin, z)
       const toeAngle =
-        s * (0.12 - 0.112 * lightStep) + 0.12 * lateral + 0.2 * bowPose + twist * (leftFoot ? 0.21 : 0.46)
+        s * (0.12 - (0.061 + 0.051 * motion) * lightStep) + 0.12 * lateral + 0.2 * bowPose + twist * (leftFoot ? 0.21 : 0.46)
       // Don't pin the reaching shoe to the terrain before it touches down.
       const planting =
         jump > 0 || spinning ? 0 : motion * low * (1 - climbing) * smooth(0.58, 0.92, forward) * (1 - guard)
@@ -840,7 +846,7 @@ export function createTraveler(
         pole.x = mix(pole.x, pull.kneeX, swim)
         pole.y = mix(pole.y, pull.kneeY, swim)
       }
-      leg.solve(feet[i].goal, pole, dt)
+      leg.solve(feet[i].goal, pole, dt, undefined, 0.8 * resting)
       leg.point(feet[i].rotation)
       // Lift the front hem over the advancing thigh without pulling up
       // the back of the jacket or rotating the waistband with the chest.
@@ -895,17 +901,25 @@ export function createTraveler(
         shoulder.y - armLength * (Math.cos(upper) + Math.cos(lower)) + 0.01,
         shoulder.z + armLength * (Math.sin(upper) + Math.sin(lower)) + 0.024,
       )
-      if (relaxed) {
-        if (s < 0) {
-          goal.set(camie ? -0.183 : -0.195, camie ? 0.082 : 0.021, camie ? 0.074 : 0.139)
-          goal.applyRotationQuaternionInPlace(rig.hips.orientation).addInPlace(body.position)
-          Vector3.LerpToRef(hand, goal, relaxed, hand)
-          elbows[i].x -= (camie ? 0.14 : 0.23) * relaxed
-          if (camie) elbows[i].z -= 0.29 * relaxed
-        } else if (camie) {
-          hand.z += 0.087 * relaxed
-          hand.x += 0.009 * relaxed
-        }
+      if (resting > 0) {
+        // Work out the drop from the lateral and forward offsets, keeping
+        // some slack for a soft bend even on the widest shoulders.
+        const span = appearance.restSpan + 0.005 * s * breath
+        const x = body.position.x + s * span
+        const z = body.position.z + 0.06 - s * 0.012 + 0.008 * breath
+        const reach = 2 * armLength - 0.011
+        const drop = Math.sqrt(Math.max(0, reach ** 2 - (x - shoulder.x) ** 2 - (z - shoulder.z) ** 2))
+        goal.set(x, shoulder.y - drop, z)
+        Vector3.LerpToRef(hand, goal, resting, hand)
+        goal.set(s * (quinch ? 0.68 : 0.18), -0.24, -1)
+        Vector3.LerpToRef(elbows[i], goal, resting, elbows[i])
+      }
+      if (presenting && s < 0) {
+        goal.set(-0.183, 0.082, 0.074)
+        goal.applyRotationQuaternionInPlace(rig.hips.orientation).addInPlace(body.position)
+        Vector3.LerpToRef(hand, goal, presenting, hand)
+        goal.set(-0.312, -0.99, -0.43)
+        Vector3.LerpToRef(elbows[i], goal, presenting, elbows[i])
       }
       if (greeting && s === (camie ? 1 : -1)) {
         // Camie waves. Shabu reaches for the hinge of his shades as he nods.
@@ -920,8 +934,9 @@ export function createTraveler(
       // Let the free arm swing around the scabbard as it passes the hip.
       if (p.weapon === 2 && s < 0) {
         const clear = (1 - smooth(0.08, 0.49, hand.z)) * (1 - lowered)
-        hand.x -= 0.109 * clear
-        elbows[i].x -= 0.119 * clear
+        hand.x -= mix(0.109, 0.019, resting) * clear
+        hand.z += 0.041 * resting
+        elbows[i].x -= 0.119 * clear * (1 - resting)
       }
       // Pass the advancing knee on the outside. The other hand reaches
       // forward to balance the weight over the planted foot.
@@ -973,7 +988,7 @@ export function createTraveler(
         ? 1
         : Math.max(smooth(gripStart, gripEnd, time), aiming ? draw : aim)
     // Ease the wrist away from the waist before restoring jacket clearance.
-    waistContact = mix(priorContact, relaxed * (1 - greeting), gripBlend)
+    waistContact = mix(priorContact, presenting, gripBlend)
     const bowContact = hasBow ? smooth(0.17, 0.61, bowPose) : 0
     // Lift the supporting hand before putting a weapon in it.
     const ready = !stowed && (crawl < 0.5 || gripBlend > 0.78 || aiming || release > 0)
@@ -996,7 +1011,11 @@ export function createTraveler(
     const [left, right] = wrists
     if (sheath.isVisible) {
       // Roll the scabbard up onto the back of the hip when going prone.
-      sheath.position.set(-0.233 - 0.88 * fit.clearance + 0.065 * crawl, 0.063, 0.033 - 0.19 * crawl)
+      sheath.position.set(
+        -0.233 - 0.88 * fit.clearance + 0.065 * crawl - (camie ? 0.021 : 0) * resting,
+        0.063,
+        0.033 - 0.19 * crawl - (camie ? 0.075 : 0.122) * resting,
+      )
       sheath.rotation.set(
         0.916 + 0.218 * sprint + 0.031 * swing + 0.53 * crawl + 0.25 * crouch + 0.196 * spin - hipLean,
         -0.036 - 0.75 * hipTurn,
@@ -1018,8 +1037,11 @@ export function createTraveler(
           0.28 * crouch -
           0.152 * run,
       )
-      const carry = 0.451 + 1.77 * running + 0.52 * air + trail * (0.051 * sway - 0.093 * swing)
-      const down = -0.627 + 0.209 * running + 0.057 * sway + 0.554 * crawl + 0.226 * crouch
+      right.x = mix(right.x, body.position.x + 0.326 + fit.clearance * 0.87, resting)
+      right.y -= 0.042 * resting
+      right.z -= 0.051 * resting
+      const carry = 0.451 + 1.77 * running + 0.52 * air + trail * (0.051 * sway - 0.093 * swing) - 0.09 * resting
+      const down = -0.627 + 0.209 * running + 0.057 * sway + 0.554 * crawl + 0.226 * crouch - 0.118 * resting
       direction.set(Math.sin(carry) * Math.cos(down), Math.sin(down), Math.cos(carry) * Math.cos(down))
       if (sword) {
         right.x = mix(right.x, sword.x, weight)
@@ -1076,7 +1098,7 @@ export function createTraveler(
         bowPose,
       )
       left.z = mix(
-        0.113 - 0.167 * swing - 0.18 * running + 0.493 * crawl,
+        0.113 - 0.167 * swing - 0.18 * running + 0.493 * crawl + 0.19 * fit.clearance * resting,
         span * Math.cos(tilt) + crawl * 0.407,
         bowPose,
       )
@@ -1189,13 +1211,14 @@ export function createTraveler(
         Vector3.LerpToRef(pole, direction, swim * (1 - Math.max(guard, bowPose, air, climbing)), pole)
       }
       // Restore jacket clearance gradually as the hand lets go of the string.
-      // The relaxed hand rests directly on the tailored waist.
+      // Camie's bare upper arm can settle closer than a jacket sleeve.
       arm.solve(
         goal,
         pole,
         dt,
         rig.chest,
         !stowed && (gunReady || hasClaymore) ? 1 : s < 0 ? Math.max(waistContact, bowContact) : bowContact,
+        camie ? 0.071 * resting : 0,
       )
       if (holds) arm.point(s === 1 ? rightTurn : leftTurn)
       else if (limb.fist.isVisible) {
@@ -1220,6 +1243,10 @@ export function createTraveler(
           palmTurn,
         )
         arm.lower.orientation.multiplyToRef(palmTurn, arm.end.orientation)
+        if (resting > 0) {
+          Quaternion.FromEulerAnglesToRef(-0.09, -s * 0.22, s * 0.09, palmTurn)
+          Quaternion.SlerpToRef(arm.end.orientation, palmTurn, resting * (1 - presenting), arm.end.orientation)
+        }
         if (greeting && s === (camie ? 1 : -1)) {
           if (camie) {
             Quaternion.FromEulerAnglesToRef(Math.PI - 0.13, Math.PI / 2, 0, palmTurn)

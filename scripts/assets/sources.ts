@@ -102,6 +102,7 @@ const independent = {
     "characters/appearance/wardrobe",
     "characters/weapons",
     "characters/tackle",
+    "rendering/character-ink",
     "vehicles/cars",
     "vehicles/boats",
     "effects/combat",

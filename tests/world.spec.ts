@@ -232,6 +232,44 @@ test("entry works without workers and a WebGL failure returns to the title", asy
   })
 })
 
+test("WebGL 1 draws the meadow behind the traveler on the fallback path", async ({ page, request }) => {
+  await page.addInitScript(() => {
+    const canvas = HTMLCanvasElement.prototype
+    canvas.getContext = new Proxy(canvas.getContext, {
+      apply(target, element, args) {
+        if (element.matches(".world-view") && args[0].includes("webgl")) {
+          if (args[0].includes("webgl2")) return null
+          args[1] = { ...args[1], preserveDrawingBuffer: true }
+        }
+        return Reflect.apply(target, element, args)
+      },
+    })
+  })
+  await visit(page, request, { x: -231, z: 185 }, async () => {
+    // An invalid depth attachment can leave the entire world transparent
+    // even though the first draw and the interactive HUD both succeed.
+    const visible = await page.evaluate(() => {
+      const canvas = document.querySelector<HTMLCanvasElement>(".world-view")!
+      const gl = canvas.getContext("webgl")
+      if (!gl) return false
+      const sample = document.createElement("canvas")
+      sample.width = 32
+      sample.height = 24
+      const ctx = sample.getContext("2d")!
+      ctx.drawImage(canvas, 0, 0, sample.width, sample.height)
+      const { data } = ctx.getImageData(0, 0, sample.width, sample.height)
+      let opaque = 0
+      const shades = new Set<number>()
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] > 240) opaque++
+        shades.add(data[i + 1])
+      }
+      return opaque > sample.width * sample.height * 0.9 && shades.size > 8
+    })
+    expect(visible).toBe(true)
+  })
+})
+
 test("the first click punches and the sword slashes without pointer lock", async ({ page, request }) => {
   // The browser can deny the initial request after sign-in and scene loading.
   await page.addInitScript(() => {
