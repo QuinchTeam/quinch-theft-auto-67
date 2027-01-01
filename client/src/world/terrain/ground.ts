@@ -7,6 +7,7 @@ import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../rend
 import { beach } from "../shoreline/beach.js"
 import { coastLight } from "../water/optics.js"
 import { rootShade } from "../vegetation/grass/shade.js"
+import { meadowPaint } from "../vegetation/grass/paint.js"
 import { geology } from "./geology.js"
 import { grottoLight } from "./grotto.js"
 import { terrainOcclusion } from "./occlusion.js"
@@ -29,6 +30,7 @@ const ground =
   grottoLight +
   terrainOcclusion +
   rootShade +
+  meadowPaint +
   `
 uniform sampler2D pavingMap;
 uniform sampler2D landPixels;
@@ -60,36 +62,10 @@ vec3 streetFinish(vec2 p,vec3 base,vec3 sand,vec3 earth,float grain,float patche
   return base;
 }
 
-void main() {
-  vec2 plane=surfacePlane(vRest);
-  vec4 fleck=texture2D(landPixels,plane/${tilePixels}.)-.5;
-  vec2 delta=pixelOffset(plane);
-  vec3 paint=vRest+${pixelOrigin}+dFdx(vRest)*delta.x+dFdy(vRest)*delta.y;
-  vec3 normal=normalize(vNormal+clamp(dFdx(vNormal)*delta.x+dFdy(vNormal)*delta.y,vec3(-.18),vec3(.18)));
-  float shore=vColor.a+dFdx(vColor.a)*delta.x+dFdy(vColor.a)*delta.y;
+vec3 terrainPaint(vec3 paint, vec3 normal, vec4 fleck, float shore, float close, float grain,
+                  inout float patches, float island, out float district) {
   vec2 p=paint.xz;
   vec2 pixel=p;
-  float close=1.-smoothstep(12.,38.,distance(vPosition,cameraPosition));
-  float grain=dot(fleck,vec4(.76,.37,.24,.17));
-  float patches = noise(pixel * 0.23) + 0.42 * noise(pixel * 1.2) + grain * 0.13;
-  float diffuse = dot(normal, sun);
-  float light = smoothstep(-.25, 1., diffuse);
-  vec3 blockedSky=fillTone*terrainOcclusion(vRest.xz,vNormal.xz,vPosition.xz-hero.xz);
-  vec3 bed = vec3(0.);
-  float island = p.x > 0. ? vColor.b : 0.;
-  float fresh = smoothstep(2.,16.,shore)*(1.-island);
-  if (paint.y < 0.) {
-    bed = oceanBed(paint,normal,patches,fleck,close);
-    if (fresh > .001) bed = mix(bed,riverBed(paint,patches,fleck,close),fresh);
-    // Deep beds fill most of the frame while diving. Skip streets, crops
-    // and mountain finishes once the wet beach transition is complete.
-    if (paint.y < -.63) {
-      bed = dapple(bed,paint,-paint.y,1.-.58*fresh,close);
-      bed = (sunlight(bed,light*groundShade(paint))-bed*blockedSky)*contact(paint);
-      gl_FragColor=vec4(mist(bed,vPosition),1.);
-      return;
-    }
-  }
   // Project weathering along the face of tall rock cuts. A top-down
   // sample on a cliff stretches into vertical stripes from across a bay.
   float relief = 1.-smoothstep(.61,.947,normal.y);
@@ -105,6 +81,13 @@ void main() {
   // At a steep lagoon wall even the first few metres inland are exposed
   // rock. Sand only accumulates on flatter shelves below the forest.
   grass = max(grass,island*max(relief,smoothstep(2.4,4.9,paint.y)));
+  vec2 town = village(vPosition);
+  float pavingMask = town.x;
+  district = max(town.y, smoothstep(.018,.23,pavingMask)) * grass;
+  // Opaque road paint hides all of the soil and paving layers beneath it.
+  // Shoulders, chipped markings and the far fade keep the full blend.
+  vec4 road = roadFinish(p,grain,patches,fleck);
+  if (road.a >= 1.) return road.rgb;
   vec3 meadow = mix(vec3(.159,.395,.251), vec3(.638,.766,.272), patches * 0.83);
   // Layer cool clover patches, yellow straw and broken leaf shadows. Keep the
   // individual one-pixel strokes local so the hillside stays calm at distance.
@@ -126,8 +109,13 @@ void main() {
   float worn = 1. - smoothstep(1.5, 3.7, ring);
   meadow = mix(meadow, vec3(0.68,0.485,0.285) * (0.85 + 0.22 * patches + 0.13 * grain), worn);
   meadow *= 0.45 + 0.55 * smoothstep(.78, 1.5, length(p));
-  vec3 sand = beachSand(paint,fleck,patches,close,island);
-  sand += (1.-island) * smoothstep(2.,14.,strand) * smoothstep(.2,1.4,paint.y) * vec3(.092,.101,.149);
+  // Inland grass completely hides the tide line. Only the village paving
+  // mask can expose sand again on top of a fully grown field.
+  vec3 sand = vec3(0.);
+  if (grass < 1. || pavingMask > .01) {
+    sand = beachSand(paint,fleck,patches,close,island);
+    sand += (1.-island) * smoothstep(2.,14.,strand) * smoothstep(.2,1.4,paint.y) * vec3(.092,.101,.149);
+  }
   float altitude = paint.y + 8. * (patches - .65);
   float steep = 1. - smoothstep(.64,.96,normal.y + .11*(patches-.62));
   vec3 rock = mix(vec3(.29,.345,.384), vec3(.622,.57,.468), patches);
@@ -233,9 +221,6 @@ void main() {
   float gravel = step(.29,fleck.g)*step(-.1,fleck.a);
   earth *= 1.+.16*grain+.081*fleck.b+close*(.112*quartz-.114*gravel);
   col = mix(col, earth, smoothstep(.41,.68,trail)*smoothstep(-.10,.38,paint.y));
-  vec2 town = village(vPosition);
-  float pavingMask = town.x;
-  float district = max(town.y, smoothstep(.018,.23,pavingMask)) * grass;
   vec3 yard = mix(vec3(.39,.322,.26),vec3(.74,.68,.55),patches);
   col = mix(col,yard*(.97+.21*grain),district*(.83+.16*town.y));
   if (pavingMask > .01) {
@@ -258,8 +243,48 @@ void main() {
   col = lowland(col,p,grain);
   col = waterfrontFinish(col,p,shore,grain,patches,fleck);
   col = metropolis(col,p,grain);
-  col = roadFinish(col,p,grain,patches,fleck);
+  return mix(col,road.rgb,road.a);
+}
+
+void main() {
+  vec2 plane=surfacePlane(vRest);
+  vec4 fleck=texture2D(landPixels,plane/${tilePixels}.)-.5;
+  vec2 delta=pixelOffset(plane);
+  vec3 paint=vRest+${pixelOrigin}+dFdx(vRest)*delta.x+dFdy(vRest)*delta.y;
+  vec3 normal=normalize(vNormal+clamp(dFdx(vNormal)*delta.x+dFdy(vNormal)*delta.y,vec3(-.18),vec3(.18)));
+  float shore=vColor.a+dFdx(vColor.a)*delta.x+dFdy(vColor.a)*delta.y;
+  vec2 p=paint.xz;
+  vec2 pixel=p;
+  float close=1.-smoothstep(12.,38.,distance(vPosition,cameraPosition));
+  float grain=dot(fleck,vec4(.76,.37,.24,.17));
+  float patches = noise(pixel * 0.23) + 0.42 * noise(pixel * 1.2) + grain * 0.13;
+  float diffuse = dot(normal, sun);
+  float light = smoothstep(-.25, 1., diffuse);
+  vec3 blockedSky=fillTone*terrainOcclusion(vRest.xz,vNormal.xz,vPosition.xz-hero.xz);
+  vec3 bed = vec3(0.);
+  float island = p.x > 0. ? vColor.b : 0.;
+  float fresh = smoothstep(2.,16.,shore)*(1.-island);
+  if (paint.y < 0.) {
+    bed = oceanBed(paint,normal,patches,fleck,close);
+    if (fresh > .001) bed = mix(bed,riverBed(paint,patches,fleck,close),fresh);
+    bed = brushPaint(bed,fleck,.78*close);
+    // Deep beds fill most of the frame while diving. Skip streets, crops
+    // and mountain finishes once the wet beach transition is complete.
+    if (paint.y < -.63) {
+      bed = dapple(bed,paint,-paint.y,1.-.58*fresh,close);
+      bed = sunlight(bed,light*groundShade(paint))-bed*blockedSky;
+      // Match the light on the tunnel walls before the deep-bed return.
+      bed = grotto(bed,paint)*contact(paint);
+      gl_FragColor=vec4(mist(bed,vPosition),1.);
+      return;
+    }
+  }
+  float district;
+  vec3 col=terrainPaint(paint,normal,fleck,shore,close,grain,patches,island,district);
   col = wornTracks(col,p,grain);
+  // Carry the same strokes through the shoulders of paths and rock faces.
+  // Pavement and lane markings already have their own directional wear.
+  col = brushPaint(col,fleck,close*(.62-.34*district));
   if (paint.y < 0.) {
     col = mix(col,bed,smoothstep(.02,.63,-paint.y));
     col = dapple(col,paint,-paint.y,1.-.58*fresh,close);
@@ -268,13 +293,21 @@ void main() {
   // high sun than a flat floor and more of a low one. Paint and light distant
   // turf that way, so there is no edge where the last ring of tufts ends.
   float away=distance(vPosition,cameraPosition);
-  float turf=smoothstep(0.,.16,col.g-max(col.r,col.b))*smoothstep(6.,16.,away)*(1.-smoothstep(120.,220.,away));
-  col=mix(col,vec3(.31,.53,.22)*(.75+.35*col.g+.34*(patches-.7)),.7*turf);
+  float green=smoothstep(.012,.116,col.g-max(col.r,col.b))*smoothstep(.04,.96,paint.y);
+  float turf=green*smoothstep(5.,18.,away)*(1.-smoothstep(142.,264.,away));
+  col=mix(col,vec3(.35,.523,.198)*(.76+.36*col.g+.38*(patches-.7)),.59*turf);
+  if(green>.001) col=mix(col,fieldColour(col,pasture(p,fleck)),green);
+  // Rake short marks through the gaps between the standing clumps. The
+  // second projection has a longer stroke and a broken, sunlit end.
+  vec2 rake=vec2(.41*p.x-.19*p.y,.128*p.y+.06*p.x);
+  vec2 tuft=texture2D(landPixels,rake).rg-.5;
+  float dash=tuft.x+.42*tuft.y+.21*fleck.a;
+  col+=green*(vec3(.148,.124,.042)*smoothstep(.31,.51,dash)
+       -vec3(.105,.112,.032)*smoothstep(.31,.51,-dash));
   light=mix(light,.63+.145*max(0.,diffuse),turf);
   col = shadeRoots(col,paint);
   col = (litSurface(col, light * groundShade(paint), paint) - col * blockedSky) * contact(paint);
   col += firelight(paint) * 0.42;
-  if (paint.y < -.65) col = grotto(col,paint);
   gl_FragColor = vec4(mist(col, vPosition), 1.);
 }
 `

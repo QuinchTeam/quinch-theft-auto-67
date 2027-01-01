@@ -18,6 +18,7 @@ export class Daylight {
   readonly keyTone = new Vector3(1.21, 1.12, 0.88)
   readonly shadowGrade = Vector3.Zero()
   readonly highlightGrade = Vector3.Zero()
+  readonly film = Vector3.Zero()
   private tick = -1
 
   update(tick: number) {
@@ -45,33 +46,36 @@ export class Daylight {
     const warm = twilight * (0.44 + 0.56 * day)
     const noon = day * (1 - twilight)
     this.haze.set(
-      0.095 * blue + 0.8 * noon + (0.85 + 0.07 * dawn) * twilight,
-      0.145 * blue + 0.927 * noon + (0.44 + 0.12 * dawn) * twilight,
-      0.275 * blue + 0.957 * noon + (0.53 + 0.08 * dawn) * twilight,
+      0.118 * blue + 0.84 * noon + (0.904 + 0.041 * dawn) * twilight,
+      0.175 * blue + 0.926 * noon + (0.465 + 0.161 * dawn) * twilight,
+      0.324 * blue + 0.945 * noon + (0.526 + 0.129 * dawn) * twilight,
     )
     this.fillTone.set(
-      0.109 * blue + 0.41 * noon + 0.46 * warm,
-      0.158 * blue + 0.59 * noon + 0.35 * warm,
-      0.302 * blue + 0.76 * noon + 0.64 * warm,
+      0.143 * blue + 0.48 * noon + 0.49 * warm,
+      0.198 * blue + 0.603 * noon + (0.369 + .076 * dawn) * warm,
+      0.361 * blue + 0.79 * noon + 0.719 * warm,
     )
     this.keyTone.set(
-      0.274 * blue + 1.21 * noon + 1.47 * warm,
-      0.392 * blue + 1.12 * noon + (0.82 + 0.12 * dawn) * warm,
-      0.607 * blue + 0.88 * noon + (0.45 + 0.14 * dawn) * warm,
+      0.33 * blue + 1.213 * noon + 1.47 * warm,
+      0.453 * blue + 1.086 * noon + (0.836 + 0.13 * dawn) * warm,
+      0.67 * blue + 0.866 * noon + (0.447 + 0.197 * dawn) * warm,
     )
 
     // Give shaded foliage a cool edge in daylight. Open the lower tones
     // under moonlight so dark clothes and paths stay distinct from black.
     this.shadowGrade.set(
-      0.15 * blue - 0.19 * noon - 0.045 * twilight,
-      0.24 * blue - 0.045 * noon + 0.036 * twilight,
-      0.18 * blue + 0.13 * noon + 0.20 * twilight,
+      0.19 * blue - 0.105 * noon + 0.02 * twilight,
+      0.24 * blue - 0.065 * noon + 0.032 * twilight,
+      0.176 * blue + 0.196 * noon + 0.214 * twilight,
     )
     this.highlightGrade.set(
-      0.16 * blue + 0.095 * noon + 0.16 * twilight,
-      0.065 * blue + 0.04 * noon + 0.065 * twilight,
-      -0.08 * blue - 0.055 * noon - 0.09 * twilight,
+      0.16 * blue + 0.144 * noon + 0.175 * twilight,
+      0.065 * blue + 0.049 * noon + 0.066 * twilight,
+      -0.08 * blue - 0.078 * noon - 0.062 * twilight,
     )
+    // Contrast, highlight compression and shadow lift. Zeroes keep the
+    // separately lit portrait studio neutral before the world clock starts.
+    this.film.set(.13 * day + .035 * twilight, .68 + .19 * day, .032 - .013 * day)
   }
 }
 

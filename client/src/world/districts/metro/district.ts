@@ -150,6 +150,9 @@ type Cell = CityBlock & {
 }
 export function streamManila(m: Material, software: boolean, cities?: CityStream) {
   const ranges = lodRanges("bgcDense", software)
+  // Landmark crowns and all window grids survive in the skyline. Retire
+  // the fine roof hardware and ledges once the blocks read as silhouettes.
+  const skyline = software ? 540 : 810
   const trim = closeups(software)
   function closeMesh(b: Lot, center: number) {
     const g = closeGeometry(b, center)
@@ -179,7 +182,7 @@ export function streamManila(m: Material, software: boolean, cities?: CityStream
         const far = y > 130 ? 2500 : t.tall ? 1630 : 760
         const previous = item.level === "skyline" ? 0 : item.level
         if (distance > far + (previous >= 0 ? 32 : 0)) item.target = -1
-        else if (software && distance > (item.level === "skyline" ? 490 : 540)) item.target = "skyline"
+        else if (distance > skyline - (item.level === "skyline" ? 50 : 0)) item.target = "skyline"
         else
           item.target = districtDetail(
             ranges,

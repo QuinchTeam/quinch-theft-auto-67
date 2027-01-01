@@ -269,6 +269,7 @@ vec3 province(vec3 base,vec2 p,float grain,float patches,vec4 fleck,float close)
   float chipped = roadGrain - scar * close;
   float cropLight = .865 + .19*patches + .17*grain + .09*fleck.r;
   vec3 tint=mark.rgb*mix(cropLight,chipped,asphalt);
+  tint=brushPaint(tint,fleck,close*.34*asphalt);
   return mix(base,mix(tint,bed,rice),max(rice,smoothstep(.16,.91,mark.a)));
 }
 `

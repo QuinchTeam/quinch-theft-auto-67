@@ -59,7 +59,12 @@ Run `pnpm trees` for placement counts, triangle counts and texture sizes. The [t
 
 ## Screenshots
 
+See the [painted world gallery](docs/world-art.md) for meadow, city, coast and night views from the game.
+
 <p align="center">
+  <a href="docs/world-art.md"><img src="docs/screenshots/world-hillside.webp" alt="Wildflowers and bands of golden grass under the pines" width="49%"></a>
+  <a href="docs/world-art.md"><img src="docs/screenshots/world-sunset.webp" alt="Sunset and gold-edged clouds over Baguio Landing" width="49%"></a>
+  <br>
   <a href="docs/screenshots/inventory.webp"><img src="docs/screenshots/inventory.webp" alt="Inventory with Shabu, Quinch Coins, fish and a six-slot hotbar" width="49%"></a>
   <a href="docs/map.md"><img src="docs/screenshots/island-map.webp" alt="Island overview with seven selectable regions" width="49%"></a>
   <br>

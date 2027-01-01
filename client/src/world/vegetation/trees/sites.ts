@@ -28,6 +28,7 @@ export type RegionalSite = {
   bare?: boolean
   scale?: number
   silhouette?: { type: number; width: number; scale: number }
+  distantRange?: "mall"
   build: Builder
 }
 
@@ -39,6 +40,7 @@ function register(build: Builder) {
   regionalModels.push(build)
   return type
 }
+const mallTreeSites = new Set(mallTrees.map((tree) => tree.x + "/" + tree.z + "/" + tree.kind))
 
 type Collection = {
   group: "BGC" | "Pantalan" | "Smokey Mountain" | "Indoor"
@@ -82,6 +84,7 @@ function streetSites(kind: keyof typeof streetTrees) {
       crownBase: palm ? 0.53 : 0.32,
       scale,
       silhouette: { type, width: 1, scale },
+      distantRange: mallTreeSites.has(x + "/" + z + "/" + kind) ? "mall" : undefined,
       build: forms[key],
     })
   }

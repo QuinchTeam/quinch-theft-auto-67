@@ -17,7 +17,11 @@ vec3 beachSand(vec3 p,vec4 fleck,float patches,float close,float lagoon){
   float chips=step(.39,fleck.r)*step(.16,fleck.b);
   float stones=step(.37,fleck.g)*step(.22,fleck.a);
   sand*=.94+.094*patches+grit+close*(.031*cord+.072*rim-.16*stones);
+  // A soft ochre lip follows the tide mark; a cooler pass underneath keeps
+  // the wet edge connected to the water instead of reading as a dotted line.
+  sand+=close*rim*mix(vec3(-.037,-.018,.009),vec3(.062,.042,.012),dry);
   sand+=vec3(.11,.136,.14)*chips*close;
+  sand=brushPaint(sand,fleck,.38*close);
   // Read the sky on the thin film left above the breaking wave.
   vec3 eye=normalize(cameraPosition-p);
   float film=(1.-smoothstep(.081,.36,runup))*smoothstep(-.2,.02,damp);

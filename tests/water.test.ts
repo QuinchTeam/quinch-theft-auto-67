@@ -4,7 +4,7 @@ import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js"
 import { Scene } from "@babylonjs/core/scene.js"
 import { auditWater, auditWaterSite } from "../scripts/assets/water.js"
 import { createCars } from "../client/src/vehicles/cars.js"
-import { waterSites } from "../client/src/world/water/catalog.js"
+import { openSea, seaHorizon, waterSites } from "../client/src/world/water/catalog.js"
 import { createOcean, waterMaterial } from "../client/src/world/water/ocean.js"
 import { WaterContacts, splashLife, splashSlots } from "../client/src/world/water/splashes.js"
 import { surfaceHeight } from "../client/src/world/water/waves.js"
@@ -15,12 +15,28 @@ import { basins, dyePools, raisedPools, steppingStones, upperBowls } from "../sh
 import { afloat, FLOAT_DEPTH, lake, waterLevel } from "../shared/baguio/water.js"
 import { climbTarget, holdDistance } from "../shared/climbing.js"
 import type { Auto } from "../shared/driving.js"
+import { LAND_RADIUS, SEA_EAST } from "../shared/geography.js"
 import { linkCenter, riverLinks } from "../shared/metro/crossings.js"
 import { canalZ, floodway, streetHeight } from "../shared/metro/estero.js"
 import { footing } from "../shared/surfaces.js"
 import { elevation, POND, riverX } from "../shared/terrain.js"
 import { falls } from "../shared/province/water.js"
 import { canResume, canStep } from "../shared/world.js"
+
+test("the sea meets the coast and reaches past the haze at every map edge on four quads", () => {
+  const sea = openSea()
+  assert.equal(sea.indices.length, 4 * 6)
+  for (let i = 0; i < 12; i += 3) {
+    const [x, y, z] = sea.positions.slice(i, i + 3)
+    const [outerX, outerY, outerZ] = sea.positions.slice(i + 12, i + 15)
+    assert.equal(x, x > 0 ? SEA_EAST : -LAND_RADIUS)
+    assert.equal(Math.abs(z), LAND_RADIUS)
+    assert.equal(y, 0)
+    assert.equal(outerY, y)
+    assert.ok((outerX - x) * Math.sign(x) >= seaHorizon)
+    assert.ok((outerZ - z) * Math.sign(z) >= seaHorizon)
+  }
+})
 
 test("water budgets cover every level, the reflection, coastal grid and both spray profiles", () => {
   const result = auditWater()

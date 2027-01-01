@@ -1,5 +1,6 @@
 import type { Material } from "@babylonjs/core/Materials/material.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
+import { silhouetteBatches } from "../../../rendering/geometry.js"
 import { TreeGeometry } from "./branches.js"
 import { treeDetail } from "./detail.js"
 import type { distantForest } from "./impostors.js"
@@ -15,6 +16,9 @@ type Cell = {
   range: number
   indoor: boolean
   sites: Tree[]
+  mall: boolean
+  showFar?: (visible: boolean) => void
+  batch?: Cell[]
   distant?: Mesh
 }
 
@@ -28,32 +32,59 @@ export function growRegionalTrees(
   const cells = new Map<string, Cell>()
   const levels = treeDetail(software)
   const size = 36
+  function rangeFor(group: string, mall: boolean) {
+    if (group === "Indoor") return 49
+    if (group === "BGC") return mall ? (software ? 1200 : 1600) : software ? 330 : 820
+    if (group === "Pantalan") return 330
+    return software ? 310 : 510
+  }
   for (const { group, name, sites } of regionalDesigns) {
     const indoor = group === "Indoor"
-    const range = indoor
-      ? 49
-      : group === "BGC"
-        ? software
-          ? 126
-          : 192
-        : group === "Pantalan"
-          ? 330
-          : software
-            ? 310
-            : 510
     for (const site of sites) {
+      const mall = group === "BGC" && site.distantRange === "mall"
+      const range = rangeFor(group, mall)
       const x = (Math.floor(site.x / size) + 0.5) * size
       const z = (Math.floor(site.z / size) + 0.5) * size
-      const key = group + "/" + x + "/" + z
+      const key = group + "/" + (mall ? "mall/" : "city/") + x + "/" + z
       let cell = cells.get(key)
       if (!cell) {
-        cell = { x, z, minY: site.y, maxY: site.y, sites: [], indoor, range }
+        cell = { x, z, minY: site.y, maxY: site.y, sites: [], indoor, range, mall }
         cells.set(key, cell)
       }
       cell.minY = Math.min(cell.minY, site.y)
       cell.maxY = Math.max(cell.maxY, site.y)
       cell.sites.push({ ...site, name: group + "/" + name, shared: indoor || group === "BGC", near: false })
     }
+  }
+
+  const tiles = silhouetteBatches()
+  const batches = new Map<string, Cell[]>()
+  const coarseSize = 384
+  for (const cell of cells.values()) {
+    if (cell.sites[0].silhouette === undefined || (!cell.mall && !cell.sites[0].shared)) continue
+    const tileKey = cell.mall
+      ? "MOA"
+      : Math.floor(cell.x / coarseSize) + "/" + Math.floor(cell.z / coarseSize)
+    let batch = batches.get(tileKey)
+    if (!batch) batches.set(tileKey, (batch = []))
+    batch.push(cell)
+    cell.batch = batch
+  }
+
+  // Assemble a tile on its first distant view. Each grove contributes
+  // the same number of atlas slices per tree, including on software.
+  function makeBatch(cells: Cell[]) {
+    const sites = cells.flatMap((cell) =>
+      cell.sites.map(({ x, y, z, angle, silhouette }) => ({
+        x, y, z, rotation: -angle, ...silhouette!,
+      })),
+    )
+    const mesh = buildGrove(sites)
+    mesh.name = cells[0].mall ? "woodland / MOA palms" : "woodland / BGC trees"
+    const stride = mesh.getTotalIndices() / sites.length
+    if (!Number.isInteger(stride)) throw new Error("Distant tree batch has uneven site spans")
+    const show = tiles.add(mesh, cells.map((cell) => cell.sites.length * stride))
+    cells.forEach((cell, i) => { cell.showFar = show[i] })
   }
 
   function distant(cell: Cell) {
@@ -117,7 +148,11 @@ export function growRegionalTrees(
       const distance = Math.hypot(x - cell.x, z - cell.z, vertical)
       const visible = distance < cell.range + size * 0.71
       const individual = visible && (cell.indoor || levels.individual(distance, !!cell.sites[0].tree))
-      if (visible && !individual) {
+      const showFar = visible && !individual
+      if (cell.batch) {
+        if (showFar && !cell.showFar) makeBatch(cell.batch)
+        cell.showFar?.(showFar)
+      } else if (showFar) {
         cell.distant ??= distant(cell)
         cell.distant.setEnabled(true)
       } else if (!visible && cell.distant) {
@@ -142,6 +177,7 @@ export function growRegionalTrees(
         active.push({ ...site, tree: site.tree })
       }
     }
+    tiles.flush()
     return active
   }
 }

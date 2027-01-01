@@ -244,7 +244,7 @@ const splashFragment = common + `
 varying vec4 vColor;
 void main() {
   if (vColor.a < 0.) discard;
-  gl_FragColor = vec4(vColor.rgb*ambientTint(), 1.);
+  gl_FragColor = vec4(grade(vColor.rgb*ambientTint()), 1.);
 }
 `
 

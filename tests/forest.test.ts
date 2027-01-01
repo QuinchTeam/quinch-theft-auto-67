@@ -12,7 +12,7 @@ import { treeGeometry } from "../client/src/world/vegetation/trees/foliage.js"
 import { growTrees } from "../client/src/world/vegetation/trees/forest.js"
 import { atlasLayout, distantForest } from "../client/src/world/vegetation/trees/impostors.js"
 import { treeMaterial } from "../client/src/world/vegetation/trees/material.js"
-import { pixelsPerMetre, tilePixels } from "../client/src/rendering/pixels.js"
+import { grainPixels, pixelsPerMetre, tilePixels } from "../client/src/rendering/pixels.js"
 import { regionalDesigns, regionalModels } from "../client/src/world/vegetation/trees/sites.js"
 import {
   fruitTree,
@@ -24,6 +24,7 @@ import { plantings } from "../shared/baguio/pines.js"
 import { LAND_RADIUS, ORIGINAL_RADIUS } from "../shared/geography.js"
 import { citySand } from "../shared/waterfront/dunes.js"
 import { mallTrees } from "../shared/moa/boulevard.js"
+import { mallX, mallZ } from "../shared/moa/site.js"
 import { manilaTrees } from "../shared/metro/blocks.js"
 import { waterfrontTrees } from "../shared/waterfront/sites.js"
 import { waterfrontClearance } from "../shared/waterfront/survey.js"
@@ -158,6 +159,27 @@ test("regional trees keep woodland bark UVs, folded leaves and fixed props acros
         previous = g.indices.length
       }
     }
+  }
+})
+
+test("pigment spans stay connected and each octave keeps its own grid", () => {
+  const rgba = grainPixels()
+  assert.deepEqual(rgba, grainPixels())
+  for (const [channel, step] of [1, 2, 4, 8].entries()) {
+    let contrast = 0, sum = 0
+    for (let y = 0; y < tilePixels; y++) {
+      for (let x = 0; x < tilePixels; x++) {
+        const value = rgba[(y * tilePixels + x) * 4 + channel]
+        const corner = (y - y % step) * tilePixels + x - x % step
+        assert.equal(value, rgba[corner * 4 + channel])
+        sum += value
+        contrast += Math.abs(value - rgba[(y * tilePixels + (x + step) % tilePixels) * 4 + channel])
+      }
+    }
+    const count = tilePixels ** 2
+    assert.ok(Math.abs(sum / count - 127.5) < 12, "mip levels approach a neutral wash")
+    // Uncorrelated byte noise averages 85 levels between adjacent samples.
+    if (channel < 2) assert.ok(contrast / count > 25 && contrast / count < 68, "short connected strokes")
   }
 })
 
@@ -438,6 +460,43 @@ test("distant woodland batches are built on approach and reused on return", () =
     assert.ok(visited.size > camp.size)
     grove(0, 0)
     assert.deepEqual(batches(), visited)
+  } finally {
+    engine.dispose()
+  }
+})
+
+test("regional street-tree batches retain one MOA draw and hide close cells without gaps", () => {
+  const engine = new NullEngine()
+  try {
+    const scene = new Scene(engine)
+    const flagged = regionalDesigns
+      .filter((design) => design.group === "BGC")
+      .flatMap((design) => design.sites)
+      .filter((site) => site.distantRange === "mall")
+    assert.equal(flagged.length, mallTrees.length)
+
+    const grove = growTrees(new Material("test", scene), false)
+    grove(-4000, -4000)
+    assert.equal(scene.meshes.filter((mesh) => mesh.name === "woodland / MOA palms").length, 0)
+
+    const overlookX = mallX + 500
+    grove(overlookX, mallZ, 10)
+    const palms = scene.meshes.filter((mesh) => mesh.name === "woodland / MOA palms")
+    assert.equal(palms.length, 1)
+    const palmsMesh = palms[0]
+    const distantCount = palmsMesh.getTotalIndices()
+    assert.ok(palmsMesh.isEnabled() && distantCount > 0)
+
+    const tree = mallTrees[0]
+    grove(tree.x, tree.z, tree.y ?? 0)
+    const closeCount = palmsMesh.getTotalIndices()
+    assert.ok(closeCount > 0 && closeCount < distantCount, "the nearby cell leaves the shared distant batch")
+    assert.ok(scene.meshes.some((mesh) => mesh.name === "BGC/palm" || mesh.name === "BGC/rain" || mesh.name === "BGC/grove"))
+
+    grove(overlookX, mallZ, 10)
+    assert.equal(palmsMesh.getTotalIndices(), distantCount, "the far silhouette returns when the close cell leaves")
+    grove(-4000, -4000)
+    assert.equal(palmsMesh.isEnabled(), false)
   } finally {
     engine.dispose()
   }

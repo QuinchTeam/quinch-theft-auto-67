@@ -6,7 +6,7 @@ import { interior } from "../../buildings/bgc/interiors.js"
 import { civicArt } from "./plazas.js"
 import { paintedLanes } from "../../infrastructure/lanes.js"
 import { riverBridges } from "../../infrastructure/river-bridges.js"
-import { Geometry, uploadMesh, type MeshBuffers } from "../../../rendering/geometry.js"
+import { Geometry, silhouetteBatches, uploadMesh, type MeshBuffers } from "../../../rendering/geometry.js"
 import type { CityBlock, CityStream } from "../city-stream.js"
 import type { BlockModel } from "../../sites.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
@@ -47,7 +47,53 @@ function build(b: BlockModel, m: Material, d: Detail, buffers?: MeshBuffers) {
   return mesh
 }
 
-type Block = CityBlock & { model: BlockModel; level: Detail; target: Detail; far?: Mesh; mesh?: Mesh }
+type Block = CityBlock & {
+  model: BlockModel
+  level: Detail
+  target: Detail
+  showFar?: (visible: boolean) => void
+  mesh?: Mesh
+}
+
+// Bank the low-detail silhouettes in local tiles. Only their index lists
+// change when a tower is replaced by a closer model, never the vertex data.
+const farTileSize = 200
+function distantTiles(blocks: Block[], material: Material) {
+  const tiles = silhouetteBatches()
+  const groups = new Map<string, { x: number; z: number; blocks: Block[] }>()
+  for (const block of blocks) {
+    if (block.model.dense) continue
+    const tx = Math.floor(block.model.x / farTileSize)
+    const tz = Math.floor(block.model.z / farTileSize)
+    const key = tx + ":" + tz
+    let group = groups.get(key)
+    if (!group) {
+      group = { x: (tx + 0.5) * farTileSize, z: (tz + 0.5) * farTileSize, blocks: [] }
+      groups.set(key, group)
+    }
+    group.blocks.push(block)
+  }
+  for (const [key, group] of groups) {
+    const geometry = new Geometry()
+    const counts: number[] = []
+    for (const block of group.blocks) {
+      const model = block.model
+      const part = new Geometry()
+      model.build(part, 0)
+      // Geometry.append rotates in x/z. Babylon rotation.y uses the opposite sign.
+      geometry.append(part, model.x - group.x, model.y, model.z - group.z, model.angle)
+      counts.push(part.indices.length)
+    }
+    if (!geometry.indices.length) continue
+    const buffers = geometry.buffers()
+    const mesh = uploadMesh("Bonifacio far tile " + key, material, buffers)
+    mesh.position.set(group.x, 0, group.z)
+    mesh.freezeWorldMatrix()
+    const show = tiles.add(mesh, counts)
+    group.blocks.forEach((block, i) => { block.showFar = show[i] })
+  }
+  return tiles
+}
 
 export function createBGC(m: Material, software: boolean, cities?: CityStream) {
   const ranges = lodRanges("bgc", software)
@@ -55,9 +101,9 @@ export function createBGC(m: Material, software: boolean, cities?: CityStream) {
   const blocks: Block[] = metroBlocks.map((model, index) => ({
     model, index,
     distance: Infinity,
-    far: model.dense ? undefined : build(model, m, 0),
     level: 0, target: 0,
   }))
+  const far = distantTiles(blocks, m)
   const pending: Block[] = []
   let oldX = Infinity,
     oldZ = Infinity,
@@ -79,12 +125,15 @@ export function createBGC(m: Material, software: boolean, cities?: CityStream) {
           b.mesh = undefined
           b.level = 0
         }
-        b.far?.setEnabled(!b.level && b.distance < (y > 135 ? 3000 : 1780))
+        b.showFar?.(!b.level && b.distance < (y > 135 ? 3000 : 1780))
         if (b.target !== b.level) pending.push(b)
       }
       pending.sort((a, b) => a.distance - b.distance)
     }
-    if (!pending.length) return
+    if (!pending.length) {
+      far.flush()
+      return
+    }
     const jump = moved > 80
     const end = performance.now() + (software ? 2 : 3)
     while (pending.length) {
@@ -93,10 +142,11 @@ export function createBGC(m: Material, software: boolean, cities?: CityStream) {
       const mesh = build(b.model, m, b.target, b.job?.buffers)
       b.job = undefined
       b.mesh?.dispose()
-      b.far?.setEnabled(false)
       b.mesh = mesh
       b.level = b.target
+      b.showFar?.(false)
       if (performance.now() > end && (!jump || !pending.length || pending[0].distance > 32)) break
     }
+    far.flush()
   }
 }

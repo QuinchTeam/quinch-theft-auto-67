@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera.js"
 import { NullEngine } from "@babylonjs/core/Engines/nullEngine.js"
+import { Vector3 } from "@babylonjs/core/Maths/math.vector.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import { Scene } from "@babylonjs/core/scene.js"
 import { groundSampler, terrainResolution } from "../client/src/world/terrain/grid.js"
@@ -54,6 +56,26 @@ test("wide crowns overlap neighbouring trees and shade their lower interiors acr
     assert.ok(inside > 300 && outside > 300, level + " needs leaves in both tiers")
     assert.ok(core / inside < (rim / outside) * 0.7, level + " needs a dark interior")
   }
+})
+
+test("pine middle crowns keep layered, darker lower boughs for the distant atlas", () => {
+  const type = species.findIndex((tree) => tree.name === "pine")
+  assert.ok(type >= 0, "pine species exists")
+  const pine = treeGeometry(type, "middle")
+  const height = species[type].height
+  const band = (low: number, high: number) => {
+    let green = 0, count = 0
+    for (let i = 0; i < pine.positions.length / 3; i++) {
+      const y = pine.positions[i * 3 + 1], tag = pine.colors[i * 4 + 3]
+      if (y < low * height || y > high * height || tag <= 0 || tag > 1) continue
+      green += pine.colors[i * 4 + 1]
+      count++
+    }
+    return { green: green / count, count }
+  }
+  const lower = band(0.46, 0.67), upper = band(0.72, 0.94)
+  assert.ok(lower.count > 100 && upper.count > 100)
+  assert.ok(lower.green < upper.green, "upper shoots carry more sage light than lower scallops")
 })
 
 test("each outdoor tree casts a continuous trunk and at most one crown shadow", () => {
@@ -117,6 +139,43 @@ test("scrub stays off sports fields, clipped city turf and cultivated or fallow 
 
 test("layered thickets fit their triangle budgets and keep leaf, petal and wind data", () => {
   assert.deepEqual(auditThickets(), { designs: 4, meshes: 12 })
+})
+
+test("one-sided ink covers a minority of blades and never crosses the loose litter", () => {
+  for (const [name, builder] of Object.entries(coverForms)) {
+    const g = builder()
+    const marker = name === "crop" ? 2 : name === "grass" || name === "sward" ? 1 : 0
+    assert.equal(g.uvs.length * 3, g.positions.length * 2)
+    let blades = 0, inked = 0
+    for (let i = 0; i < g.uvs.length; i += 2) {
+      const side = g.uvs[i], style = g.uvs[i + 1]
+      assert.equal(Math.abs(style), marker)
+      if (!marker) continue
+      const bend = g.colors[i * 2 + 3]
+      assert.ok(Math.abs(Math.abs(side) + bend - 1) < 1e-6, "the margin follows the taper")
+      if (bend !== 1) continue
+      blades++
+      if (style > 0) inked++
+    }
+    if (marker) assert.ok(inked > 0 && inked * 3 < blades)
+  }
+})
+
+test("short grass reads as three compact rooted paint clumps", () => {
+  const fan = coverForms.grass()
+  const points: number[][] = []
+  for (let i = 0; i < fan.positions.length; i += 3)
+    if (Math.abs(fan.positions[i + 1] + 0.023) < 1e-6) points.push(fan.positions.slice(i, i + 3))
+  const roots = Array.from({ length: 18 }, (_, i) => {
+    const x = (points[i * 2][0] + points[i * 2 + 1][0]) / 2
+    const z = (points[i * 2][2] + points[i * 2 + 1][2]) / 2
+    return { radius: Math.hypot(x, z), angle: (Math.atan2(z, x) + Math.PI * 2) % (Math.PI * 2) }
+  })
+  assert.ok(Math.max(...roots.map(({ radius }) => radius)) < 0.09, "blades stay gathered around their roots")
+  for (let clump = 0; clump < 3; clump++) {
+    const center = 0.24 + clump * (Math.PI * 2 / 3)
+    assert.ok(roots.filter(({ angle }) => Math.abs(Math.atan2(Math.sin(angle - center), Math.cos(angle - center))) < 0.5).length >= 5)
+  }
 })
 
 test("short grass fills open ground with repeatable fans rooted on the slope", () => {
@@ -359,6 +418,49 @@ test("ground cover reuses one batch per form and ring, and streams a shorter rad
       assert.equal(cover.shade.area.z, 0, "clear the last grass shadow at sea")
       scene.dispose()
     }
+  } finally {
+    engine.dispose()
+  }
+})
+
+test("turning or scoping keeps all visible roots with one draw per ring and no resurvey", (t) => {
+  const engine = new NullEngine()
+  try {
+    const scene = new Scene(engine)
+    const cover = createGroundCover(scene, false)
+    const ring = scene.meshes.filter((mesh) => mesh.name === "ground cover sward").at(-1) as Mesh
+    const buffers = t.mock.method(ring, "thinInstanceSetBuffer")
+    t.mock.method(performance, "now", () => 0)
+    const at = { x: 105, y: 26, z: 110 }
+    const sample = () => () => 26
+    cover.update(at, sample)
+    const data = buffers.mock.calls.find((call) => call.arguments[0] === "matrix")!.arguments[1]!
+    const roots = () => Array.from({ length: ring.thinInstanceCount }, (_, i) => Vector3.FromArray(data, i * 16 + 12))
+    const all = roots()
+    assert.ok(all.length > 1500)
+    const camera = new FreeCamera("meadow", new Vector3(105, 28, 110), scene)
+    const uploads = t.mock.method(ring, "thinInstanceBufferUpdated")
+    function look(angle: number, fov = 0.81) {
+      camera.fov = fov
+      camera.setTarget(new Vector3(105 + Math.sin(angle) * 100, 26, 110 + Math.cos(angle) * 100))
+      scene.updateTransformMatrix(true)
+      scene.onBeforeCameraRenderObservable.notifyObservers(camera)
+      const submitted = new Set(roots().map((root) => root.toString()))
+      const inside = all.filter((p) => scene.frustumPlanes.every((plane) => plane.dotCoordinate(p) >= 0))
+      assert.ok(inside.length > 0)
+      for (const p of inside) assert.ok(submitted.has(p.toString()), "missing root " + p.toString())
+      assert.ok(submitted.size < all.length * 0.65, "skip roots well behind the camera")
+      return submitted.size
+    }
+    look(0)
+    look(0.01)
+    assert.equal(uploads.mock.callCount(), 1, "small turn reuses padded batch")
+    const wide = look(Math.PI)
+    assert.equal(uploads.mock.callCount(), 2, "turn around in place")
+    assert.ok(look(Math.PI, 0.13) < wide, "narrow the field for a scope")
+    look(Math.PI, 1.15)
+    assert.equal(uploads.mock.callCount(), 4)
+    scene.dispose()
   } finally {
     engine.dispose()
   }

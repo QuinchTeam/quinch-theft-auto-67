@@ -5,6 +5,7 @@ import { surface } from "../../../rendering/lighting.js"
 import { districtDetail, lodRanges, type Detail } from "../../../rendering/lod.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../../rendering/pixels.js"
 import { meadowPatch, patchSize } from "./clumps.js"
+import { meadowPaint } from "./paint.js"
 import { thicketPatch, thicketSize } from "./thickets.js"
 import type { PatchSampler } from "../../terrain/grid.js"
 
@@ -56,6 +57,7 @@ const grassFragment =
   common +
   surface +
   pixelProjection +
+  meadowPaint +
   `
 varying vec2 vDetail;
 varying vec3 vRest;
@@ -70,9 +72,12 @@ void main() {
   float t=clamp(vColor.a+dFdx(vColor.a)*delta.x+dFdy(vColor.a)*delta.y,0.,1.);
   float diffuse=dot(n,sun);
   float light=(.52+.22*t+.21*max(0.,diffuse))*groundShade(vPosition);
-  float grain=dot(tile,vec4(.16,.18,.14,.055));
+  float grain=dot(tile,vec4(.07,.075,.072,.055));
   float close=1.-smoothstep(7.,20.,distance(cameraPosition,vPosition));
   float ridge=1.-smoothstep(.08,.29,abs(uv.x));
+  // Folded leaves keep their width to the knee. Leave the sun-facing
+  // margin open. Some shaded folds take the same ink as a short tuft.
+  float edge=bladeInk(vDetail.x-.56*min(vColor.a/.56,(1.-vColor.a)/.44),vColor.a);
   if(vDetail.y>1.5){
     float pollen=1.-smoothstep(2.16,2.41,uv.y);
     col=mix(col,vec3(1.,.61,.12),.32*pollen);
@@ -81,12 +86,19 @@ void main() {
   } else {
     float tip=smoothstep(.51,1.,t);
     float veins=1.-smoothstep(.03,.15,abs(fract((uv.y-.19*abs(uv.x))*4.)-.5));
-    col*=mix(vec3(.42,.62,.74),vec3(1.13,1.09,.94),t);
-    col+=vec3(.162,.153,.051)*close*(.62*ridge+.25*veins+.49*tip);
+    float field=pasture(vRest.xz+${pixelOrigin}.xz,tile);
+    float green=smoothstep(-.02,.13,vColor.g-vColor.r);
+    col=mix(col,vec3(.436,.598,.22),.36*green*(1.-smoothstep(.4,.95,t)));
+    col*=mix(vec3(.69,.81,.83),vec3(1.045,1.03,.94),t);
+    col=mix(col,fieldColour(col,field),.22+.54*green);
+    col+=vec3(.131,.114,.043)*close*(.59*ridge+.24*veins+.45*tip);
+    col+=vec3(.061,.049,.013)*smoothstep(.53,.61,t+.14*tile.g);
+    float shadow=1.-smoothstep(.24,.73,diffuse+.23*tile.a);
+    col=mix(col,col*vec3(.36,.49,.64)+vec3(.01,.016,.058),edge*(.136+.56*shadow));
     float back=pow(max(0.,-dot(normalize(cameraPosition-vPosition),sun)),3.);
     col+=vec3(.22,.163,.045)*back*t;
   }
-  col=litSurface(col*(1.+grain),light,vPosition)*contact(vPosition);
+  col=litSurface(brushPaint(col,tile,.69)*(1.+grain),light,vPosition)*contact(vPosition);
   col+=firelight(vPosition)*.54;
   gl_FragColor=vec4(mist(col,vPosition),1.);
 }

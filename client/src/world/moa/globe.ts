@@ -1,11 +1,11 @@
 import { Frame, light, metal, plaster } from "../../rendering/frame.js"
 import { Geometry, TAU, type XYZ } from "../../rendering/geometry.js"
-import { plaza } from "../../../../shared/moa/site.js"
-import { bright, glowStrip, ink, navy, rod, screen, sign, turf, type Detail, type Exhibit } from "./kit.js"
+import { globe as siteGlobe, mallX, plaza } from "../../../../shared/moa/site.js"
+import { bright, glowStrip, ink, navy, rod, screen, sign, skylineLattice, turf, type Detail, type Exhibit } from "./kit.js"
 
-const centre = -244,
-  radius = 14.45,
-  height = plaza + 19.1
+export const globeHeight = plaza + 19.1
+const centre = siteGlobe.x - mallX,
+  radius = 14.45
 const rad = Math.PI / 180
 // Hand-plotted continental silhouettes on the open LED globe. Rotating the
 // longitudes a quarter turn puts Southeast Asia above the approach road.
@@ -162,7 +162,25 @@ function at(longitude: number, latitude: number, r = radius): XYZ {
   const a = (longitude - 123) * rad,
     b = latitude * rad,
     span = r * Math.cos(b)
-  return [centre - span * Math.cos(a), height + r * Math.sin(b), -span * Math.sin(a)]
+  return [centre - span * Math.cos(a), globeHeight + r * Math.sin(b), -span * Math.sin(a)]
+}
+
+// The open steel truss is subpixel on the horizon. Keep the exact outline
+// and sample the same land plates on larger facets over a blue-green core.
+export function skylineGlobe(g: Geometry) {
+  const f = new Frame(g)
+  g.loft([[plaza, 9, 9, centre], [plaza + 4.9, 6, 6, centre]], ink, 10, plaster)
+  for (let i = -180; i < 180; i += 20) {
+    for (let j = -90; j < 90; j += 20) {
+      const [x, y, z] = at(i + 10, j + 10, 1)
+      const mainland = continent(i + 10, j + 10)
+      // The meridians meet at one point on either pole.
+      const face = [at(i, j), at(i + 20, j + 20)]
+      if (j > -90) face.splice(1, 0, at(i + 20, j))
+      if (j < 70) face.push(at(i, j + 20))
+      f.face(face, [x - centre, y - globeHeight, z], mainland ? 0x04c9ea : 0x17537e, skylineLattice)
+    }
+  }
 }
 
 function globe(g: Geometry, detail: Detail) {
@@ -213,7 +231,7 @@ function globe(g: Geometry, detail: Detail) {
       const tint = (i * 13 + j * 7) % 5 === 0 ? 0x60e8e7 : (i + j) % 2 ? 0x0a91e1 : 0x03acce
       f.face(
         [at(i, j), at(i + step, j), at(i + step, Math.min(90, j + step)), at(i, Math.min(90, j + step))],
-        [p[0] - centre, p[1] - height, p[2]],
+        [p[0] - centre, p[1] - globeHeight, p[2]],
         tint,
         screen,
       )
@@ -271,7 +289,7 @@ export const globeExhibit: Exhibit = {
   name: "MOA Globe",
   u: centre,
   v: 0,
-  y: height,
+  y: globeHeight,
   radius: 26,
   zone: "outside",
   draw: globe,

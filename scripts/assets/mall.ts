@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { Geometry } from "../../client/src/rendering/geometry.js"
 import { mallExhibits } from "../../client/src/world/moa/district.js"
+import { mallSkyline } from "../../client/src/world/moa/far.js"
 import { columns, plates, rows } from "../../client/src/world/moa/kit.js"
 import { bayMaterial } from "../../client/src/world/moa/material.js"
 import { checkMesh, checkPaint } from "./mesh.js"
@@ -10,6 +11,7 @@ import { checkMesh, checkPaint } from "./mesh.js"
 // footprint, including rotated spans, returns, handrails and suspended art.
 export function auditMall() {
   checkPaint((scene) => [bayMaterial(scene).material])
+  checkMesh("MOA distant skyline", mallSkyline, 1200, "projection")
   const exhibits = mallExhibits()
   const limits = [6500, 14_000, 35_000]
   let meshes = 0

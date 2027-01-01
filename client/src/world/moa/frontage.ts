@@ -43,7 +43,16 @@ const strokes: Record<string, number[][]> = {
   I: [[0.5, 0, 0.5, 1]],
 }
 
-function title(g: Geometry) {
+// Wide strokes on the horizon need only their front face. Keep the
+// lettering in the same place as the rods on the street-level frontage.
+function ribbon(f: Frame, a: XYZ, b: XYZ, tint: number) {
+  const dy = b[1] - a[1], dz = b[2] - a[2]
+  const width = 0.64 / Math.hypot(dy, dz)
+  const edge = ([x, y, z]: XYZ, s: number): XYZ => [x, y + s * dz * width, z - s * dy * width]
+  f.face([edge(a, -1), edge(a, 1), edge(b, 1), edge(b, -1)], [-1, 0, 0], tint, light)
+}
+
+function title(g: Geometry, flat?: Frame) {
   const word = "MALL OF ASIA"
   let station = 109
   for (let i = 0; i < word.length; i++) {
@@ -61,17 +70,37 @@ function title(g: Geometry) {
           ]
         }
         for (let j = 0; j < stroke.length - 2; j += 2) {
-          rod(g, vertex(j, true), vertex(j + 2, true), 0.62, 0x68798b, metal)
-          rod(g, vertex(j, false), vertex(j + 2, false), 0.55, italic ? 0xed451e : 0x123b9a, light, 8)
+          const tint = italic ? 0xed451e : 0x123b9a
+          if (flat) ribbon(flat, vertex(j, false), vertex(j + 2, false), tint)
+          else {
+            rod(g, vertex(j, true), vertex(j + 2, true), 0.62, 0x68798b, metal)
+            rod(g, vertex(j, false), vertex(j + 2, false), 0.55, tint, light, 8)
+          }
         }
       }
     station -= letter === " " ? 4.3 : w + 1.95
   }
 }
 
+const badgeZ = -82
+
+export function skylineTitle(f: Frame) {
+  title(f.g, f)
+  const x = wallAt(badgeZ) - 2.8
+  const at = (i: number): XYZ => [x, 26 + 8 * Math.sin(i * TAU / 12), badgeZ + 8 * Math.cos(i * TAU / 12)]
+  for (let i = 1; i < 11; i++) f.face([at(0), at(i), at(i + 1)], [-1, 0, 0], blue, light)
+  for (const letter of ["S", "M"]) {
+    const z = badgeZ + (letter === "S" ? 5.5 : -0.9)
+    for (const stroke of strokes[letter]) {
+      const point = (i: number): XYZ => [x - 1, 23 + stroke[i + 1] * 6, z - stroke[i] * 4.6]
+      for (let i = 0; i < stroke.length - 2; i += 2) ribbon(f, point(i), point(i + 2), bright)
+    }
+  }
+}
+
 function badge(g: Geometry) {
   const f = new Frame(g)
-  const z = -82,
+  const z = badgeZ,
     x = wallAt(z) - 1
   for (const [u, r, c] of [
     [x, 8.4, 0xdcecff],

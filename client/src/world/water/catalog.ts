@@ -123,9 +123,13 @@ export function waterDetail(site: WaterSite, software: boolean) {
   }
 }
 
+// By this distance the water and sky resolve to the same horizon colour.
+export const seaHorizon = 3550
+
 export function openSea() {
   const outer = new Geometry()
-  for (const r of [LAND_RADIUS, 3600])
+  // Carry the same four quads past the haze even from the eastern shelf.
+  for (const r of [LAND_RADIUS, SEA_EAST + seaHorizon + 250])
     for (const [x, z] of [
       [-r, -r],
       [r === LAND_RADIUS ? SEA_EAST : r, -r],

@@ -36,6 +36,29 @@ const rim = (i: number, radius: number, x: number): XYZ => [
   -radius * Math.sin(i * step),
 ]
 
+// Past the animated wheel's range a single painted hoop fits in one draw.
+// Its broken coloured rim stands in for the much smaller cabin lights.
+export function skylineEye(): Part {
+  const g = new Geometry()
+  const f = new Frame(g)
+  function point(i: number, radius: number): XYZ {
+    const [x, y, z] = rim(i, radius, 0)
+    return [x, y + hub, z]
+  }
+  for (let i = 0; i < cabinCount; i++) {
+    const r = eyeRadius
+    f.face([point(i, r-1), point(i+1, r-1), point(i+1, r+1), point(i, r+1)],
+      [-1,0,0], i%2 ? ivory : candy[i/2 % candy.length], light)
+    if (i%4 === 0) bar(f, [0,hub,0], point(i,r-1), .52, steel, 3)
+  }
+  for (const s of [-1, 1]) {
+    bar(f, [s*5,0,-14], [s*4,hub,0], 1.1, white, 3)
+    bar(f, [s*5,0,14], [s*4,hub,0], 1.1, white, 3)
+  }
+  bar(f, [-5,hub,0], [5,hub,0], 3.1, gold, 7, light)
+  return { name: "MOA Eye • skyline", g }
+}
+
 function supports(detail: Detail) {
   const g = new Geometry(),
     f = new Frame(g)

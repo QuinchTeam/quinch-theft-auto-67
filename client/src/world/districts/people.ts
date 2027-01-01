@@ -4,6 +4,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
 import type { Venue } from "../../../../shared/bgc/blocks.js"
 import { Geometry } from "../../rendering/geometry.js"
 import { Frame } from "../../rendering/frame.js"
+import { pixelGrain, pixelProjection, tilePixels } from "../../rendering/pixels.js"
 import { common, shader, vertex } from "../../rendering/shaders.js"
 import { surface } from "../../rendering/lighting.js"
 import { colours, textiles } from "../props/furniture.js"
@@ -14,13 +15,15 @@ import { ink, marble, brass } from "../palettes/bgc.js"
 // Foot contact tracks actual distance along the path. Knees solve from the
 // ankle targets, including the lifted foot on the return swing.
 export function crowdMaterial(scene: Scene) {
-  return shader(
+  const material = shader(
     scene,
     "City pedestrians",
     common +
       vertex +
       `
+  varying vec3 vRest;
   void main(){
+    vRest=position;
     float stride=floor(color.a/10.);
     float part=mod(floor(color.a),10.);
     float seed=fract(color.a);
@@ -77,15 +80,27 @@ export function crowdMaterial(scene: Scene) {
  `,
     common +
       surface +
+      pixelProjection +
       `
+  varying vec3 vRest;
+  uniform sampler2D paint;
   void main(){
     vec3 n=normalize(vNormal);
-    float lighting=.38+.44*smoothstep(-.25,.4,dot(n,sun))+.18*smoothstep(.3,.9,dot(n,sun));
-    vec3 skin=litSurface(vColor.rgb,lighting*mix(.64,1.,shade(vPosition)),vPosition);
+    float diffuse=dot(n,sun);
+    float lighting=.36+.47*smoothstep(-.09,.04,diffuse)+.17*smoothstep(.56,.71,diffuse);
+    float rim=1.-smoothstep(.05,.31,abs(dot(n,normalize(cameraPosition-vPosition))));
+    vec3 colour=vColor.rgb*mix(vec3(1.),vec3(.61,.64,.79),rim);
+    // Sample the unposed body. Marks on a sleeve travel with its elbow.
+    vec4 pigment=texture2D(paint,surfacePlane(vRest)*2./${tilePixels}.)-.5;
+    colour=brushPaint(colour,pigment,.76);
+    colour+=vec3(.21,.14,.079)*rim*max(0.,diffuse);
+    vec3 skin=litSurface(colour,lighting*mix(.64,1.,shade(vPosition)),vPosition);
     gl_FragColor=vec4(mist(skin,vPosition),1.);
   }
  `,
   )
+  material.setTexture("paint",pixelGrain(scene))
+  return material
 }
 
 type Pose = { x: number; z: number; yaw: number }

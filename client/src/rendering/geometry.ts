@@ -23,6 +23,47 @@ export function uploadMesh(name: string, material: Material, buffers: MeshBuffer
   return mesh
 }
 
+// Keep static silhouettes in one draw per tile. Changing a building or a
+// street-tree cell edits only the index list, once per affected tile per
+// frame. The vertex buffer and the bounds of the whole tile never change.
+export function silhouetteBatches() {
+  const dirty = new Set<() => void>()
+  function add(mesh: Mesh, counts: number[]) {
+    const indices = mesh.getIndices()
+    if (!(indices instanceof Uint16Array || indices instanceof Uint32Array))
+      throw new Error(mesh.name + " needs a typed index buffer")
+    const active = indices.slice()
+    let from = 0
+    const parts = counts.map((count) => {
+      const part = { indices: indices.subarray(from, from + count), visible: false }
+      from += count
+      return part
+    })
+    if (from !== indices.length) throw new Error(mesh.name + " has incomplete silhouette coverage")
+    mesh.setEnabled(false)
+    function upload() {
+      let count = 0
+      for (const part of parts) {
+        if (!part.visible) continue
+        active.set(part.indices, count)
+        count += part.indices.length
+      }
+      if (count) mesh.updateIndices(active.subarray(0, count))
+      mesh.setEnabled(count > 0)
+    }
+    return parts.map((part) => (visible: boolean) => {
+      if (part.visible === visible) return
+      part.visible = visible
+      dirty.add(upload)
+    })
+  }
+  function flush() {
+    for (const upload of dirty) upload()
+    dirty.clear()
+  }
+  return { add, flush }
+}
+
 // Share only immutable vertex/index buffers. Every mesh keeps its own
 // transform, skeleton, material, visibility, and disposal lifetime. Babylon
 // frees the buffers when the last owner leaves the scene.

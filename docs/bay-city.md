@@ -4,6 +4,10 @@ Follow High Street east from [BGC](bgc/README.md). At 10th Avenue, look for the 
 
 ![The globe and curved mall frontage seen from BGC](bay-city/globe.webp)
 
+From Meridian One, look east and a little south. [Compare the plaza, rooftop and mountain views](world-art.md#mall-of-asia). The [distant mall](../client/src/world/moa/far.ts) keeps the curved frontage, lettering, illuminated Globe, rooftop pitch, car parks and cinema dome in one opaque draw. The plaza trees and the [MOA Eye](../client/src/world/districts/by-the-bay/eye.ts) have their own distant silhouettes.
+
+The [mall streamer](../client/src/world/moa/district.ts) starts preparing the full estate within 445 metres of its edge, or 310 metres on software rendering. It keeps the silhouette until the incoming buildings are ready. A 60-metre overlap on the way out prevents repeated swaps when players turn back.
+
 ## Find a floor
 
 Press **M**, select **Bonifacio Global City** and zoom in on the mall. Choosing a mall destination from the list shows its floor. You can also select a floor and tap a shop. Follow the highlighted route to the next escalator or bridge. The floor buttons let you check the rest of the route before you move.

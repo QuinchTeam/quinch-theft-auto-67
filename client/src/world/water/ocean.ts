@@ -18,7 +18,7 @@ import { common, shader, vertex, waterFog } from "../../rendering/shaders.js"
 import { cloudTexture } from "../atmosphere/clouds.js"
 import { cityHaze, cloudBearing, cloudProjection } from "../atmosphere/sky.js"
 import { dyes } from "../palettes/pantalan.js"
-import { openSea, waterDetail, waterGeometry, waterSites } from "./catalog.js"
+import { openSea, seaHorizon, waterDetail, waterGeometry, waterSites } from "./catalog.js"
 import { jetGeometry, jetMaterial } from "./jets.js"
 import { coastLight, sampleWaterFog } from "./optics.js"
 import { createRockSurf, surfGLSL } from "./surf.js"
@@ -70,6 +70,33 @@ uniform float lakeReflection;
 uniform mat4 viewProjection;
 uniform vec4 propWash[${PLAYER_LIMIT}];
 
+// The open sea is visible for kilometres from the mountain and roof decks.
+// Replace subpixel foam with longer cobalt strokes and the reflection of
+// the low sun. The outer edge has to meet the *same* air as the sky dome.
+vec3 offshoreWash(vec3 at, vec3 view, float d, float depth) {
+  vec3 ray=vec3(-view.x,view.y,-view.z);
+  vec3 air=cityHaze(horizonHaze(-view),0.,citySmoke());
+  air=mix(air,highMist(),mountainCloud()*.935);
+  float clear=1.-smoothstep(1680.,${seaHorizon}.,d);
+  if(clear<=0.) return air;
+  vec2 p=floor(at.xz*.5)*2.;
+  vec2 uv=vec2(.016*p.x-.007*p.y,.043*p.y+.023*p.x);
+  float band=noise(uv*.21+time*vec2(-.009,.017));
+  float wave=noise(uv+time*vec2(.027,.055));
+  float brush=smoothstep(.58,.76,wave+.21*(band-.5));
+  float fleck=smoothstep(.76,.95,wave)*smoothstep(.36,.67,band);
+  vec3 paint=mix(vec3(.049,.286,.467),vec3(.198,.602,.728),.44*band+.26*brush);
+  paint=mix(vec3(.135,.655,.71),paint,smoothstep(.5,8.,depth));
+  paint+=vec3(.195,.249,.203)*fleck;
+  paint*=mix(vec3(.163,.214,.376),vec3(1.),cycle.x);
+  paint=mix(paint,horizonHaze(ray),cycle.y*.52);
+  float facing=dot(ray,solar);
+  vec3 glint=mix(vec3(.409,.689,.927),vec3(1.,.739,.413),step(.0,facing));
+  paint+=glint*smoothstep(.941,.998,abs(facing))*(.052+.147*brush+.43*fleck);
+  float hazeAmount=.22+.44*smoothstep(320.,1790.,d)+.12*(1.-smoothstep(.0,.19,view.y));
+  return mix(air,grade(paint),clear*(1.-hazeAmount)*(1.-mountainCloud()));
+}
+
 // Use the resting world grid for depth, shadow, reflection, wakes, caustics
 // and foam. Animation moves the water through this grid, never the camera.
 void main() {
@@ -103,6 +130,16 @@ void main() {
   // its face or connect the higher pond to the next flooded terrace.
   if (paddy && (d > 51. || data.g > -.985 || abs(face.y) < mix(.9997,.993,near) * length(face))) discard;
   float drop = falls * (1.-smoothstep(.38,.94,abs(face.y)/max(.000001,length(face))));
+  float offshore = finish == 0. && !paddy && waterFog.w<=.0001
+    ? smoothstep(218.,620.,d)*(1.-smoothstep(.01,.46,inland)) : 0.;
+  vec3 deepSea = vec3(0.);
+  if (offshore > .0) {
+    deepSea = offshoreWash(at, normalize(cameraPosition-at), d, depth);
+    if (offshore >= 1.) {
+      gl_FragColor=vec4(deepSea,1.);
+      return;
+    }
+  }
   float streaks = 0.;
   float wind = noise(p * vec2(1.45, 5.28) - time * vec2(.81, 1.17)) - .5;
   float crossWind = noise(vec2(p.x + p.y, p.x - p.y) * 3.52 - time * .87) - .5;
@@ -238,9 +275,19 @@ void main() {
   float glint = smoothstep(.987,.9998,alignment) * (.75+.43*grain.g) * shine;
   float caustic = abs(wind + .76 * crossWind + .09 * grain.b);
   float filaments = (1. - smoothstep(.018, .052, caustic)) * (1. - smoothstep(.2, 2.15, depth));
-  water += vec3(.122, .19, .155) * (riffle + .52 * filaments * near);
+  // Brush across the lee of each ripple, using the same wind that bends
+  // the normal. Keep the trough and the glint together as the swell moves.
+  float curlPaint = wind + .13*crossWind + .118*grain.g;
+  float stroke = smoothstep(.221,.324,curlPaint);
+  float lip = smoothstep(.327,.393,curlPaint) * smoothstep(-.04,.24,crossWind+.18*grain.a);
+  float trough = smoothstep(.158,.243,-curlPaint);
+  float rake = near*(1.-.81*inland)*(1.-drop);
+  water += vec3(.086, .144, .134) * (riffle + .65 * filaments * near);
+  water += rake*(vec3(.061,.091,.101)*stroke - vec3(.018,.061,.054)*trough);
+  water = brushPaint(water,grain,.39*near);
   water *= (.69 + .31 * groundShade(at)) * (1. - .32 * shadeAtFeet);
   float flash = step(.353, riffle + .12 * grain.r) * smoothstep(.075, .22, n.z + .43 * n.x);
+  flash += .32*lip*rake*smoothstep(.09,.86,depth);
   // The camera sees through thin ribbons into the dark face. Only the
   // fastest strand tips and broken bubbles approach white.
   vec3 sheet = mix(vec3(.09,.435,.501),vec3(.718,.941,.924),streaks);
@@ -334,11 +381,11 @@ void main() {
     if (band > 0.) {
       vec2 bank = texture2D(cloudMap,cumulusField(cloudBank(skyRay)),1.).rg;
       vec3 base, top;
-      cloudPalette(smoothstep(-.34,1.,dot(skyRay,solar)),citySmoke(),base,top);
+      float warm = smoothstep(-.34,1.,dot(skyRay,solar));
+      cloudPalette(warm,citySmoke(),base,top);
       float clear = (1.-clamp(froth+drop+shadeAtFeet,0.,1.)) * (1.-smoothstep(.04,.64,sediment));
       float weight = band * clear * (.16+.32*fresnel) * (1.-.52*inland) * (1.-smoothstep(104.,260.,d));
-      // The green channel already includes coverage in the coarser mips.
-      water += ((base-water)*bank.r + (top-base)*bank.g) * weight;
+      water = mix(water, cloudBody(base,top,cloudLight(bank),warm),bank.r*weight);
     }
   }
   // The mirrored shoreline uses the same camera projection as the lake.
@@ -355,7 +402,7 @@ void main() {
     glint *= 1.-amount;
     mirror *= 1.-amount;
   }
-  vec3 gleam = mix(vec3(1.,.985,.808),vec3(1.,.642,.197),cycle.y);
+  vec3 gleam = mix(vec3(1.,.985,.808),vec3(1.,.642,.197)+vec3(0.,.17,.28)*cycle.w,cycle.y);
   if (facing < 0.) gleam=vec3(.577,.782,1.);
   float pathLight = smoothstep(.945,.999,alignment)*shine*mirror;
   water += gleam * (glint*.81 + pathLight*(.18+.43*cycle.y+.21*wind)) * (1.-.69*sediment);
@@ -363,6 +410,7 @@ void main() {
   water += lamplight(at) * (.19+.27*fresnel+.08*wind);
   water = floor(grade(water) * 47. + .5) / 47.;
   water = mix(water, horizon, .86 * smoothstep(132., 1100., d));
+  water = mix(water, deepSea, offshore);
   // The line of sight through a shallow lagoon is much longer at grazing
   // angles. Extinction also increases gradually with sediment and depth.
   float path = depth / max(.32, dot(view,n));

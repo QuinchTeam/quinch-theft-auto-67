@@ -97,7 +97,8 @@ void main(){
   float tag=vColor.a;
   vec2 uv=detail.xy;
   float texel=max(fwidth(vDetail.x)*15.,fwidth(vDetail.y)*2.62);
-  float grain=dot(tile,vec4(.16,.11,.09,.055));
+  float width=max(fwidth(vDetail.x),.004);
+  float grain=dot(tile,vec4(.09,.07,.067,.046));
   if(tag<-.5){
     if(abs(tag-(${palmBark}.))<.5) {
       float cuts=fract(uv.y*3.65+.16*sin(uv.x*12.)+.057*sin(uv.x*47.));
@@ -106,6 +107,9 @@ void main(){
       float fade=max(smoothstep(.068,.40,texel),smoothstep(23.,34.,d));
       col=mix(bark(col,uv,detail.z),col,fade);
     }
+    col=brushPaint(col,tile,.7);
+    float silhouette=(1.-smoothstep(.06,.27,abs(dot(n,eye))))*(1.-smoothstep(18.,47.,d));
+    col=mix(col,col*vec3(.52,.57,.69)+vec3(.019,.012,.035),silhouette);
     float light=.29+.31*smoothstep(-.24,.14,diffuse)+.36*max(0.,diffuse);
     float shadow=shade(vPosition);
     col=sunlight(col,light*(.57+.43*shadow));
@@ -127,11 +131,20 @@ void main(){
     float ridge=1.-smoothstep(.0,.09,abs(uv.x));
     float vein=fract((uv.y-abs(uv.x)*.17)*4.);
     ridge+=.49*(1.-smoothstep(.04,.12,abs(vein-.5)))*(1.-abs(uv.x));
-    col=sunlight(col,lit)*(.83+.18*uv.y+.095*abs(uv.x));
+    // Broad, stable cool shadows and sage sun patches keep a crown reading
+    // as painted foliage masses. Texture flecks add small brush accents.
+    float canopyWash=noise(vRest.xz*.79+vRest.y*.43)+tile.a*.14;
+    float shelf=smoothstep(.44,.56,canopyWash+.21*(diffuse-.55));
+    vec3 shaded=col*vec3(.76,.84,.91)+vec3(.021,.024,.058);
+    col=mix(shaded,col*vec3(1.105,1.048,.91)+vec3(.046,.025,.0),shelf);
+    col=brushPaint(col,tile,.61);
+    float margin=(1.-smoothstep(.38,1.52,(1.-vDetail.x)/width))*(1.-smoothstep(.46,1.4,width));
+    float lift=smoothstep(.31,.71,col.g);
+    col=mix(col,col*vec3(.38,.52,.64)+vec3(.016,.021,.066),margin*(.87-.59*lift));
+    col=sunlight(col,lit)*(.865+.135*uv.y+.047*abs(uv.x));
     float exposure=smoothstep(.07,.45,max(vColor.r,vColor.g));
     col+=vec3(.14,.13,.033)*(tip*.50+ridge*.63)*(1.-smoothstep(7.,20.,d))*exposure*ambientTint();
     col+=mix(vec3(.038,.068,.137),vec3(.26,.225,.053),cycle.x)*back*(.42+.58*lit)*exposure;
-    grain+=dot(tile.gb,vec2(.14,.18));
   } else {
     col=sunlight(col,.44+.33*max(0.,diffuse));
   }

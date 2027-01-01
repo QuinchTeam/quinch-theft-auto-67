@@ -8,7 +8,7 @@ import { createTraveler } from "../client/src/characters/traveler.js"
 import { createEffects } from "../client/src/effects/combat.js"
 import { createShards, shardLimit } from "../client/src/effects/shards.js"
 import { effectInRange, travelerInRange } from "../client/src/effects/visibility.js"
-import { Geometry, uploadMesh } from "../client/src/rendering/geometry.js"
+import { Geometry, silhouetteBatches, uploadMesh } from "../client/src/rendering/geometry.js"
 import { prepareCities, type CityBlock, type CityRequest } from "../client/src/world/districts/city-stream.js"
 import { SNIPER_RANGE } from "../shared/runes.js"
 
@@ -20,6 +20,35 @@ function setup(t: TestContext) {
 }
 
 const eye = { x: 0, y: 1, z: 0 }
+
+test("a silhouette tile uploads at most once per change and restores its original indices", (t) => {
+  const { material } = setup(t)
+  const batches = silhouetteBatches()
+  const g = new Geometry()
+  for (let i = 0; i < 6; i++) g.point(i % 2, 0, i >> 1, 0xffffff, 0, 1, 0)
+  g.indices.push(0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5)
+  const tile = uploadMesh("tile", material, g.buffers())
+  const updates = t.mock.method(tile, "updateIndices")
+  const [first, second] = batches.add(tile, [6, 6])
+  assert.equal(tile.isEnabled(), false)
+  second(true)
+  batches.flush()
+  assert.deepEqual(Array.from(tile.getIndices()!), g.indices.slice(6))
+  const buffer = tile.geometry!.getIndexBuffer()
+  first(true)
+  second(false)
+  batches.flush()
+  assert.equal(updates.mock.callCount(), 2)
+  assert.deepEqual(Array.from(tile.getIndices()!), g.indices.slice(0, 6))
+  first(true)
+  batches.flush()
+  assert.equal(updates.mock.callCount(), 2)
+  second(true)
+  batches.flush()
+  assert.equal(tile.geometry!.getIndexBuffer(), buffer)
+  assert.deepEqual(Array.from(tile.getIndices()!), g.indices)
+  assert.equal(tile.subMeshes[0].indexCount, g.indices.length)
+})
 
 test("travelers remain visible across the full sniper range and don't churn at the boundary", () => {
   assert.ok(travelerInRange(eye, { x: 0, z: SNIPER_RANGE }, false))

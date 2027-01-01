@@ -1,6 +1,7 @@
 // Bundle just the local renderer in memory. No dev server, auth, database,
 // production assets or debug hook in the shipped client is required.
 import { chromium } from "@playwright/test"
+import { mkdir, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { build } from "vite"
 import { sharedWorkers } from "../assets/shared-workers.ts"
@@ -18,11 +19,14 @@ const { output } = await build({
 })
 const entry = output.find((file) => file.isEntry && file.facadeModuleId === renderer)
 const files = new Map(output.map((file) => ["/" + file.fileName, file.code ?? file.source]))
+const gpu = process.env.PERF_VULKAN
+  ? ["--use-angle=vulkan", "--ozone-platform=wayland", "--enable-features=Vulkan", "--disable-vulkan-surface"]
+  : ["--use-angle=gl"]
 const browser = await chromium.launch({
   executablePath: process.env.CHROME_PATH,
   args: process.env.PERF_SOFTWARE
     ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
-    : ["--enable-gpu", "--use-angle=gl", "--ignore-gpu-blocklist"],
+    : ["--enable-gpu", "--ignore-gpu-blocklist", ...gpu],
 })
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 720 } })
@@ -65,7 +69,7 @@ try {
         const result = await Promise.race([
           window.measure(run),
           new Promise((_, reject) => {
-            timeout = setTimeout(() => reject(Error("Timed out on " + run)), 120_000)
+            timeout = setTimeout(() => reject(Error("Timed out on " + run)), run === "gallery" ? 600_000 : 120_000)
           }),
         ])
         return { ...result, cityResults: window.cityResults }
@@ -74,6 +78,16 @@ try {
       }
     }, run)
     if (errors.length) throw new Error(errors.join("\n"))
+    if (run === "gallery") {
+      const dir = "test-results/world-gallery"
+      await mkdir(dir, { recursive: true })
+      for (const [name, url] of Object.entries(result.shots)) {
+        if (!url.startsWith("data:image/webp;base64,")) throw Error("Could not capture " + name)
+        await writeFile(`${dir}/world-${name}.webp`, Buffer.from(url.split(",")[1], "base64"))
+      }
+      result.shots = Object.keys(result.shots)
+      result.directory = dir
+    }
     console.log(JSON.stringify(result))
   }
 } finally {

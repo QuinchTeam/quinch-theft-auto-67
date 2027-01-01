@@ -39,6 +39,29 @@ export function atlasLayout(models: number, software: boolean, needPowerOfTwo = 
   }
 }
 
+// A single broken contour along the undersides of the projected boughs.
+// Read only alpha from neighbouring texels. Staying inside the silhouette
+// leaves the gaps open and avoids a second sample in the distant shader.
+function inkBoughs(pixels: Uint8Array, offset: number) {
+  const stride = width * 4
+  for (let y = padding; y <= pixelsHigh - padding; y++) {
+    let i = 4 * (offset + y * width + padding)
+    for (let x = padding; x <= pixelsWide - padding; x++, i += 4) {
+      if (!pixels[i + 3] || pixels[i + 1] <= pixels[i]) continue
+      const above = pixels[i + stride + 3]
+      const below = pixels[i - stride + 3]
+      if (above && (!below || (!pixels[i + 7] && pixels[i - 1]))) {
+        pixels[i] = pixels[i] * .48 + 5
+        pixels[i + 1] = pixels[i + 1] * .58 + 6
+        pixels[i + 2] = pixels[i + 2] * .76 + 19
+      } else if (!above && below && pixels[i + 1] > 98) {
+        pixels[i] = Math.min(255, pixels[i] + 24)
+        pixels[i + 1] = Math.min(255, pixels[i + 1] + 14)
+      }
+    }
+  }
+}
+
 function project(shape: TreeGeometry, type: number, pixels: Uint8Array, layers: number) {
   const height = pixels.length / (width * 4)
   const p = shape.positions,
@@ -115,6 +138,7 @@ function project(shape: TreeGeometry, type: number, pixels: Uint8Array, layers: 
         }
       }
     }
+    if (vertical === 1) for (const offset of offsets) inkBoughs(pixels, offset)
   }
   return slices
 }
@@ -153,8 +177,10 @@ void main() {
   float angle=1.-smoothstep(.13,.63,facing);
   if(sampleColor.a < mix(.46,.22,smoothstep(90.,840.,d))+.69*angle)discard;
   vec3 canopy=sampleColor.rgb/sampleColor.a;
-  // The atlas stores albedo. Use the same shade and key colours as the
-  // full branches so crossing a tile boundary cannot bring back daylight.
+  // Keep an interrupted ink line as the atlas mips down. Well before the
+  // mountain air takes over, let the distant treeline merge into a wash.
+  float edge=(1.-smoothstep(.43,.84,sampleColor.a))*(1.-smoothstep(135.,365.,d));
+  canopy=mix(canopy,canopy*vec3(.52,.63,.72)+vec3(.018,.024,.063),.73*edge);
   gl_FragColor=vec4(mist(canopy*mix(fillTone,keyTone,.76),vPosition),1.);
 }
 `

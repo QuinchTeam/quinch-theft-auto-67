@@ -3,7 +3,7 @@ import { createGroundCover } from "../../client/src/world/vegetation/grass/cover
 import { coverForms, type CoverKind } from "../../client/src/world/vegetation/grass/litter.js"
 import { checkMesh, checkPaint } from "./mesh.js"
 
-const limits: Record<CoverKind, number> = { grass: 24, sward: 48, scrub: 56, crop: 20, pebble: 20, weed: 26, leaf: 10 }
+const limits: Record<CoverKind, number> = { grass: 24, sward: 32, scrub: 56, crop: 20, pebble: 20, weed: 26, leaf: 10 }
 
 export function auditGroundCover() {
   const forms = Object.keys(coverForms) as CoverKind[]

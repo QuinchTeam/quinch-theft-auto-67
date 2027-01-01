@@ -1,4 +1,4 @@
-import { Frame, light, plaster, wood } from "../../../rendering/frame.js"
+import { Frame, light, plaster, roofDeck, wood } from "../../../rendering/frame.js"
 import { Geometry } from "../../../rendering/geometry.js"
 import { stacks, type Tier } from "../../../../../shared/bgc/city.js"
 import { catHouse, lightHouse, meridian, type BuildingBGC } from "../../../../../shared/bgc/blocks.js"
@@ -68,20 +68,27 @@ function tier(g: Geometry, b: BuildingBGC, t: Tier, detail: Detail, index: numbe
   perimeter(g, w, d, (face, span, side) => {
     const sideGlass = b.form === "crown" || b.form === "prism"
     const fins = b.form === "loom" || b.form === "tower" || b.form === "grid" || b.form === "frame"
+    // A coloured stroke replaces the four returns and back of each narrow
+    // extrusion when the building is in the skyline. Keep the exact front
+    // plane and never flatten the full-width setbacks or the roof profile.
+    function trimBand(x: number, y: number, z: number, w: number, h: number, depth: number, tint: number) {
+      if (detail) face.box(x, y, z, w, h, depth, tint, plaster)
+      else face.panel(x, y, z - depth / 2, w, h, tint)
+    }
     for (const s of [-1, 1]) {
       const u = s * (span / 2 - 0.58)
-      face.box(u, y, -0.14, 1.34, h, 0.75, sideGlass ? spandrel : trim, plaster)
+      trimBand(u, y, -0.14, 1.34, h, 0.75, sideGlass ? spandrel : trim)
       if (b.form === "frame" || b.form === "tower") {
-        face.box(u - s * span * 0.12, y, -0.48, 2.37, h, 1.3, b.form === "tower" ? brass : stone, plaster)
-        face.box(u - s * span * 0.12, y, -1.23, 0.61, h, 0.19, spandrel, plaster)
+        trimBand(u - s * span * 0.12, y, -0.48, 2.37, h, 1.3, b.form === "tower" ? brass : stone)
+        if (detail) face.box(u - s * span * 0.12, y, -1.23, 0.61, h, 0.19, spandrel, plaster)
       }
     }
     if (b.form === "frame") {
-      for (let k = 0; k < 4; k++) face.box(0, y + ((h - 3) * k) / 3, -0.56, span, 2.8, 1.35, stone, plaster)
+      for (let k = 0; k < 4; k++) trimBand(0, y + ((h - 3) * k) / 3, -0.56, span, 2.8, 1.35, stone)
     } else if (b.form === "tower") {
       for (let k = 1; k < 5; k++) {
         const v = y + (h * k) / 5
-        face.box(0, v, -0.31, span, 0.98, 0.86, ink, plaster)
+        trimBand(0, v, -0.31, span, 0.98, 0.86, ink)
         face.box(0, v + 0.76, -0.84, span, 0.24, 0.23, 0xfaca87, light)
       }
       if (side !== 0) board(face, "Meridian One", 0, end - 18, -1.42, 25, 8)
@@ -115,7 +122,7 @@ function roof(g: Geometry, b: BuildingBGC, detail: Detail) {
     w = top?.w ?? b.width,
     d = top?.d ?? b.depth,
     y = b.height
-  f.box(x, y, z, w, 0.16, d, dark, plaster)
+  f.box(x, y, z, w, 0.16, d, dark, roofDeck)
   if (b.form === "spire" || b.form === "crown") {
     const crown = new Geometry()
     glazedShell(crown, b, detail, w * 0.62, d * 0.6, y, 7.8, glass, trim)
@@ -127,10 +134,19 @@ function roof(g: Geometry, b: BuildingBGC, detail: Detail) {
       f.oval([x + s * w * 0.27, y + 28, z], [0.38, 0.52, 0.38], 0xff7256, 6, light)
     }
   } else {
-    f.box(x, y, z, w * 0.43, 3.4, d * 0.46, stone, plaster)
-    if (detail) {
-      for (let i = -1; i <= 1; i++)
-        f.box(x + i * w * 0.122, y + 3.4, z, w * 0.102, 1.1, d * 0.31, zinc, plaster)
+    f.box(x, y, z, w * 0.43, 3.4, d * 0.46, stone, roofDeck)
+    // Distant roofs keep the three zinc vents as painted tops. Their
+    // housings appear at street detail without changing the roof pattern.
+    for (let i = -1; i <= 1; i++) {
+      const u = x + i * w * 0.122, a = w * 0.051, b = d * 0.155
+      if (detail) f.box(u, y + 3.4, z, a * 2, 1.1, b * 2, zinc, roofDeck)
+      else {
+        const h = y + 3.75
+        f.face(
+          [[u - a, h, z - b], [u + a, h, z - b], [u + a, h, z + b], [u - a, h, z + b]],
+          [0, 1, 0], zinc, roofDeck,
+        )
+      }
     }
   }
 }

@@ -1,4 +1,4 @@
-import { flight, tile, masonry, wood, glass, light, woven, parolLamp, foliage, blossom, campFlame } from "../frame.js"
+import { flight, tile, masonry, wood, glass, light, woven, parolLamp, foliage, blossom, roofDeck, campFlame } from "../frame.js"
 import type { Scene } from "@babylonjs/core/scene.js"
 import { Constants } from "@babylonjs/core/Engines/constants.js"
 import { RawTexture } from "@babylonjs/core/Materials/Textures/rawTexture.js"
@@ -79,20 +79,30 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     vec3 n = normalize(vNormal);
     vec3 p = vPosition+${pixelOrigin};
     vec3 col = vColor.rgb;
-    float close = 1.-smoothstep(27.,105.,length(p-cameraPosition));
-    vec2 pixel=floor(uv*23.)/23.;
-    float grain=hash(pixel*23.)-.5;
+    float range=length(p-cameraPosition);
+    float close = 1.-smoothstep(27.,105.,range);
+    // Facades encode bays, leaves encode their veins. The other finishes
+    // have metre UVs that follow their model, including moving flags and cars.
+    vec2 plane=surfacePlane(vPosition);
+    bool leaf=kind==${foliage}.||kind==${blossom}.;
+    vec2 paintUV=(kind>=60.||leaf)?plane/${tilePixels}.:uv*.25;
+    // Sweep wider marks across tower roofs. World coordinates keep the
+    // marks in place while individual buildings join a skyline tile.
+    if(kind==${roofDeck}.) paintUV=p.xz*vec2(.009,.017);
+    vec4 flecks=texture2D(gardenPixels,paintUV)-.5;
+    vec2 pixel=(floor(uv*32.)+.5)/32.;
+    float grain=dot(flecks,vec4(.61,.34,.19,.09));
     float glow=0.;
     if(kind>=60.){
-      vec2 plane=surfacePlane(vPosition);
-      vec4 flecks=texture2D(gardenPixels,plane/${tilePixels}.)-.5;
       vec2 delta=facadeOffset(plane,pixelOffset(plane));
       vec2 dx=dFdx(uv),dy=dFdy(uv);
       vec2 bays=uv+dx*delta.x+dy*delta.y;
       vec2 aa=max(vec2(.001),(abs(dx)+abs(dy))*.57);
       vec3 wall=p+dFdx(vPosition)*delta.x+dFdy(vPosition)*delta.y;
       vec2 metres=abs(n.x)>abs(n.z)?wall.zy:wall.xy;
-      paintFacade(kind,wall,n,bays,aa,flecks,length(p-cameraPosition),metres,col,glow);
+      paintFacade(kind,wall,n,bays,aa,flecks,range,metres,col,glow);
+    } else if(kind==${roofDeck}.){
+      col=brushPaint(col*(.96+.27*grain),flecks,1.24);
     } else if(kind==${displayGlass}.){
       float rim=pow(1.-min(1.,abs(dot(normalize(cameraPosition-p),n))),3.);
       // One lit pixel in sixteen head-on keeps the street displays clear.
@@ -104,14 +114,20 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       vec2 blocks = uv * (roof ? vec2(2.8,3.6) : vec2(1.64,3.15));
       n = courseNormal(n,vPosition,uv,blocks,roof);
       blocks.x += .5 * mod(floor(blocks.y),2.);
-      vec2 line = abs(fract(blocks)-.5);
+      vec2 at=fract(blocks);
+      vec2 line = abs(at-.5);
       float joint = smoothstep(.425,.496,max(line.x,line.y));
       float tint = hash(floor(blocks))-.5;
-      col *= 1.+close*(tint*.17+grain*.07-joint*.24);
-      if(roof) col *= 1.+close*(.13-.24*fract(blocks.y));
+      // A broken lip of ochre sits immediately below each cool recessed course.
+      float lip=step(.064,at.y)*step(at.y,.16)*step(-.12,grain);
+      col *= 1.+close*(tint*.18+grain*.07);
+      col=mix(col,col*vec3(.59,.61,.72),joint*close);
+      col+=vec3(.091,.068,.042)*lip*close;
+      if(roof) col *= 1.+close*(.13-.24*at.y);
     } else if(kind==${wood}.) {
       float knot = noise(pixel * vec2(13.,2.));
-      col *= .9+close*(.22*knot+.14*grain);
+      float fibre=smoothstep(.62,.68,knot+.12*flecks.g);
+      col *= .94+close*(.14*knot+.13*grain-.17*fibre);
     } else if(kind==${glass}.) {
       vec3 ray=reflect(normalize(p-cameraPosition),n);
       col += vec3(.14,.22,.24)*smoothstep(.70,.84,fract((uv.y-uv.x*.62)*1.25))*close;
@@ -132,7 +148,9 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     } else if(kind==7.) {
       float plank=floor(uv.x*3.86);
       float crack=smoothstep(.91,.99,fract(uv.x*3.86));
+      float edge=step(fract(uv.x*3.86),.079)*step(-.09,flecks.g);
       col*=.9+close*(.22*noise(pixel*vec2(23.,2.))+.34*(hash(vec2(plank,7.))-.5)-.47*crack+.12*grain);
+      col+=vec3(.084,.063,.035)*edge*close;
     } else if(kind==8.) {
       float stain=noise(pixel*vec2(2.2,.61))*.86+.22*noise(pixel*6.2)+.16*grain;
       col=mix(col,vec3(.495,.461,.413),.64*close*smoothstep(.71,.846,stain));
@@ -142,7 +160,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       col+=close*(.074*louvre+.15*step(.84,louvre))*vec3(.67,.86,.91);
       col*=1.-.36*step(.93,louvre)*close;
     } else if(kind==10. || kind==${woven}.) {
-      col*=.89+.15*sin(uv.x*19.+uv.y*2.1)+.09*grain;
+      col*=.91+close*(.15*sin(uv.x*19.+uv.y*2.1)+.09*grain);
     } else if(kind==${parolLamp}.) {
       vec2 d=uv-vec2(-3.,6.28);
       float glowBand=.5+.5*cos(atan(d.y,d.x)*4.-time*1.85);
@@ -156,9 +174,7 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       float blade = hash(floor(uv*vec2(18.,2.3)));
       float layer = fract(uv.y*2.3+blade*.26);
       col *= 1.+close*(.28*blade-.18+.23*layer-.26*step(.91,layer)+.14*grain);
-    } else if(kind==${foliage}.||kind==${blossom}.){
-      vec2 plane=surfacePlane(vPosition);
-      vec4 flecks=texture2D(gardenPixels,plane/${tilePixels}.)-.5;
+    } else if(leaf){
       vec2 delta=pixelOffset(plane);
       paintGardenLeaf(kind,uv,p,delta,flecks,n,col,glow);
     } else if(kind==21.||kind==26.){
@@ -223,7 +239,9 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
       // Ceramic vehicle paint with a broad highlight along the shoulder.
       vec3 ray=reflect(normalize(p-cameraPosition),n);
       float rim=pow(1.-abs(dot(n,normalize(p-cameraPosition))),2.);
-      col+=.28*rim*skyReflection(vec3(1.),ray)+.47*skyGlint(ray,28.);
+      float shoulder=smoothstep(.11,.18,ray.y+.069*grain);
+      col*=.91+.12*shoulder;
+      col+=(.24*rim+.06*shoulder)*skyReflection(vec3(1.),ray)+.47*skyGlint(ray,28.);
       glow=mix(.26,.08,cycle.z);
     } else if(kind==34.){
       vec3 ray=reflect(normalize(p-cameraPosition),n);
@@ -238,8 +256,11 @@ export function architecture(scene: Scene, signColumns: number, signRows: number
     } else {
       col *= .98+close*(.12*grain+.065*(noise(pixel*1.8)-.4));
     }
+    // Keep lettering, lit bulbs and the animated signs crisp.
+    if(close>0. && ((kind<=15. && kind!=11. && kind!=5.) || kind==33. || kind==34. || (kind>=40. && kind<60.)))
+      col=brushPaint(col,flecks,close*(kind==3.||kind>=33.?.51:1.07));
     float lux=.21+.58*smoothstep(-.28,.34,dot(n,sun))+.21*smoothstep(.41,.92,dot(n,sun));
-    float shadow=mix(1.,shade(p),.33*close);
+    float shadow=close>0.?mix(1.,shade(p),.33*close):1.;
     vec3 lit=litSurface(col,lux*shadow,p);
     float underfoot=abs(p.y-hero.y)<.34 && n.y>.55 ? contact(p) : 1.;
     gl_FragColor=vec4(mist(mix(lit,col,glow)*underfoot,p),1.);

@@ -320,8 +320,13 @@ function evergreen(g: TreeGeometry, tree: Species, detail: Detail, seed: number)
     const height = h * (highland ? 0.456 + t * 0.523 : 0.217 + t * 0.772)
     const crown = highland ? (0.71 + 0.31 * Math.sin(t * 4.35)) * (1 - 0.69 * t ** 5) : 1 - 0.97 * t
     const spread = r * crown * (1.06 + 0.14 * Math.sin(row * 1.4))
-    const light = 1.11 + 2.16 * t
-    const n = 9 - Math.floor(t * 4)
+    // Pine boughs step in uneven tiers: the dark lower shelf and the
+    // staggered upper shoots make a layered silhouette at every LOD.
+    // Group the rows in pairs with one deep, blue-green fold underneath.
+    // The atlas inherits the same rhythm as the individual needle sprays.
+    const lower = (row + seed) % 2 === 0
+    const light = .94 + 2.35 * t + (lower ? -.42 : .28) * (1 - .51 * t)
+    const n = 8 - Math.floor(t * 3) + (row % 3 === 0 ? 1 : 0)
     for (let j = 0; j < n; j++) {
       const bud = randomSequence(2342 + seed * 5021 + row * 149 + j * 5607)
       const a = (j * TAU) / n + row * 2.4 + lean + bud() * 0.36
@@ -347,7 +352,9 @@ function evergreen(g: TreeGeometry, tree: Species, detail: Detail, seed: number)
           const angle = a + side * (1.35 - u * 0.76 + bud() * 0.26)
           const len = (0.79 + span * 0.219) * (1.15 - 0.48 * u) * (0.77 + bud() * 0.33) * (1 - 0.41 * t ** 5)
           const drop = -(0.21 + bud() * 0.49) * len + 0.35 * (t + u - 0.73)
-          const shade = c + u * 0.82 + bud() * 0.62 - 0.22
+          // Alternate a few lower-right needle tips into the shadow ramp,
+          // giving the tier a broken scallop edge instead of a hard outline.
+          const shade = c + u * 0.82 + bud() * 0.62 - 0.22 - (u > 0.72 && side > 0 && t < 0.72 ? 0.48 : 0)
           if (detail === "near") {
             blade(g, base, angle, len, len * 0.365, drop, 0.38 * side, tone(tree, shade), needles)
             const eye = offset(base, angle, len * 0.31, drop * 0.31 + 0.065)

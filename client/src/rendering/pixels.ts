@@ -52,6 +52,37 @@ export function grainPixels() {
       }
     }
   }
+  // Lay down short, tapered strokes in the two fine channels. Keep the
+  // coarse washes independent, so surfaces still vary when the marks recede.
+  // Each row is a span of the brush, with the last bristle split at the tip.
+  const tips = [
+    [[0, 2], [1, 5], [3, 7], [5, 6], [7, 7]],
+    [[0, 3], [1, 6], [3, 8]],
+    [[1, 2], [0, 4], [2, 4], [4, 5]],
+    [[0, 1], [1, 3], [3, 5], [5, 5]],
+  ]
+  const dab = randomSequence(0x74b257)
+  for (const [channel, step] of [1, 2].entries()) {
+    const size = tilePixels / step
+    for (let i = 0; i < size * size / 12; i++) {
+      const x = Math.floor(dab() * size), y = Math.floor(dab() * size)
+      const tip = tips[Math.floor(dab() * tips.length)]
+      const sideways = dab() < .29
+      const tilt = dab() < .35 ? -1 : 1
+      const tone = Math.floor(dab() * 256)
+      for (let row = 0; row < tip.length; row++) {
+        const [start, end] = tip[row]
+        for (let col = start; col <= end; col++) {
+          const u = ((x + (sideways ? row : col)) & (size - 1)) * step
+          const v = ((y + tilt * (sideways ? col : row)) & (size - 1)) * step
+          const offset = 4 * (u + v * tilePixels) + channel
+          const value = Math.round(.22 * data[offset] + .78 * tone)
+          for (let j = 0; j < step; j++)
+            for (let k = 0; k < step; k++) data[offset + 4 * (k + j * tilePixels)] = value
+        }
+      }
+    }
+  }
   return data
 }
 

@@ -206,9 +206,52 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   float alpha=inGlass.x*inGlass.y;
   float shadeBand=min(edge.x,edge.y);
   float footprint=max(aa.x,aa.y);
+  float face=floor(facadeFace+.5);
+  // Paint long diagonal reflections across multiple floors. The thin edge
+  // dissolves before the broad wash when the tower recedes into the haze.
+  vec3 tangent=vec3(-normal.z,0.,normal.x);
+  float diagonal=dot(p.xz,tangent.xz)*.017+p.y*.013+face*.31;
+  float streak=abs(fract(diagonal)-.5);
+  float spread=min(.19,.009+footprint*.092);
+  float wash=1.-smoothstep(.19-spread,.19+spread,streak);
+  float ribbonLight=1.-smoothstep(.018,.018+spread,abs(streak-.248));
+  float washStep=.52*wash+.48*(1.-smoothstep(.06-spread,.06+spread,streak));
+  // Only switch to the cheaper grouping when the *projected* windows are
+  // tiny. Zooming through the telescope can resolve distant rooms again.
+  float distant=smoothstep(147.,303.,distanceToEye)*smoothstep(.067,.154,footprint);
+  vec3 skyline=vec3(0.);
+  float farGlow=0.;
+  if(distant>0.){
+    vec2 bank=cellUV*vec2(.333333,.5);
+    vec2 panel=abs(fract(bank)-.5);
+    vec2 coverage=1.-smoothstep(vec2(.406,.37)-aa*.34,vec2(.406,.37)+aa*.34,panel);
+    float visible=1.-smoothstep(.22,.58,footprint);
+    float group=coverage.x*coverage.y*visible;
+    float pigment=hash(floor(bank)+face*.13);
+    float light=step(home?.49:mill?.83:.61,pigment);
+    float lit=mix(home?.52:mill?.12:.38,light,group);
+    vec3 view=normalize(p-cameraPosition);
+    vec3 ray=reflect(view,normal);
+    vec3 day=mix(vec3(.29,.44,.55),vec3(.57,.74,.86),smoothstep(-.13,.57,ray.y));
+    vec3 sky=skyReflection(day,ray);
+    vec3 paneTint=mix(vec3(.106,.23,.326),base,.37);
+    if(brass)paneTint*=vec3(1.18,.74,.52);
+    vec3 glass=mix(paneTint*(1.-.79*cycle.z),sky,.49+.17*washStep);
+    glass+=vec3(.115,.134,.15)*(ribbonLight*(1.-spread*5.)*.76+(pigment-.5)*group)*(1.-cycle.z);
+    glass+=lit*cycle.z*mix(vec3(.68,.427,.227),vec3(.54,.51,.442),home?0.:.56);
+    float sill=1.-smoothstep(.0,.16+aa.y,min(at.y,1.-at.y));
+    glass*=1.-.26*sill*(1.-smoothstep(.12,.32,aa.y));
+    float fill=mix(apertureSize.x*apertureSize.y,alpha,1.-smoothstep(.068,.211,footprint));
+    skyline=mix(base,glass,fill);
+    farGlow=fill*mix(.68,.31+.66*lit,cycle.z);
+    if(distant>=1.){
+      base=skyline;
+      glow=farGlow;
+      return;
+    }
+  }
   float clearDetail=1.-smoothstep(.032,.205,footprint);
   float relief=(1.-smoothstep(36.,165.,distanceToEye))*clearDetail;
-  float face=floor(facadeFace+.5);
   float along=hash(vec2(face,cell.y));
   float seed=hash(cell+face*.071);
   float row=hash(vec2(face+37.1,cell.y));
@@ -255,7 +298,6 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
     else if(ribbon)trim*=.86+.19*mix(.87,step(.13,at.y),clearDetail);
   }
   vec3 view=normalize(p-cameraPosition);
-  vec3 tangent=vec3(-normal.z,0.,normal.x);
   vec3 eye=vec3(dot(tangent,view),view.y,-dot(view,normal));
   float glancing=pow(1.-clamp(eye.z,0.,1.),3.);
   vec3 glassTint=home?vec3(.15,.257,.295):brass?vec3(.396,.293,.232):mix(vec3(.064,.298,.355),vec3(.171,.224,.398),along);
@@ -278,13 +320,17 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
     room=mix(room,inside,relief);
   }
   vec3 sky=portalSky(p,normalize(normal+.032*(seed-.5)*tangent));
-  vec3 glass=mix(glassTint,sky,.54+.24*seed);
-  if(!home&&!mill)glass*=mix(vec3(.817,1.,1.147),vec3(1.18,.94,.897),smoothstep(-.063,.129,base.r-base.b));
+  vec3 glass=mix(glassTint,sky,.48+.24*seed+.15*washStep);
+  glass+=vec3(.093,.115,.14)*(.48*washStep+.83*ribbonLight)*(1.-cycle.z);
+  if(!home&&!mill)glass*=mix(vec3(.817,.94,1.147),vec3(1.18,.94,.897),smoothstep(-.063,.129,base.r-base.b));
   if(brass)glass*=vec3(1.18,.86,.714);
   float reflectivity=(home?.33:clear?.676:.528)+glancing*.32;
   glass=mix(room,glass,clamp(reflectivity-lit*((clear?.35:.226)+.24*dusk),.09,.97));
   glass+=vec3(.065,.095,.126)*mix(.5,smoothstep(.09,.95,pane.y),clearDetail)*(1.-.8*cycle.z);
   glass*=.91+.12*along+grain.b*.056;
+  // Broken, single-pane sun flecks sit over the continuous broad reflection.
+  float glintChip=step(.72,hash(cell+vec2(face*3.1,17.)))*variation;
+  glass+=skyGlint(reflect(view,normal),44.)*(glancing*glintChip*.38);
   vec2 glint=abs(pane-vec2(.5,home?.765:.84));
   float bar=1.-smoothstep(.007-aa.x,.026+aa.x,glint.x);
   if(clear||brass)bar=0.;
@@ -297,18 +343,25 @@ void paintFacade(float kind, vec3 p, vec3 normal, vec2 cellUV, vec2 aa, vec4 gra
   glass*=1.-.55*clearDetail*(1.-smoothstep(.001,.087,shadeBand));
   float frame=1.-smoothstep(.017-max(aa.x,aa.y),.043+max(aa.x,aa.y),shadeBand);
   float detail=max(frame,max(bar,vent))*clearDetail;
-  vec3 frameColor=mix(vec3(.086,.129,.158),vec3(.429,.507,.524),smoothstep(.5-aa.x,.5+aa.x,at.x)*.45);
+  float sunEdge=max(0.,dot(normal,sun));
+  vec3 ink=mix(vec3(.045,.102,.147),vec3(.12,.19,.21),washStep);
+  vec3 edgeLight=mix(vec3(.32,.53,.57),vec3(.86,.62,.37),smoothstep(.08,.82,sunEdge)*(home?0.:.72));
+  vec3 frameColor=mix(ink,edgeLight,smoothstep(.5-aa.x,.5+aa.x,at.x)*(.34+.2*sunEdge));
   glass=mix(glass,frameColor,detail);
   float fill=mix(apertureSize.x*apertureSize.y,alpha,clearDetail);
   // Depth under a lintel and grime deposited below upper sills.
   float runoff=smoothstep(-.286,-.01,edge.y)*step(.023,edge.x);
   trim*=1.-.16*runoff*relief;
+  // Broad, soft brush flecks remain visible as sparse colour at skyline scale.
+  trim=brushPaint(trim,grain,mix(.18,.89,relief));
   float spill=dusk*lit*smoothstep(-.24,.0,shadeBand)*clearDetail;
   trim+=lamp*.21*spill;
   base=mix(trim,glass,fill);
   glow=fill*(.48+.25*occupied+.115*glancing)*(1.-.58*detail);
   if(!home&&!mill)glow+=.093;
   glow=mix(glow,fill*(.29+.71*lit)*(1.-.92*detail)+(1.-fill)*.16*spill,cycle.z);
+  base=mix(base,skyline,distant);
+  glow=mix(glow,farGlow,distant);
 }
 `
 

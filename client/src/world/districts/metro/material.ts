@@ -235,6 +235,9 @@ void main(){
     c*=1.+marks*.91-.21*seam*near-.35*patina;
     c+=vec3(.05,.017,.014)*patina;
   }
+  bool solid=kind<50. && kind!=14. && kind!=38. && kind!=42. && kind!=43.
+    && kind!=${foliage}. && kind!=${blossom}.;
+  if(solid && near>0. && glow<.5) c=brushPaint(c,grain,(glow>.3?.41:.89)*near);
   if(near>0. && glow<.31) {
     vec4 relief=texture2D(reliefMap,plane/${tilePixels}.);
     vec2 bump=(relief.rg-.5)*near;
@@ -247,7 +250,7 @@ void main(){
     float shine=pow(max(0.,dot(n,halfVector)),mix(9.,81.,gloss));
     c+=mix(vec3(.92,.831,.62),c,specular*.66)*(shine*specular*gloss*near);
   }
-  float shadeValue=1.-(1.-shade(vPosition))*(1.-sky)*.64;
+  float shadeValue=sky<1.?1.-(1.-shade(vPosition))*(1.-sky)*.64:1.;
   float key=(.46+.54*dot(n,sun))*shadeValue;
   vec3 lit=litSurface(c,key,p);
   float street=1.-smoothstep(9.,37.,vPosition.y);

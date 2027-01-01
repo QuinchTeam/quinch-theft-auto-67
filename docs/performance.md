@@ -11,6 +11,8 @@ pnpm perf:render drive battle distant metro lake meadow facade sparks camera
 
 Set `CHROME_PATH` for a system Chrome installation. On Linux, point `DISPLAY` to an active GPU display. Check the renderer string in the JSON output before comparing timing. `PERF_SOFTWARE=1` exercises Chromium's software path at its lower in-game resolution.
 
+On a Wayland desktop with a Vulkan driver, `PERF_VULKAN=1` selects ANGLE's Vulkan backend. Run `pnpm perf:render gallery` to save the [painted island views](world-art.md) to `test-results/world-gallery/`. This uses the game's resolution cap and captures each scene after 120 frames. Keep this run separate from timing comparisons.
+
 ### How to compare changes
 
 Use the same GPU, browser, viewport and power settings for both versions. Close other GPU-heavy tabs and run each route at least three times. Each scene warms up for 120 frames and then measures 300 frames at a fixed camera path. The 1,100 × 720 CSS viewport uses the game's usual resolution cap.
@@ -30,6 +32,26 @@ Use the same GPU, browser, viewport and power settings for both versions. Close 
 `frameMs` measures intervals between browser frames. `submitMs` measures main-thread time from engine frame start through draw submission, including injected movement and combat events. It does not time completion on the GPU. Inspect p95 and p99 alongside the number of frames over 33.34 and 50 ms. A 60 Hz display allows roughly 16.67 ms per frame. Compare draw calls and triangles to catch new work even when frame pacing stays capped. `cityResults` counts replies from the optional building worker.
 
 These runs exercise the production scene renderer with simulated player state. End-to-end checks still cover menus, networking, voice, persistence and actual controls.
+
+### Painted island comparison
+
+These [views](world-art.md) and measurements use Chrome on a Radeon Vega 11 with ANGLE Vulkan. The starting point was `a128af1` with the existing character and weapon changes. This comparison covers the world art and visibility changes, before the final seabed adjustments. Both versions used the same 1,100 × 720 viewport, simulated room and 120 warmup frames per route. Three paired runs covered 300 measured frames each. The order reversed for the second pair.
+
+Each cell gives **before / after**. Values are the medians of the three per-run measurements. Other desktop applications shared the GPU, so small timing differences are inconclusive.
+
+| View | Median frame (ms) | p95 frame (ms) | Median draws | Median triangles |
+| --- | ---: | ---: | ---: | ---: |
+| Meadow walk | 56.7 / 56.0 | 79.9 / 82.3 | 199 / 201 | 1,839,968 / 1,311,406 |
+| Fifth Avenue | 53.8 / 51.2 | 73.1 / 72.8 | 194 / 178 | 466,942 / 446,589 |
+| Metro Manila at night | 45.2 / 45.2 | 64.3 / 63.1 | 145 / 147 | 426,171 / 421,459 |
+| Burnham Lake at dusk | 47.3 / 44.8 | 58.6 / 54.3 | 382 / 348 | 557,838 / 509,042 |
+| Distant fight | 35.9 / 34.5 | 42.1 / 40.7 | 200 / 182 | 564,833 / 518,217 |
+
+On the meadow walk, [padded camera bounds](../client/src/world/vegetation/grass/view.ts) and wider, simpler distant tufts cut median triangles by 29%. The 95th-percentile frame time still rose from 79.9 to 82.3 ms. Check p95 as well as geometry when tuning the grass.
+
+Three further pairs isolated a [terrain shader change](../client/src/world/terrain/ground.ts) on the updated meadow. Skipping the tide and sand calculations under continuous grass changed p95 from 82.1 to 78.6 ms and the median from 54.7 to 55.4 ms. Where gaps in paving expose sand, the shader still paints it.
+
+In a separate fixed view from Meridian One, the [skyline tile renderer](../client/src/world/districts/bgc/district.ts), [street trees](../client/src/world/vegetation/trees/regional.ts) and [distant mall](../client/src/world/moa/far.ts) brought the entire scene from 127 draws and 174,469 triangles to 48 draws and 144,611 triangles. The camera looked east over the railing from (921.22, 1481) with a 2× optic at 3:24 PM. The second view from Smokey Mountain verified both wings at 1.59 km.
 
 ### Local rendering sample
 
@@ -118,6 +140,8 @@ The façade check reads the centre 96 × 96 pixels as the camera moves horizonta
 | 1,200 m | 0.72 → 0.00 | 0 → 0 |
 
 This isolates a single wall without overlapping geometry. Check interiors, rooftop trim, angled glass and distant towers in motion too. A low score alone could also mean a loss of visible detail.
+
+The painted windows kept some variation on the Vega 11 at 1,200 m. At midnight the mean change rose from 0.00 to 0.24, with zero jumps. At 250 m the mean rose from 2.02 to 2.04 and jumps rose from 81 to 113. Both the Vega 11 and SwiftShader recorded zero jumps at 650 m and 1,200 m in the new noon and midnight views.
 
 ### Keeping frame work bounded
 

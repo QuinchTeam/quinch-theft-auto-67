@@ -30,6 +30,7 @@ import { createCamp } from "./world/props/camp.js"
 import { canopyShade } from "./world/terrain/masks.js"
 import { localLights } from "./world/terrain/lamps.js"
 import { createHorizon } from "./world/atmosphere/horizon.js"
+import { Meteor } from "./world/atmosphere/sky-effects.js"
 import { createLand } from "./world/terrain/ground.js"
 import { painted } from "./rendering/materials/painted.js"
 import { characterInk } from "./rendering/character-ink.js"
@@ -230,6 +231,9 @@ export async function mountScene(
   const { fire, glow } = createCamp(scene, stone)
   // Render the sky after opaque terrain so hidden clouds skip fragment shading.
   const sky = createHorizon(scene)
+  const meteor = new Meteor()
+  sky.setVector4("meteorHead", meteor.head)
+  sky.setVector4("meteorTrail", meteor.trail)
   await progress("light")
   const { shade, shadows } = canopyShade(scene)
   const surfaces = [
@@ -715,6 +719,7 @@ export async function mountScene(
       material.setVector3("hero", hero)
     }
     sky.setFloat("time", seaTime)
+    if (light.cycle.z > 0) meteor.update(seaTime)
     land.setFloat("time", seaTime)
     scenery.material.setFloat("time", seaTime)
     breakers(hero.x, hero.y, hero.z, seaTime)

@@ -1,5 +1,6 @@
 import { manilaBounds } from "../../../../shared/metro/roads.js"
 import { cloudHeight, cloudWidth } from "./clouds.js"
+import { nightSkyEffects } from "./sky-effects.js"
 
 const { west, east, south, north } = manilaBounds
 
@@ -45,35 +46,36 @@ float cumulusBand(float h) {
   return smoothstep(.024,.108,h) * (1.-smoothstep(.61,.75,h));
 }
 void cloudPalette(float warm, float smoke, out vec3 base, out vec3 top) {
-  base = mix(vec3(.068,.089,.195),vec3(.50,.717,.897),cycle.x);
-  top = mix(vec3(.202,.286,.472),vec3(1.,.998,.929),cycle.x);
-  vec3 shade = mix(vec3(.246,.19,.456),vec3(.622,.255,.373),warm);
-  vec3 rim = mix(vec3(.923,.53,.69),vec3(1.,.749,.33),warm);
+  base = mix(vec3(.055,.072,.176),vec3(.394,.564,.81),cycle.x);
+  top = mix(vec3(.261,.34,.545),vec3(1.,.992,.872),cycle.x);
+  vec3 shade = mix(vec3(.232,.21,.477),vec3(.532,.211,.381),warm);
+  vec3 rim = mix(vec3(.977,.601,.716),vec3(1.,.854,.396),warm);
+  // Peach and coral before breakfast, saffron and plum at sunset.
+  shade = mix(shade, mix(vec3(.285,.326,.602),vec3(.659,.361,.525),warm),cycle.w);
+  rim = mix(rim,mix(vec3(.958,.794,.935),vec3(1.,.931,.693),warm),cycle.w);
   base = mix(base,shade,cycle.y);
   top = mix(top,rim,cycle.y);
   base = mix(base,vec3(.18,.174,.339),smoke*cycle.x*.66);
   top = mix(top,vec3(.857,.625,.543),smoke*cycle.x*.45);
 }
+
+// Cumulus lobes pick up the colour of the light passing through them.
+// The lake and the sea use this same ramp for their broad reflections.
+float cloudLight(vec2 bank) {
+  float brightness = bank.g/max(bank.r,.001);
+  return floor(clamp((brightness-.11)*1.17,.0,1.)*7.+.5)/7.;
+}
+vec3 cloudBody(vec3 base, vec3 top, float light, float warm) {
+  vec3 body = mix(base,top,light);
+  vec3 scattering = mix(vec3(.024,.037,.052),vec3(.095,.127,.135),cycle.x);
+  vec3 apricot = mix(vec3(.146,.029,.132),vec3(.224,.04,-.075),warm);
+  scattering = mix(scattering,apricot+vec3(.0,.027,.052)*cycle.w,cycle.y);
+  return body + scattering * (4.*light*(1.-light));
+}
 `
 
-export const skyFragment = cityHaze + cloudProjection + `
+export const skyFragment = cityHaze + cloudProjection + nightSkyEffects + `
 varying vec3 vPosition;
-
-// One jittered point per occupied cell. Stereographic projection keeps
-// stars round even when looking straight up and has no longitude seam.
-vec3 stars(vec3 ray) {
-  vec2 p = ray.xz * 108. / (1. + ray.y);
-  vec2 cell = floor(p);
-  float seed = hash(cell);
-  vec2 delta = abs(fract(p) - .25 - vec2(hash(cell+35.),hash(cell+72.))*.5);
-  float spark = smoothstep(.977,1.,seed);
-  float size = .048 + .026*seed + .049*spark;
-  float pin = 1.-smoothstep(size*.4,size+.035,max(delta.x,delta.y));
-  float crossLight = (1.-smoothstep(.015,.066,min(delta.x,delta.y))) * (1.-smoothstep(.07,.23,max(delta.x,delta.y)));
-  float flicker = .79+.21*sin(time*(.7+seed)+hash(cell+3.)*23.);
-  vec3 tint = mix(vec3(.53,.77,1.),vec3(1.,.9,.69),hash(cell+58.));
-  return tint * flicker * step(.84,seed) * (pin + spark*crossLight);
-}
 
 vec3 celestial(vec3 col, vec3 ray, float facing) {
   float day = max(0.,facing);
@@ -111,7 +113,7 @@ vec3 clouds(vec3 col, vec3 ray, float facing, float smoke) {
   float cirrus = texture2D(cloudMap,high + vec2(.000145,.00026)*time).b;
   float scales = texture2D(cloudMap,high*1.34 + vec2(.000255,.00037)*time).a;
   float veil = smoothstep(.049,.34,h) * floor(cirrus*5.+scales*8.)/12.;
-  col = mix(col,top,min(.79,veil));
+  col = mix(col,mix(top,vec3(1.,.601,.48),cycle.y*.36),min(.73,veil));
   if (h > .76) return col;
 
   vec2 bank = cloudBank(ray);
@@ -124,12 +126,19 @@ vec3 clouds(vec3 col, vec3 ray, float facing, float smoke) {
 
   float side = dot(vec2(ray.z,-ray.x),sun.xz);
   vec2 texel = vec2(1./${cloudWidth}.,1./${cloudHeight}.);
-  float edge = 1.-texture2D(cloudMap,field+vec2(4.*side,3.)*texel).r;
-  float light = floor(cumulus.g*6.+.5)/6.;
-  vec3 paint = mix(base,top,light);
-  paint = mix(paint,top,edge*.83);
-  paint += vec3(.34,.19,.04) * cycle.y * warm * (edge+.7*light);
-  paint += vec3(.28,.36,.62) * pow(max(0.,-facing),37.) * (.1+.48*edge);
+  vec2 toward = vec2(4.*side,1.4+2.2*sun.y-h*warm);
+  vec2 neighbour = texture2D(cloudMap,field+toward*texel).rg;
+  float edge = 1.-neighbour.r;
+  float light = cloudLight(cumulus);
+  // Deliberate broken seams between the curved planes of adjacent puffs.
+  float fold = smoothstep(.15,.34,neighbour.g-cumulus.g);
+  vec3 paint = cloudBody(base,top,light,warm);
+  paint = mix(paint,base,.31*fold);
+  float sunward = pow(max(0.,facing),5.) * cycle.y;
+  vec3 rim = mix(top,vec3(1.,.965,.686),sunward);
+  paint = mix(paint,rim,edge*(.68+.29*cycle.y));
+  paint += vec3(.171,.085,.006)*sunward*(.27+.61*light);
+  paint += vec3(.31,.396,.58) * pow(max(0.,-facing),37.) * (.12+.57*edge);
   float cover = cumulus.r * cumulusBand(h);
   return mix(col,paint,cover*(.976-.39*pow(abs(facing),110.)));
 }
@@ -144,26 +153,40 @@ void main() {
   float facing = dot(ray,solar);
   float warm = smoothstep(-.4,1.,facing);
   vec3 horizon = horizonHaze(ray);
-  vec3 middle = mix(vec3(.05,.08,.19),vec3(.233,.696,.938),cycle.x);
-  vec3 zenith = mix(vec3(.012,.015,.073),vec3(.075,.32,.72),cycle.x);
-  vec3 col = mix(horizon,middle,smoothstep(.0,.32,h));
-  col = mix(col,zenith,smoothstep(.21,1.,h));
+  vec3 middle = mix(vec3(.103,.118,.29),vec3(.228,.685,.913),cycle.x);
+  vec3 zenith = mix(vec3(.02,.024,.107),vec3(.113,.266,.655),cycle.x);
+  vec3 col = mix(horizon,middle,smoothstep(.0,.39,h));
+  col = mix(col,zenith,smoothstep(.205,.965,h));
+  col += vec3(-.045,.053,.036) * cycle.x * smoothstep(.02,.19,h)*(1.-smoothstep(.19,.54,h));
 
   // Cooler rose at dawn, vermilion at dusk. The amber band hugs the
   // solar horizon, with a lavender counterglow across the opposite sky.
-  vec3 ember = mix(vec3(1.,.362,.209),vec3(1.,.602,.409),cycle.w);
-  vec3 rose = mix(vec3(.568,.348,.698),ember,warm);
-  vec3 violet = mix(vec3(.232,.172,.512),vec3(.52,.202,.528),warm);
-  vec3 dusk = mix(horizon,rose,smoothstep(.0,.155,h));
-  dusk = mix(dusk,violet,smoothstep(.083,.376,h));
-  dusk = mix(dusk,vec3(.079,.078,.298),smoothstep(.315,.868,h));
+  vec3 ember = mix(vec3(1.,.411,.217),vec3(1.,.672,.471),cycle.w);
+  vec3 rose = mix(vec3(.655,.387,.671),ember,warm);
+  vec3 violet = mix(vec3(.239,.225,.527),vec3(.541,.221,.514),warm);
+  violet = mix(violet,mix(vec3(.278,.384,.706),vec3(.708,.433,.667),warm),cycle.w);
+  vec3 dusk = mix(horizon,rose,smoothstep(.0,.137,h));
+  dusk = mix(dusk,violet,smoothstep(.102,.407,h));
+  dusk = mix(dusk,mix(vec3(.085,.075,.299),vec3(.095,.218,.534),cycle.w),smoothstep(.302,.83,h));
   col = mix(col,dusk,cycle.y);
 
   float smoke = citySmoke();
   col = cityHaze(col,h,smoke);
 
+  // Dither the washes on a fixed angular grid. It turns with the sky,
+  // never the display, and dissolves into the ungraded horizon fog.
+  vec2 paper = floor(ray.xz * (550. / (1.+h)));
+  float tooth = hash(paper);
+  vec3 wash = floor(col * 51. + tooth) / 51.;
+  col = mix(col,wash,.51*smoothstep(.018,.21,h));
   if (cycle.z > .001 && h > .02) {
-    col += stars(ray) * smoothstep(.025,.245,h) * cycle.z * (1.-.86*cycle.y) * (1.-.72*smoke);
+    float nightMask = smoothstep(.025,.245,h) * cycle.z * (1.-.86*cycle.y) * (1.-.72*smoke);
+    // A faint, ragged band of blue and heather behind the brighter stars.
+    float lane = abs(dot(ray,vec3(.59,.48,-.65)));
+    float dust = noise(paper*.017) + .43*noise(paper*.048);
+    float belt = 1.-smoothstep(.015,.263,lane+.115*(dust-.68));
+    vec3 starscape = mix(vec3(.078,.155,.209),vec3(.139,.061,.21),dust*.72);
+    col += (starscape*belt*floor(5.*dust+tooth)*.16 + stars(ray) + meteor(ray)) * nightMask;
   }
   col = mix(col,celestial(col,ray,facing),smoothstep(-.115,.0,ray.y));
   if (h > .006) col = clouds(col,ray,facing,smoke);

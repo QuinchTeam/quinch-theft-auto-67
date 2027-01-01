@@ -29,6 +29,7 @@ export function bindEnvironment(material: ShaderMaterial) {
   material.setVector3("fillTone", light.fillTone)
   material.setVector3("shadowGrade", light.shadowGrade)
   material.setVector3("highlightGrade", light.highlightGrade)
+  material.setVector3("film", light.film)
 }
 
 export function shader(
@@ -66,21 +67,38 @@ uniform vec4 waterFog;
 // Daylight, twilight, artificial lights and morning (versus evening).
 uniform vec4 cycle;
 uniform vec3 solar, sun, haze, keyTone, fillTone;
-uniform vec3 shadowGrade, highlightGrade;
+uniform vec3 shadowGrade, highlightGrade, film;
+
+// The same short chisel strokes read as a glint on slate, a lifted patch of
+// pigment on plaster or a dark notch under a leaf. Mipmaps average the marks
+// back to neutral before they become smaller than a screen pixel.
+vec3 brushPaint(vec3 base, vec4 flecks, float strength) {
+  float mark = dot(flecks,vec4(.61,.83,.32,.17));
+  float light = smoothstep(.19,.44,mark);
+  float dark = smoothstep(.19,.44,-mark);
+  vec3 dry = vec3(.97,.85,.59) * (.034 + .108*base);
+  vec3 ink = vec3(.18,.151,.106) * base;
+  return base + strength * (light*dry - dark*ink);
+}
 
 // Split-tone the lit paint before the air hides it. Weight each channel by
 // its headroom so ink, white glints and fully saturated pixels stay pinned.
 vec3 grade(vec3 col) {
   vec3 paint = clamp(col,0.,1.);
   float value = dot(paint,vec3(.25,.625,.125));
-  vec3 shift = mix(shadowGrade,highlightGrade,smoothstep(.09,.78,value));
-  return col + paint * (1.-paint) * shift;
+  vec3 shift = mix(shadowGrade,highlightGrade,smoothstep(.14,.79,value));
+  col += paint * (1.-paint) * (shift + film.x * (2.*value-1.));
+  // A slightly blue toe opens dark fabric and foliage. Compress bright
+  // paint gradually so the last few stops keep their hues in direct sun.
+  col += film.z * vec3(.66,.73,1.) * (1.-smoothstep(.0,.35,value));
+  vec3 bright = max(vec3(0.),col-.823);
+  return col - film.y * bright * bright / (.216 + bright);
 }
 
 vec3 horizonHaze(vec3 ray) {
   float facing = dot(ray, solar);
-  vec3 gold = mix(vec3(1.,.514,.18),vec3(1.,.716,.36),cycle.w);
-  vec3 violet = mix(vec3(.388,.31,.596),vec3(.531,.471,.713),cycle.w);
+  vec3 gold = mix(vec3(1.,.603,.235),vec3(1.,.804,.489),cycle.w);
+  vec3 violet = mix(vec3(.419,.335,.621),vec3(.531,.53,.741),cycle.w);
   vec3 tint = mix(violet,haze,smoothstep(-.75,.55,facing));
   tint = mix(tint,gold,smoothstep(.54,1.,facing));
   return mix(haze,tint,cycle.y);
@@ -113,16 +131,19 @@ vec3 mist(vec3 col, vec3 p) {
     // Suspended particles erase distant silhouettes. Red light is absorbed
     // first, so nearby coral keeps its colour while the far wall goes blue.
     vec3 transmission = exp(-d * waterFog.w * vec3(1.53,1.,.87));
-    return mix(waterFog.rgb, col, transmission);
+    return mix(waterFog.rgb, grade(col), transmission);
   }
   float height = smoothstep(136.,315.,cameraPosition.y);
-  float fog = 1. - exp(-mix(.0015,.00049,height)*max(d-18.,0.));
+  float fog = 1. - exp(-mix(.00118,.00053,height)*max(d-18.,0.));
   float belt=mountainCloud();
   if(belt>.001){
     float drift=noise(p.xz*.031+time*vec2(.09,.035));
     fog += (1.-fog)*belt*(1.-exp(-(.018+.013*drift)*max(d-2.,0.)));
   }
   vec3 air = horizonHaze((p-cameraPosition)/max(.001,d));
+  // A cool middle distance keeps the slopes and skyline distinct. Leave
+  // the furthest silhouettes in the sky's own horizon colour.
+  air += fog * (1.-fog) * mix(vec3(-.084,-.008,.15),vec3(-.33,-.21,.045),cycle.x);
   return mix(grade(col),mix(air,highMist(),belt),fog);
 }
 `

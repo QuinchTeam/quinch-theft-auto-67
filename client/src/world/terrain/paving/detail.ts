@@ -199,13 +199,13 @@ export function bindRoadDetail(scene: Scene, land: ShaderMaterial, software: boo
 export const roadShader = `
 uniform sampler2D roadPaint;
 uniform vec2 roadCentre;
-vec3 roadFinish(vec3 base,vec2 p,float grain,float patches,vec4 fleck){
+vec4 roadFinish(vec2 p,float grain,float patches,vec4 fleck){
   float away=distance(cameraPosition,vPosition);
   float fade=1.-smoothstep(51.,72.,away);
-  if (fade<=0. || vPosition.y<.4 || (p.x<0. && p.y>1030. && vPosition.y<7.8)) return base;
+  if (fade<=0. || vPosition.y<.4 || (p.x<0. && p.y>1030. && vPosition.y<7.8)) return vec4(0.);
   vec2 uv=(vPosition.xz-roadCentre)/${span}.+.5;
   vec4 mark=texture2D(roadPaint,uv,-.72);
-  if (mark.a<.01) return base;
+  if (mark.a<.01) return vec4(0.);
   // Recover the vector edge from the filtered stripe, then soften by a
   // screen pixel at distance. No clamped colour leaks into unpainted lanes.
   float mask=clamp((mark.b-mark.g-.028)*1.1,0.,1.);
@@ -226,6 +226,9 @@ vec3 roadFinish(vec3 base,vec2 p,float grain,float patches,vec4 fleck){
   grit=mix(grit,.82+.25*patches+.28*grain+.17*aggregate,gravel);
   float flake=step(.39,fleck.g)*step(.14,fleck.r)*.24;
   vec3 top=mark.rgb*mix(grit,.99+.18*grain-flake,stripe);
-  return mix(base,top,fade*smoothstep(.07,.91,mark.a));
+  // Pull short directional pigment strokes into the worn asphalt, fading
+  // them with the road detail before they collapse below a screen pixel.
+  top=brushPaint(top,fleck,fade*.28*(1.-.72*stripe));
+  return vec4(top,fade*smoothstep(.07,.91,mark.a));
 }
 `

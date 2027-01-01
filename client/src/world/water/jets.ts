@@ -87,6 +87,8 @@ void main() {
   float run = sin(56. * t - time * 26. + vColor.b * 191.);
   float glint = step(.63, .46 * run + grain.g + .49 * grain.r);
   vec3 col = mix(vec3(.22, .67, .76), vec3(.74, .96, .99), .53 + .38 * dot(n, sun) + .17 * run);
+  col = brushPaint(col,grain,.83);
+  col += vec3(.15,.058,.001)*cycle.y*step(.36,run);
   if (vColor.a < 0. || glint > .5) col = vec3(.92, 1., .99);
   gl_FragColor = vec4(mist(col*mix(ambientTint(),vec3(1.),.22), vPosition + ${pixelOrigin}), 1.);
 }

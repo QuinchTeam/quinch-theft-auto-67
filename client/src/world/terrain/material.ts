@@ -79,7 +79,7 @@ void main(){
   float near=1.-smoothstep(9.,29.,distance(cameraPosition,vPosition));
   float grain=dot(fleck,vec4(.16,.11,.09,.055));
   float diffuse=dot(n,sun);
-  float light=.36+.26*smoothstep(-.24,.19,diffuse)+.34*max(0.,diffuse);
+  float light=.35+.29*smoothstep(-.14,.09,diffuse)+.23*max(0.,diffuse)+.13*smoothstep(.56,.72,diffuse);
   if(kind<=${finish.slab}.){
     col=stone(col,p,n,uv,fleck,near,kind==${finish.boulder}.);
     float slick=kind==${finish.slab}. ? 1.-smoothstep(.0,.118,uv.y+.047*grain)
@@ -106,6 +106,7 @@ void main(){
     float veins=(1.-smoothstep(0.,.086,abs(ray-.5)))*smoothstep(.0,.25,r);
     col+=near*vec3(.23,.17,.045)*(veins+.73*smoothstep(.82,.96,r));
     col*=.94+.18*fleck.a;
+    col*=1.-.32*near*smoothstep(.89,.97,r)*step(uv.y,-.16);
   } else if(kind==${finish.flower}.){
     col+=near*vec3(.08,.16,.096)*(1.-smoothstep(.01,.24,abs(uv.x)));
     light=.56+.4*max(0.,diffuse);
@@ -120,13 +121,14 @@ void main(){
     col*=.86+.19*cos(uv.x*43.98)+.12*uv.y;
     light=.61+.39*max(0.,diffuse);
   }
+  col=brushPaint(col,fleck,.93*near);
   col=dapple(col,p,-p.y,.85,near);
-  col=litSurface(col*(1.+grain),light*(.64+.36*shade(p)),p);
+  col=litSurface(col*(1.+.78*grain),light*(.64+.36*shade(p)),p);
   col+=firelight(p)*.47;
   if(kind==${mineral}.){
     vec3 eye=normalize(cameraPosition-p);
     float shine=pow(max(0.,dot(n,normalize(sun+eye))),13.);
-    col=vColor.rgb*(.92+.31*uv.x+.18*abs(dot(n,eye)))+shine*.66;
+    col=brushPaint(vColor.rgb,fleck,.59*near)*(.92+.31*uv.x+.18*abs(dot(n,eye)))+shine*.66;
   } else if(p.y<-.65)col=grotto(col,p);
   gl_FragColor=vec4(mist(col*contact(p),vPosition),1.);
 }

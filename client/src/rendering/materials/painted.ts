@@ -106,7 +106,12 @@ export function painted(scene: Scene, kind: "character" | "portrait" | "stone", 
       col = tintHit(col, rim);
     `
         : `
-      col = litSurface(col * (1. + fleck), band * shade(vPosition), vPosition);
+      // A chipped edge catches sunlight above the cool side of each stone.
+      float chip = smoothstep(.10,.19,grain.g+.44*grain.r);
+      col = brushPaint(col*(1.+.72*fleck),grain,1.14);
+      col *= 1. - rim * (1.-chip) * vec3(.31,.26,.14);
+      col += vec3(.142,.105,.064) * rim * chip * max(0.,diffuse);
+      col = litSurface(col, band * shade(vPosition), vPosition);
       col += firelight(vPosition) * 0.55;
     `
     }

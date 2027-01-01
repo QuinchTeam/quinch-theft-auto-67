@@ -3,8 +3,107 @@ import { common, shader, vertex } from "../../rendering/shaders.js"
 import { surface } from "../../rendering/lighting.js"
 import { glassReflections } from "../../rendering/materials/fenestration.js"
 import { pixelGrain, pixelOrigin, pixelProjection, tilePixels } from "../../rendering/pixels.js"
-import { columns, rows } from "./kit.js"
+import { globe, levelY, mallX, mallZ } from "../../../../shared/moa/site.js"
+import { pawPark, pitch, sanctuary } from "../../../../shared/moa/sky.js"
+import { globeHeight } from "./globe.js"
+import { columns, rows, skylineLattice, skylineRecess, skylineShell } from "./kit.js"
 import { lettering } from "./signs.js"
+
+// The skyline uses the same paint sheet, without the close-up lettering or interiors.
+const mallDistancePaint = `
+// Let the wire cage merge into a gilt rim before the lines are subpixel.
+vec3 distantGlobe(vec3 paint, vec3 p) {
+  vec3 n=normalize(p-vec3(${globe.x}.,${globeHeight},${globe.z}.));
+  vec2 wire=vec2(atan(n.z,n.x)*2.865,n.y*5.);
+  vec2 span=fwidth(wire);
+  vec2 grid=abs(fract(wire+.5)-.5);
+  float edge=min(grid.x,grid.y);
+  float size=max(span.x,span.y);
+  float line=(1.-smoothstep(.035,.096+.33*size,edge))*(1.-smoothstep(.26,.88,size));
+  float rim=1.-smoothstep(0.,.54,abs(dot(normalize(cameraPosition-p),n)));
+  vec3 brass=sunlight(vec3(.95,.716,.392),.47+.53*max(0.,dot(n,sun)));
+  vec3 ocean=paint*(.74+.26*max(0.,n.y))+.075*vec3(.16,.47,.96);
+  brass+=cycle.z*vec3(.264,.225,.126);
+  return mix(ocean,brass,max(.77*line,.62*rim));
+}
+
+vec3 distantMall(vec3 paint, vec3 p, vec3 n, float kind) {
+  vec2 plan=p.xz-vec2(${mallX}.,${mallZ}.);
+  vec2 uv=abs(n.y)>.55?plan:vec2(abs(n.x)>.5?plan.y:plan.x,p.y);
+  // A metre per brush pixel, coarsening with the projected footprint.
+  vec4 dab=texture2D(paintSheet,uv/128.)-.5;
+  vec2 pixel=fwidth(uv);
+  float detail=1.-smoothstep(2.,7.,max(pixel.x,pixel.y));
+  float glow=0.;
+  if (n.y>.55) {
+    if (p.y<11.) {
+      float r=length(plan-vec2(${globe.x - mallX}.,0.));
+      if (r<44.5) {
+        paint=mix(vec3(.385,.573,.275),vec3(.25,.313,.383),smoothstep(23.,25.,r));
+        paint+=vec3(.416,.358,.244)*detail*(1.-smoothstep(.3,1.68,abs(r-25.)));
+        paint*=.69+.31*smoothstep(6.,22.,r);
+      } else if (paint.b>paint.r) {
+        // Pale broken lines on the two main approach roads.
+        float vertical=abs(plan.x+179.);
+        float horizontal=abs(plan.y);
+        float middle=min(vertical,horizontal);
+        float dash=fract((vertical<horizontal?plan.y:plan.x)*.085);
+        paint+=vec3(.38,.35,.27)*step(.42,dash)*detail*(1.-smoothstep(.36,1.4,middle));
+      } else {
+        vec2 slab=abs(fract(plan/13.)-.5);
+        paint*=1.-.115*detail*step(.465,max(slab.x,slab.y));
+      }
+      // A contact shadow makes the long plinth meet the promenade.
+      vec2 wall=max(abs(plan)-vec2(132.,270.),0.);
+      paint*=.64+.36*smoothstep(0.,26.,length(wall));
+      vec2 walkway=vec2(min(abs(plan.x+191.),abs(plan.x-285.)),mod(plan.y+17.,34.)-17.);
+      float lantern=1.-smoothstep(.6,14.,length(walkway));
+      float scatter=1.-smoothstep(21.,40.,r);
+      glow=cycle.z*(.44*lantern+.19*scatter);
+      paint+=vec3(.25,.13,.023)*lantern*cycle.z;
+    } else if (abs(p.y-${levelY(4) + 0.7})<.12) {
+      float boundary=min(abs(abs(plan.x)-${pitch.halfWidth}.),abs(abs(plan.y)-${pitch.halfLength}));
+      float line=min(min(boundary,abs(plan.y)),abs(length(plan)-9.15));
+      paint*=.91+.09*step(.5,fract(plan.y*.065));
+      paint+=vec3(.54,.49,.42)*detail*(1.-smoothstep(.2,1.24,line));
+      glow=cycle.z*.28;
+    } else {
+      vec2 tile=uv/vec2(18.,31.);
+      float seam=1.-smoothstep(.025,.115,abs(fract(tile.x)-.5));
+      paint*=1.+(.14*(hash(floor(tile))-.5)-.2*seam)*detail;
+      if (abs(p.y-${levelY(4) + 0.1})<.08) {
+        // Rooftop gardens keep their surveyed centres and the gaps between them.
+        vec2 park=abs(plan-vec2(${pawPark.u}.,${pawPark.v}.))-vec2(${pawPark.w / 2}.,${pawPark.d / 2}.);
+        vec2 yard=abs(vec2(mod(plan.x+51.5,103.)-51.5,abs(plan.y)-97.))-vec2(22.,16.);
+        vec2 garden=(plan-vec2(${sanctuary.u}.,${sanctuary.v}.))/vec2(${sanctuary.rx}.,${sanctuary.rz}.);
+        float d=min(min(max(park.x,park.y),max(yard.x,yard.y)),(length(garden)-1.)*18.);
+        float green=1.-smoothstep(-1.,1.8,d+1.8*dab.a);
+        paint=mix(paint,vec3(.369,.582,.29)*(.91+.26*dab.b),green);
+        float bank=abs(abs(plan.x)-42.);
+        if(abs(plan.y)<51.) paint=mix(paint,vec3(.201,.44,.544),1.-smoothstep(2.8,4.5,bank));
+        paint*=.67+.33*smoothstep(0.,27.,154.-abs(plan.y));
+      }
+    }
+  } else if (kind==${skylineRecess}.) {
+    // Deep slots with an occasional lit bay. Group the lamps before
+    // individual parked cars and railings can be distinguished.
+    vec2 bay=uv/vec2(13.,8.);
+    float lit=step(.57,hash(floor(bay)));
+    float end=smoothstep(.28,.49,abs(fract(bay.x)-.5));
+    paint*=.8+.17*end*detail+.12*dab.a;
+    glow=cycle.z*(.17+.66*lit*(1.-end)*detail);
+    paint=mix(paint,vec3(1.,.747,.432),glow);
+  } else {
+    float gleam=1.-smoothstep(.035,.15,abs(fract(uv.x*.022+uv.y*.018)-.5));
+    paint+=vec3(.124,.14,.172)*gleam*(.5+dab.b*.45);
+    // Give the dark lettering a lit backing without brightening the roofs.
+    if(plan.x< -137. && abs(plan.y)<123. && n.x< -.8)
+      glow=cycle.z*(.16+.37*(1.-smoothstep(16.,37.,p.y)));
+  }
+  paint=brushPaint(paint,dab,1.);
+  return mix(sunlight(paint,.18+.82*smoothstep(-.53,.95,dot(n,sun))),paint,glow);
+}
+`
 
 export function bayMaterial(scene: Scene) {
   // Each mall batch uses the same vertex layout. Keep both shader programs
@@ -41,8 +140,18 @@ export function bayMaterial(scene: Scene) {
     varying vec2 vUV;
     uniform sampler2D paintSheet;
     uniform sampler2D signSheet;
+    ${mallDistancePaint}
     void main(){
       vec3 n=normalize(vNormal);
+      float kind=floor(vColor.a+.5);
+      if(kind==${skylineLattice}.){
+        gl_FragColor=vec4(mist(distantGlobe(vColor.rgb,vPosition),vPosition),1.);
+        return;
+      }
+      if(kind==${skylineShell}.||kind==${skylineRecess}.){
+        gl_FragColor=vec4(mist(distantMall(vColor.rgb,vPosition,n,kind),vPosition),1.);
+        return;
+      }
       vec3 eye=normalize(cameraPosition-vPosition);
       vec3 ray=reflect(-eye,n);
       vec2 grid=surfacePlane(vLocal);
@@ -51,7 +160,6 @@ export function bayMaterial(scene: Scene) {
       vec3 p=vLocal+dFdx(vLocal)*offset.x+dFdy(vLocal)*offset.y+${pixelOrigin};
       vec4 speck=texture2D(paintSheet,(ix+.5)/${tilePixels}.)-.5;
       float close=1.-smoothstep(25.,118.,length(cameraPosition-p));
-      float kind=floor(vColor.a+.5);
       float grain=dot(speck,vec4(.54,.31,.19,.14));
       vec3 sheen=skyGlint(ray,18.);
       float side=1.-abs(dot(eye,n));
@@ -95,7 +203,16 @@ export function bayMaterial(scene: Scene) {
           vec2 panel=abs(fract(q*vec2(2.1,3.))-.5);
           color=mix(color,skyGlass,.17+.33*fresnel);
           color+=.22*close*smoothstep(.43,.49,max(panel.x,panel.y));
-        } else color=mix(color,skyGlass,.25+.53*fresnel)+.13*stripe*(1.-.74*cycle.z);
+        } else {
+          color=mix(color,skyGlass,.25+.53*fresnel)+.13*stripe*(1.-.74*cycle.z);
+          // Fine cool mullions and a restrained sunlit reveal separate glass
+          // from the pale shell without adding geometry at distant LOD.
+          float course=p.y*.19;
+          float footprint=max(fwidth(course),.001);
+          float tier=1.-smoothstep(.035-footprint,.085+footprint,abs(fract(course)-.5));
+          color*=1.-.11*tier*(1.-.55*fresnel)*(1.-smoothstep(.07,.24,footprint));
+          color=mix(color,vec3(.66,.82,.83),.11*fresnel);
+        }
         color+=sheen*.45;
         glow=.56*(1.-.73*cycle.z*step(27.5,kind));
       } else if(kind==18. || kind==19. || kind==4. || kind==27.) {
@@ -175,6 +292,9 @@ export function bayMaterial(scene: Scene) {
       } else if(kind==24.||kind==35.) {
         color*=.83+.22*noise(q*3.6)+.35*fine+.085*speck.a;
       } else color*=1.+.062*fine;
+      // Let the same light brush skip across the shell, inlaid floors,
+      // louvers and furniture. Leave signs and emissive artwork untouched.
+      if(close>0. && glow<.8) color=brushPaint(color,speck,close*(kind==20.||kind==28.?.46:.96));
       vec3 lit=indoor>.5?color*bounce:litSurface(color,direct,p);
       color=mix(lit,color,glow);
       if(n.y>.35)color*=contact(p);
@@ -185,6 +305,9 @@ export function bayMaterial(scene: Scene) {
     "material",
   )
   material.setTexture("paintSheet", pixelGrain(scene))
+  // A distant view can compile this shared effect before any shops load.
+  // Reserve the lettering sampler now. The atlas itself stays lazy.
+  material.options.samplers.push("signSheet")
   let atlas: ReturnType<typeof lettering> | undefined
   function flush() {
     if (!atlas) {

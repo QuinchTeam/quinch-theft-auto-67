@@ -11,6 +11,7 @@ import { ticksPerDay } from "../../shared/time.js"
 import { elevation } from "../../shared/terrain.js"
 import { PLAYER_LIMIT } from "../../shared/world-info.js"
 import { facade, sparks } from "./facade.js"
+import { gallery } from "./gallery.js"
 
 function traveler(index: number, x: number, z: number) {
   return new Player({
@@ -30,7 +31,7 @@ function report(values: number[]) {
 async function measure(run: string) {
   if (run === "facade") return facade()
   if (run === "sparks") return sparks()
-  if (!["drive", "battle", "distant", "metro", "lake", "meadow", "camera"].includes(run))
+  if (!["drive", "battle", "distant", "metro", "lake", "meadow", "camera", "gallery"].includes(run))
     throw new Error("Unknown scene " + run)
   const metro = run === "metro"
   const crowd = run === "battle" || run === "distant"
@@ -75,6 +76,8 @@ async function measure(run: string) {
     const startup = Math.round(performance.now() - first)
     const scene = EngineStore.LastCreatedScene!
     const engine = scene.getEngine() as Engine
+    if (run === "gallery")
+      return { run, renderer: engine.getGlInfo().renderer, shots: await gallery(scene, state, me, controls.sniper) }
     if (run === "lake") controls.look(116, -32)
     if (run === "meadow") (scene.activeCamera as ArcRotateCamera).beta = 1.06
     if (run === "camera") {

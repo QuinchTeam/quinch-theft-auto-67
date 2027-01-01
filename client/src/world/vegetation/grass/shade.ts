@@ -61,6 +61,6 @@ vec3 shadeRoots(vec3 paint, vec3 p) {
   if(d>=grassArea.z) return paint;
   float roots=texture2D(grassShadeMap,(p.xz-grassArea.xy)/${span}.+.5).r;
   float shade=smoothstep(.15,.92,roots)*(1.-smoothstep(.37,.91,d/grassArea.z));
-  return paint*mix(vec3(1.),vec3(.34,.46,.41),shade);
+  return paint*mix(vec3(1.),vec3(.56,.68,.64),shade);
 }
 `

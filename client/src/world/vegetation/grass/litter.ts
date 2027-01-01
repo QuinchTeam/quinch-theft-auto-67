@@ -7,7 +7,7 @@ import { randomSequence } from "../../../../../shared/random.js"
 import { ashCover } from "../../../../../shared/smokey/grade.js"
 import { nearby, siteClearance } from "../../../../../shared/terrain.js"
 import { villageClearance } from "../../../../../shared/village.js"
-import { Geometry, TAU } from "../../../rendering/geometry.js"
+import { PaintedGeometry, TAU } from "../../../rendering/geometry.js"
 import { mixColor } from "../trees/branches.js"
 import { meadowSite } from "./clumps.js"
 import { grassSite } from "./lawns.js"
@@ -15,28 +15,36 @@ import { cropHeight, farRows } from "./rows.js"
 import { thicketSite, thicketSize } from "./thickets.js"
 
 // A single small mesh per form. Colour alpha is flexibility, zero for litter.
+// U runs across each blade and narrows to zero at its tip. V is 1 for
+// grass, 2 for crops and 0 for loose litter. Its sign selects inked blades.
 function grass() {
-  const g = new Geometry()
+  const g = new PaintedGeometry()
   const random = randomSequence(0x51ade)
   // Three bent blades break the silhouette. Shorter shoots fill the gaps
   // with one triangle each, keeping the entire fan within 24 triangles.
   for (let i = 0; i < 18; i++) {
-    const a = i * 2.4 + random() * 0.5
+    // Three rooted fans read as little painted clumps. A loose radial ring
+    // makes each blade look detached from the soil and turns into confetti
+    // when the mesh is seen from above.
+    const clump = i % 3
+    const center = clump * TAU / 3 + 0.24
+    const a = center + (i < 3 ? 0 : (Math.floor(i / 3) - 3) * 0.17) + (random() - 0.5) * 0.24
     const x = Math.cos(a), z = Math.sin(a)
-    const root = 0.008 + 0.148 * random()
+    const root = (i < 3 ? 0.012 : 0.036) + 0.046 * random()
     const h = (i < 3 ? 0.23 : 0.15) + 0.105 * random()
     const lean = 0.091 + 0.117 * random()
     const w = 0.034 + 0.022 * random()
-    const tip = i % 5 === 0 ? 0xb7da61 : i % 2 ? 0x98cc4a : 0x78b049
-    const k = g.point(x * root - z * w, -0.023, z * root + x * w, 0x0b261a, x, 1, z)
-    g.point(x * root + z * w, -0.023, z * root - x * w, 0x183819, x, 1, z)
+    const tip = i % 5 === 0 ? 0xc5d773 : i % 2 ? 0x9fc057 : 0x85ad51
+    const ink = i === 0 || i === 2 || i === 7 || i === 12 ? 1 : -1
+    const k = g.point(x * root - z * w, -0.023, z * root + x * w, 0x243c25, x, 1, z, 0, -1, ink)
+    g.point(x * root + z * w, -0.023, z * root - x * w, 0x17382c, x, 1, z, 0, 1, ink)
     if (i < 3) {
       const knee = root + lean * 0.3
-      g.point(x * knee - z * w * 0.66, h * 0.63, z * knee + x * w * 0.66, 0x416e29, x, 1, z, 0.42)
-      g.point(x * knee + z * w * 0.66, h * 0.63, z * knee - x * w * 0.66, 0x75a536, x, 1, z, 0.42)
+      g.point(x * knee - z * w * 0.66, h * 0.63, z * knee + x * w * 0.66, 0x82a03d, x, 1, z, 0.42, -.58, ink)
+      g.point(x * knee + z * w * 0.66, h * 0.63, z * knee - x * w * 0.66, 0x456933, x, 1, z, 0.42, .58, ink)
       g.quad(k, k + 1, k + 3, k + 2)
     }
-    const t = g.point(x * (root + lean), h, z * (root + lean), tip, x, 1.5, z, 1)
+    const t = g.point(x * (root + lean), h, z * (root + lean), tip, x, 1.5, z, 1, 0, ink)
     g.indices.push(t - 2, t - 1, t)
   }
   return g
@@ -46,19 +54,22 @@ function grass() {
 // upright triangle, with a long root to bridge dips in the coarser terrain.
 // The root is paler than up close, where shade between blades is visible.
 function sward() {
-  const g = new Geometry()
+  const g = new PaintedGeometry()
   const random = randomSequence(0x5ea5)
-  for (let i = 0; i < 48; i++) {
+  // Wider marks cover the same ground with a third fewer distant blades.
+  const blades = 32
+  for (let i = 0; i < blades; i++) {
     const a = i * 2.4 + random() * 0.5
     const x = Math.cos(a), z = Math.sin(a)
-    const root = 0.2 * Math.sqrt((i + random()) / 48)
+    const root = 0.2 * Math.sqrt((i + random()) / blades)
     const h = (i % 6 ? 0.15 : 0.23) + 0.105 * random()
     const lean = 0.03 + 0.04 * random()
-    const w = 0.019 + 0.011 * random()
-    const tip = i % 5 === 0 ? 0xb7da61 : i % 2 ? 0x98cc4a : 0x78b049
-    const k = g.point(x * root - z * w, -0.15, z * root + x * w, 0x2f5a28, x, 1, z)
-    g.point(x * root + z * w, -0.15, z * root - x * w, 0x3c6a2c, x, 1, z)
-    g.point(x * (root + lean), h, z * (root + lean), tip, x, 1.5, z, 1)
+    const w = 0.029 + 0.016 * random()
+    const tip = i % 5 === 0 ? 0xc5d773 : i % 2 ? 0x9fc057 : 0x85ad51
+    const ink = i % 6 === 0 ? 1 : -1
+    const k = g.point(x * root - z * w, -0.15, z * root + x * w, 0x4a702d, x, 1, z, 0, -1, ink)
+    g.point(x * root + z * w, -0.15, z * root - x * w, 0x365e31, x, 1, z, 0, 1, ink)
+    g.point(x * (root + lean), h, z * (root + lean), tip, x, 1.5, z, 1, 0, ink)
     g.indices.push(k, k + 1, k + 2)
   }
   return g
@@ -67,7 +78,7 @@ function sward() {
 // A stand of brush seen from afar. It mixes the leaves of the near shrubs
 // and vines with arching talahib, its ivory plumes and a few open flowers.
 function scrub() {
-  const g = new Geometry()
+  const g = new PaintedGeometry()
   const random = randomSequence(0x5c2b)
   for (let i = 0; i < 20; i++) {
     const a = i * 2.4 + random() * 0.5
@@ -109,22 +120,23 @@ function scrub() {
 
 // One length of planted row, in neutral shades that take any crop's colour.
 function crop() {
-  const g = new Geometry()
+  const g = new PaintedGeometry()
   const random = randomSequence(0xc409)
   for (let i = 0; i < 20; i++) {
     const a = i * 2.4 + random() * 0.5, x = Math.cos(a), z = Math.sin(a)
     const u = ((i + random()) / 20 - 0.5) * 1.6, v = 0.24 * (random() - 0.5)
     const h = 0.75 + 0.35 * random(), lean = 0.2 + 0.12 * random(), w = 0.055 + 0.03 * random()
-    const k = g.point(u - z * w, -0.15, v + x * w, 0x637d74, x, 1, z)
-    g.point(u + z * w, -0.15, v - x * w, 0x74908a, x, 1, z)
-    g.point(u + x * lean, h, v + z * lean, i & 1 ? 0xfff6d8 : 0xc9cbaa, x, 1.5, z, 1)
+    const ink = i % 4 === 0 ? 2 : -2
+    const k = g.point(u - z * w, -0.15, v + x * w, 0x74908a, x, 1, z, 0, -1, ink)
+    g.point(u + z * w, -0.15, v - x * w, 0x637d74, x, 1, z, 0, 1, ink)
+    g.point(u + x * lean, h, v + z * lean, i & 1 ? 0xfff6d8 : 0xc9cbaa, x, 1.5, z, 1, 0, ink)
     g.indices.push(k, k + 1, k + 2)
   }
   return g
 }
 
 function pebble() {
-  const g = new Geometry()
+  const g = new PaintedGeometry()
   const top = g.point(-0.042, 0.108, 0.016, 0xb2a994)
   for (let i = 0; i < 6; i++) {
     const a = (TAU * i) / 6,
@@ -143,7 +155,7 @@ function pebble() {
 }
 
 function weed() {
-  const g = new Geometry()
+  const g = new PaintedGeometry()
   const base = g.point(0, -0.02, 0, 0x304e21)
   for (let i = 0; i < 6; i++) {
     const a = 2.4 * i,
@@ -171,7 +183,7 @@ function weed() {
 }
 
 function leaf() {
-  const g = new Geometry()
+  const g = new PaintedGeometry()
   // Curled, dry margins sit above a dark crease and a protruding petiole.
   const tip = g.point(0.174, 0.04, 0, 0xe3b556)
   const fold = g.point(-0.012, 0.009, 0, 0x8d4c23)
@@ -254,8 +266,11 @@ export function tuftPatch(
     const short = ((root.col + root.line) & 1) === 1
     const stand = smooth(-0.8, 0.8, noise(x, z, 3.7) + 0.52 * noise(z, x, 1.37))
     const growth = (0.72 + 0.39 * stand + 0.27 * size) * cover * (1 - smooth(0.55, 1.2, slope))
-    const height = short ? growth * 0.69 : growth
-    if (height < 0.17) return
+    // A broad low area lets the painted soil show through, with taller,
+    // broken fringes where the grass thickens. Retain every rooted fan.
+    const shoot = short ? growth * 0.69 : growth
+    if (shoot < 0.17) return
+    const height = shoot * (0.52 + 0.48 * stand)
     const width = (1.1 + 0.22 * size + 0.09 * stand) * (software ? 1.31 : 1)
     const pitch = habitat === "pitch"
     let light = (short ? 0.7 : 0.87) + 0.17 * size + 0.08 * stand

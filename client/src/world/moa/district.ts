@@ -1,10 +1,12 @@
 import type { Scene } from "@babylonjs/core/scene.js"
 import type { Mesh } from "@babylonjs/core/Meshes/mesh.js"
-import { Geometry } from "../../rendering/geometry.js"
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode.js"
 import { glass } from "../../rendering/frame.js"
+import { Geometry } from "../../rendering/geometry.js"
 import { districtDetail, lodRanges } from "../../rendering/lod.js"
 import { mallX, mallZ } from "../../../../shared/moa/site.js"
 import { bayMaterial } from "./material.js"
+import { mallInRange, mallSkyline } from "./far.js"
 import { landingExhibits, structureExhibits } from "./structure.js"
 import type { Detail, Exhibit } from "./kit.js"
 import { fronts } from "./frontage.js"
@@ -120,6 +122,13 @@ export function createBayCity(scene: Scene, software: boolean) {
   const { material, glazing, flush } = bayMaterial(scene)
   const ranges = lodRanges("bgcDense", software)
   const rooms = { ...ranges, near: software ? 24 : 38, middle: software ? 68 : 100 }
+  const distant = mallSkyline().mesh("MOA distant painted silhouette", material)
+  const district = new TransformNode("MOA streets and galleries", scene)
+  for (const root of [distant, district]) {
+    root.position.set(mallX, 0, mallZ)
+    root.freezeWorldMatrix()
+  }
+  district.setEnabled(false)
   let clusters: Cluster[] | undefined
   const pending: { cluster: Cluster; detail: number; score: number }[] = []
   let lastX = Infinity,
@@ -129,9 +138,15 @@ export function createBayCity(scene: Scene, software: boolean) {
   function update(x: number, z: number, y: number) {
     const dx = x - mallX,
       dz = z - mallZ
-    const around = Math.abs(dx) < 1570 && Math.abs(dz) < 1500
+    const around = mallInRange(x, z, software, active)
     if (!active && !around && !pending.length) return
     if (!clusters) clusters = mallClusters()
+    // All wings change together. Build behind the silhouette in normal time
+    // slices and hide the district before retiring the first cluster.
+    if (active && !around) {
+      distant.setEnabled(true)
+      district.setEnabled(false)
+    }
     if (Math.hypot(x - lastX, z - lastZ) > 2.8 || Math.abs(y - lastY) > 1.8 || around !== active) {
       active = around
       pending.length = 0
@@ -145,7 +160,7 @@ export function createBayCity(scene: Scene, software: boolean) {
             const level = districtDetail(rooms, dist, previous)
             if (level) target = height > 11 ? 1 : level
           }
-        } else if (around && dist < (software ? 790 : 1210)) {
+        } else if (around) {
           target = districtDetail(ranges, Math.hypot(Math.max(0, dist), height * 0.8), previous)
           if (zone === "roof" && y < 13 && dist > 35) target = Math.min(1, target)
         }
@@ -161,9 +176,9 @@ export function createBayCity(scene: Scene, software: boolean) {
       lastZ = z
       lastY = y
     }
-    if (!pending.length) return
+    if (!pending.length && (!active || district.isEnabled())) return
     const end = performance.now() + (software ? 2.2 : 3.2)
-    do {
+    while (pending.length) {
       const { cluster, detail } = pending.pop()!
       const g = new Geometry()
       if (detail >= 0) cluster.draw(g, detail as Detail)
@@ -173,20 +188,23 @@ export function createBayCity(scene: Scene, software: boolean) {
       cluster.panes = undefined
       const panes = separatePanes(g)
       if (panes.indices.length) {
-        const window = panes.mesh("Mall glass " + cluster.name, glazing)
-        window.position.set(mallX, 0, mallZ)
+        const window = panes.mesh("Mall glass " + cluster.name, glazing, district)
         window.freezeWorldMatrix()
         cluster.panes = window
       }
       if (g.indices.length) {
-        const mesh = g.mesh("MOA " + cluster.name, material)
-        mesh.position.set(mallX, 0, mallZ)
+        const mesh = g.mesh("MOA " + cluster.name, material, district)
         mesh.freezeWorldMatrix()
         cluster.mesh = mesh
       }
       cluster.previous = detail
-    } while (pending.length && performance.now() < end)
+      if (performance.now() >= end) break
+    }
     if (active) flush()
+    if (active && !pending.length && !district.isEnabled()) {
+      district.setEnabled(true)
+      distant.setEnabled(false)
+    }
   }
   return { update, material, glazing }
 }
